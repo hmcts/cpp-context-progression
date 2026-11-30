@@ -11,6 +11,9 @@ import static java.util.UUID.fromString;
 import static java.util.UUID.randomUUID;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -18,6 +21,9 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.slf4j.LoggerFactory.getLogger;
 import static uk.gov.justice.core.courts.Defendant.defendant;
@@ -123,6 +129,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import javax.json.JsonArray;
 import javax.json.JsonObject;
@@ -1318,6 +1325,83 @@ public class ProsecutionCaseQueryViewTest {
         final JsonEnvelope response = prosecutionCaseQuery.searchCase(jsonEnvelope);
         assertThat(response.payloadAsJsonObject().getJsonArray("searchResults").size(), is(0));
     }
+
+    @Test
+    public void caseExistsByCaseUrnList_normalisesInputAndReturnsExistingCaseReferences() {
+        final List<String> expectedLookup = asList("PAR-601", "PAR-602");
+        when(searchCaseRepository.findReferencesIn(expectedLookup)).thenReturn(singletonList("PAR-601"));
+
+        final JsonEnvelope response = prosecutionCaseQuery.caseExistsByCaseUrnList(caseExistByCaseUrnListQuery("par-601, PAR-602,,PAR-601"));
+
+        assertThat(caseUrnsIn(response), contains("PAR-601"));
+        verify(courtApplicationCaseRepository).findCaseReferencesIn(expectedLookup);
+    }
+
+    @Test
+    public void caseExistsByCaseUrnList_returnsReferenceUsedOnlyByAnExistingCourtApplication() {
+        when(courtApplicationCaseRepository.findCaseReferencesIn(singletonList("PAR-701"))).thenReturn(singletonList("PAR-701"));
+
+        final JsonEnvelope response = prosecutionCaseQuery.caseExistsByCaseUrnList(caseExistByCaseUrnListQuery("PAR-701"));
+
+        assertThat(caseUrnsIn(response), contains("PAR-701"));
+    }
+
+    @Test
+    public void caseExistsByCaseUrnList_returnsDistinctUnionOfCaseAndApplicationReferences() {
+        final List<String> expectedLookup = asList("PAR-801", "PAR-802", "PAR-803");
+        when(searchCaseRepository.findReferencesIn(expectedLookup)).thenReturn(singletonList("PAR-801"));
+        when(courtApplicationCaseRepository.findCaseReferencesIn(expectedLookup)).thenReturn(asList("PAR-802", "PAR-801"));
+
+        final JsonEnvelope response = prosecutionCaseQuery.caseExistsByCaseUrnList(caseExistByCaseUrnListQuery("PAR-801,PAR-802,PAR-803"));
+
+        assertThat(caseUrnsIn(response), containsInAnyOrder("PAR-801", "PAR-802"));
+    }
+
+    @Test
+    public void caseExistsByCaseUrnList_returnsEmptyArrayWhenNothingIsUsed() {
+        final JsonEnvelope response = prosecutionCaseQuery.caseExistsByCaseUrnList(caseExistByCaseUrnListQuery("PAR-901"));
+
+        assertThat(caseUrnsIn(response), is(empty()));
+    }
+
+    @Test
+    public void caseExistsByCaseUrnList_returnsEmptyArrayWithoutLookupWhenParameterMissing() {
+        final JsonEnvelope query = JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(randomUUID()).withName("progression.query.case-exist-by-caseurn-list").build(),
+                createObjectBuilder().build());
+
+        final JsonEnvelope response = prosecutionCaseQuery.caseExistsByCaseUrnList(query);
+
+        assertThat(caseUrnsIn(response), is(empty()));
+        verifyNoInteractions(searchCaseRepository, courtApplicationCaseRepository);
+    }
+
+    @Test
+    public void caseExistsByCaseUrnList_looksUpInChunksSoTheInClauseStaysBounded() {
+        final String caseUrns = IntStream.rangeClosed(1, 1001)
+                .mapToObj(i -> "PAR-" + i)
+                .collect(Collectors.joining(","));
+        when(searchCaseRepository.findReferencesIn(anyList())).thenReturn(singletonList("PAR-1"));
+
+        final JsonEnvelope response = prosecutionCaseQuery.caseExistsByCaseUrnList(caseExistByCaseUrnListQuery(caseUrns));
+
+        assertThat(caseUrnsIn(response), contains("PAR-1"));
+        verify(searchCaseRepository, times(3)).findReferencesIn(anyList());
+        verify(courtApplicationCaseRepository, times(3)).findCaseReferencesIn(anyList());
+    }
+
+    private static JsonEnvelope caseExistByCaseUrnListQuery(final String caseUrns) {
+        return JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(randomUUID()).withName("progression.query.case-exist-by-caseurn-list").build(),
+                createObjectBuilder().add("caseUrns", caseUrns).build());
+    }
+
+    private static List<String> caseUrnsIn(final JsonEnvelope response) {
+        return response.payloadAsJsonObject().getJsonArray("caseUrns").getValuesAs(JsonString.class).stream()
+                .map(JsonString::getString)
+                .collect(Collectors.toList());
+    }
+
 
     @Test
     public void shouldReturnCaseStatusAsACTIVEWhenCaseStatusIsNull() {

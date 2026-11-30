@@ -77,10 +77,13 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -112,6 +115,8 @@ public class ProsecutionCaseQuery {
     private static final String GROUP_ID = "groupId";
     private static final String FIELD_QUERY = "q";
     private static final String FIELD_CASE_URN = "caseUrn";
+    private static final String FIELD_CASE_URNS = "caseUrns";
+    private static final int CASE_URN_LOOKUP_CHUNK_SIZE = 500;
     private static final String SEARCH_RESULT = "searchResults";
     public static final String OLD_PROSECUTION_AUTHORITY_CODE = "oldProsecutionAuthorityCode";
     public static final String HEARINGS_AT_A_GLANCE = "hearingsAtAGlance";
@@ -722,6 +727,35 @@ public class ProsecutionCaseQuery {
         return JsonEnvelope.envelopeFrom(
                 envelope.metadata(),
                 jsonObjectBuilder.build());
+    }
+
+    /**
+     * Returns the subset of the requested (comma separated) case URNs that are already used in Common Platform,
+     * either by an existing prosecution case or by an existing court application linked to that case reference
+     * (for example a civil group summons application, pending or rejected).
+     */
+    @Handles("progression.query.case-exist-by-caseurn-list")
+    public JsonEnvelope caseExistsByCaseUrnList(final JsonEnvelope envelope) {
+        final List<String> requestedCaseUrns = Arrays.stream(envelope.payloadAsJsonObject().getString(FIELD_CASE_URNS, "").split(","))
+                .map(String::trim)
+                .filter(StringUtils::isNotBlank)
+                .map(caseUrn -> caseUrn.toUpperCase(Locale.ROOT))
+                .distinct()
+                .collect(Collectors.toList());
+
+        // callers are expected to send at most 400 URNs; chunking keeps the IN clause bounded if they don't
+        final Set<String> usedCaseUrns = new LinkedHashSet<>();
+        for (int from = 0; from < requestedCaseUrns.size(); from += CASE_URN_LOOKUP_CHUNK_SIZE) {
+            final List<String> chunk = requestedCaseUrns.subList(from, Math.min(from + CASE_URN_LOOKUP_CHUNK_SIZE, requestedCaseUrns.size()));
+            Stream.concat(searchCaseRepository.findReferencesIn(chunk).stream(), courtApplicationCaseRepository.findCaseReferencesIn(chunk).stream())
+                    .filter(Objects::nonNull)
+                    .map(caseUrn -> caseUrn.toUpperCase(Locale.ROOT))
+                    .forEach(usedCaseUrns::add);
+        }
+
+        final JsonArrayBuilder usedCaseUrnsJson = createArrayBuilder();
+        usedCaseUrns.forEach(usedCaseUrnsJson::add);
+        return JsonEnvelope.envelopeFrom(envelope.metadata(), createObjectBuilder().add(FIELD_CASE_URNS, usedCaseUrnsJson).build());
     }
 
 

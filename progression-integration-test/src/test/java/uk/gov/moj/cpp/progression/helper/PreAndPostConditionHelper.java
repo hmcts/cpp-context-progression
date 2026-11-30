@@ -1398,6 +1398,14 @@ public class PreAndPostConditionHelper {
         );
     }
 
+    public static void verifyCaseUrnsUsed(final String commaSeparatedCaseUrns, final Matcher<? super ReadContext>[] matchers) {
+        pollForResponse("/search?caseUrns=" + commaSeparatedCaseUrns,
+                "application/vnd.progression.query.case-exist-by-caseurn-list+json",
+                randomUUID().toString(),
+                matchers
+        );
+    }
+
     public static String getCourtDocuments(final String userId, final String... args) {
         return pollForResponse(MessageFormat.format("/courtdocumentsearch?caseId={0}&defendantId={1}&hearingId={2}", args), "application/vnd.progression.query.courtdocuments+json", userId);
     }

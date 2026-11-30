@@ -121,4 +121,5 @@
     <include file="liquibase/add-document-metadata-to-court-document.xml"/>
     <include file="liquibase/refactor-court-application-constraints-and-mdch-index.xml"/>
     <include file="liquibase/add-index-prosecution-case-group-id.xml"/>
+    <include file="liquibase/add-index-court-application-case-upper-case-reference.xml"/>
 </databaseChangeLog>

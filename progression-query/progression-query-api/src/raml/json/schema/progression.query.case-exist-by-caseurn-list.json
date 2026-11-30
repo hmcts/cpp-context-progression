@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "http://justice.gov.uk/progression/query/case-exist-by-caseurn-list.json",
+  "description": "Case URNs, from the requested list, that are already used in Common Platform by an existing prosecution case or an existing court application",
+  "type": "object",
+  "properties": {
+    "caseUrns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "caseUrns"
+  ],
+  "additionalProperties": false
+}

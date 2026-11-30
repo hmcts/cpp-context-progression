@@ -1,7 +1,10 @@
 package uk.gov.moj.cpp.prosecutioncase.persistence.repository;
 
+import static java.util.Arrays.asList;
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.SearchProsecutionCaseEntity;
 
@@ -111,6 +114,42 @@ public class SearchProsecutionCaseRepositoryTest {
         //then
         assertNotNull(actual, "Should not be null");
         assertEquals(caseId, actual.getCaseId());
+    }
+
+    @Test
+    public void shouldFindReferencesInReturningDistinctMatchingReferences() {
+        //given: two defendants on the same case reference, plus another case
+        repository.save(searchProsecutionCase(UUID.randomUUID(), "PAR-201"));
+        repository.save(searchProsecutionCase(UUID.randomUUID(), "PAR-201"));
+        repository.save(searchProsecutionCase(UUID.randomUUID(), "PAR-202"));
+
+        //when
+        final List<String> actual = repository.findReferencesIn(asList("PAR-201", "PAR-999"));
+
+        //then
+        assertEquals(singletonList("PAR-201"), actual);
+    }
+
+    @Test
+    public void shouldFindReferencesInReturningEmptyWhenNoReferenceMatches() {
+        //given
+        repository.save(searchProsecutionCase(UUID.randomUUID(), "PAR-301"));
+
+        //when
+        final List<String> actual = repository.findReferencesIn(singletonList("PAR-999"));
+
+        //then
+        assertTrue(actual.isEmpty());
+    }
+
+    private SearchProsecutionCaseEntity searchProsecutionCase(final UUID defendantId, final String reference) {
+        final SearchProsecutionCaseEntity entity = searchProsecutionCase();
+        entity.setDefendantId(defendantId);
+        entity.setCaseId(UUID.randomUUID().toString());
+        entity.setReference(reference);
+        // own search target so these rows never match findBySearchCriteria in other tests (data is not rolled back between tests)
+        entity.setSearchTarget(reference + " | Bulk Lookup Fixture");
+        return entity;
     }
 
     private SearchProsecutionCaseEntity searchProsecutionCase() {
