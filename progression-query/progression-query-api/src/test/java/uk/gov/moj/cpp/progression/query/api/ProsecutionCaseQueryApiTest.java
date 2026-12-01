@@ -395,6 +395,12 @@ public class ProsecutionCaseQueryApiTest {
     }
 
     @Test
+    public void shouldHandleSearchCaseExistsByCaseUrnList() {
+        when(prosecutionCaseQuery.caseExistsByCaseUrnList(query)).thenReturn(response);
+        assertThat(prosecutionCaseQueryApi.searchCaseExistsByCaseUrnList(query), equalTo(response));
+    }
+
+    @Test
     public void shouldGetActiveApplicationsOnCase() {
         final JsonObject payload = readJson(PROSECUTION_CASE_QUERY_ACTIVE_APPLICATIONS_JSON, JsonObject.class);
 

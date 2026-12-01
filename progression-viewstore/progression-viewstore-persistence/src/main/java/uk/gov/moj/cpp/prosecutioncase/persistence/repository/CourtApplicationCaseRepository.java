@@ -31,4 +31,11 @@ public interface CourtApplicationCaseRepository extends EntityRepository<CourtAp
 
     @Query(value = "from CourtApplicationCaseEntity entity WHERE entity.id.applicationId = :applicationId AND entity.id.caseId = :caseId", singleResult = SingleResultType.OPTIONAL)
     CourtApplicationCaseEntity findByApplicationIdAndCaseId(@QueryParam("applicationId") final UUID applicationId, @QueryParam("caseId") final UUID caseId);
+
+    /**
+     * Distinct, upper-cased case references linked to an existing court application, matched case-insensitively
+     * against the given (upper-cased) values. Backed by index idx_court_application_case_upper_case_reference.
+     */
+    @Query("select distinct upper(entity.caseReference) from CourtApplicationCaseEntity entity where upper(entity.caseReference) in (:caseUrns)")
+    List<String> findCaseReferencesIn(@QueryParam("caseUrns") final List<String> caseUrns);
 }

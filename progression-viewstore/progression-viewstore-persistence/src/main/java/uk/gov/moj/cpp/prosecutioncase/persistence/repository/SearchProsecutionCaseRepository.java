@@ -21,6 +21,13 @@ public abstract class SearchProsecutionCaseRepository extends AbstractEntityRepo
 
     @Query("from SearchProsecutionCaseEntity sc where reference = :caseUrn order by isStandaloneApplication, (defendantFirstName || defendantLastName) NULLS LAST, (defendantFirstName || defendantLastName), prosecutor")
     public abstract List<SearchProsecutionCaseEntity> findByCaseUrn(@QueryParam("caseUrn") final String caseUrn);
+
+    /**
+     * Distinct references of existing cases (and standalone applications) that are one of the given values.
+     * Callers must pass upper-cased references, as {@code reference} is stored upper-cased.
+     */
+    @Query("select distinct sc.reference from SearchProsecutionCaseEntity sc where sc.reference in (:caseUrns)")
+    public abstract List<String> findReferencesIn(@QueryParam("caseUrns") final List<String> caseUrns);
 }
 
 

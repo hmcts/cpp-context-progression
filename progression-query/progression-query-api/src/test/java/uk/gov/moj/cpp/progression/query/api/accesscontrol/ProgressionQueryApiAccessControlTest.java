@@ -98,6 +98,16 @@ public class ProgressionQueryApiAccessControlTest extends BaseDroolsAccessContro
     }
 
     @Test
+    public void shouldAllowUserInAuthorisedGroupToCheckCaseExistByCaseUrnList() {
+        assertSuccessfulOutcomeOnActionForTheSuppliedGroups("progression.query.case-exist-by-caseurn-list", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "System Users", "Probation Admin", "Court Associate", "Magistrates", "Online Plea System Users");
+    }
+
+    @Test
+    public void shouldNotAllowUserInUnauthorisedGroupToCheckCaseExistByCaseUrnList() {
+        assertFailureOutcomeOnActionForTheSuppliedGroups("progression.query.case-exist-by-caseurn-list", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "System Users", "Probation Admin", "Court Associate", "Magistrates", "Online Plea System Users");
+    }
+
+    @Test
     public void shouldAllowUserInAuthorisedGroupToProgressionCaseDetail() {
         assertSuccessfulOutcomeOnActionForTheSuppliedGroups("progression.query.caseprogressiondetail", "Legal Advisers", "System Users", "Court Clerks", "Crown Court Admin", "Listing Officers", "Judiciary", "Case Officer", "Court Clerks", "Probation Admin","Court Associate");
     }

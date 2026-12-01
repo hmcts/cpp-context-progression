@@ -214,6 +214,11 @@ public class ProsecutionCaseQueryApi {
         return prosecutionCaseQuery.caseExistsByCaseUrn(query);
     }
 
+    @Handles("progression.query.case-exist-by-caseurn-list")
+    public JsonEnvelope searchCaseExistsByCaseUrnList(final JsonEnvelope query) {
+        return prosecutionCaseQuery.caseExistsByCaseUrnList(query);
+    }
+
 
     /**
      * Handler returns document details and not document content. This is consequence of non
