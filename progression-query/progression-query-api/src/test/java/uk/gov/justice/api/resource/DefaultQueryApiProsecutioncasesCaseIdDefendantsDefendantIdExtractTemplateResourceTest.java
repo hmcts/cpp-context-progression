@@ -19,6 +19,7 @@ import uk.gov.justice.api.resource.utils.CourtExtractHelper;
 import uk.gov.justice.api.resource.utils.CourtExtractTransformer;
 import uk.gov.justice.api.resource.utils.ReportsTransformer;
 import uk.gov.justice.api.resource.utils.payload.PleaValueDescriptionBuilder;
+import uk.gov.justice.api.resource.utils.payload.RecordSheetPayloadSlimmer;
 import uk.gov.justice.api.resource.utils.payload.ResultTextFlagBuilder;
 import uk.gov.justice.services.adapter.rest.mapping.ActionMapper;
 import uk.gov.justice.services.adapter.rest.multipart.FileInputDetailsFactory;
@@ -98,6 +99,9 @@ public class DefaultQueryApiProsecutioncasesCaseIdDefendantsDefendantIdExtractTe
     @Mock
     ReportsTransformer reportsTransformer;
 
+    @Mock
+    private RecordSheetPayloadSlimmer recordSheetPayloadSlimmer;
+
     @Spy
     private PleaValueDescriptionBuilder pleaValueDescriptionBuilder;
 
@@ -170,6 +174,7 @@ public class DefaultQueryApiProsecutioncasesCaseIdDefendantsDefendantIdExtractTe
             when(serviceContextSystemUserProvider.getContextSystemUserId()).thenReturn(of(UUID.randomUUID()));
             when(interceptorChainProcessor.process(any())).thenReturn(of(jsonEnvelope));
             when(reportsTransformer.getTransformedPayload(any(), anyString(), anyString(), any(), any())).thenReturn(res);
+            when(recordSheetPayloadSlimmer.slim(res)).thenReturn(res);
 
             defaultQueryApiProsecutioncasesCaseIdDefendantsDefendantIdExtractTemplateResource.getCourtExtractByCaseIdContent(caseId, defendantId, template, hearingIds, userId);
 
