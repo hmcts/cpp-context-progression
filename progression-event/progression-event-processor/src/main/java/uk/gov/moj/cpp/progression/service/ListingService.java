@@ -95,6 +95,8 @@ public class ListingService {
 
     public void listNextCourtHearings(final JsonEnvelope jsonEnvelope, final ListNextHearingsV3 listNextHearings) {
 
+        // Sent as is: listing re-lists a re-share from bookingReferencesWithCourtScheduleIds when the
+        // booking no longer resolves, so it must not be stripped.
         final JsonObject nextHearingsJson = objectToJsonObjectConverter.convert(listNextHearings);
         if (LOGGER.isDebugEnabled()) {
             LOGGER.debug("Posting next hearings to listing for hearing V3 '{}' ", listNextHearings.getHearingId());
@@ -177,6 +179,7 @@ public class ListingService {
      */
     public Optional<AvailableHearingSlot> findAvailableHearingSlot(final JsonEnvelope jsonEnvelope,
                                                                     final String ouCode,
+                                                                    final JurisdictionType jurisdictionType,
                                                                     final String businessType,
                                                                     final String panel,
                                                                     final LocalDate sessionStartDate,
@@ -188,6 +191,7 @@ public class ListingService {
             final Metadata metadata = metadataWithNewActionName(jsonEnvelope.metadata(), LISTING_SEARCH_HEARING_SLOTS);
             final JsonObjectBuilder jsonPayLoadBuilder = Json.createObjectBuilder()
                     .add("ouCode", ouCode)
+                    .add("jurisdiction", jurisdictionType.name())
                     .add("businessType", businessType)
                     .add("panel", panel)
                     .add("sessionStartDate", sessionStartDate.toString())
