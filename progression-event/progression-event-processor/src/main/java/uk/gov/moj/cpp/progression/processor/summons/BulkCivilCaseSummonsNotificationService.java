@@ -11,15 +11,13 @@ import static uk.gov.justice.core.courts.SummonsType.FIRST_HEARING;
 import static uk.gov.justice.core.courts.SummonsType.SJP_REFERRAL;
 import static uk.gov.justice.core.courts.summons.SummonsDocument.summonsDocument;
 import static uk.gov.moj.cpp.progression.processor.summons.SummonsCode.generateSummons;
-import static uk.gov.moj.cpp.progression.processor.summons.SummonsPayloadUtil.getFullName;
+import static uk.gov.moj.cpp.progression.processor.summons.SummonsPayloadUtil.getDefendantDisplayName;
 import static uk.gov.moj.cpp.progression.processor.summons.SummonsPayloadUtil.getSummonsHearingDetails;
 
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.Defendant;
-import uk.gov.justice.core.courts.LegalEntityDefendant;
 import uk.gov.justice.core.courts.ListDefendantRequest;
-import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.ProsecutionCaseIdentifier;
 import uk.gov.justice.core.courts.SummonsApprovedOutcome;
@@ -195,22 +193,10 @@ public class BulkCivilCaseSummonsNotificationService {
         }
 
         final Defendant leadDefendant = masterCase.getDefendants().get(0);
-        return newArrayList(getLeadDefendantName(leadDefendant), leadDefendant.getProsecutionAuthorityReference())
+        return newArrayList(getDefendantDisplayName(leadDefendant), leadDefendant.getProsecutionAuthorityReference())
                 .stream()
                 .filter(StringUtils::isNotBlank)
                 .collect(joining(", "));
-    }
-
-    private String getLeadDefendantName(final Defendant leadDefendant) {
-        if (nonNull(leadDefendant.getPersonDefendant()) && nonNull(leadDefendant.getPersonDefendant().getPersonDetails())) {
-            final Person person = leadDefendant.getPersonDefendant().getPersonDetails();
-            return getFullName(person.getFirstName(), person.getMiddleName(), person.getLastName());
-        }
-        if (nonNull(leadDefendant.getLegalEntityDefendant()) && nonNull(leadDefendant.getLegalEntityDefendant().getOrganisation())) {
-            final LegalEntityDefendant legalEntityDefendant = leadDefendant.getLegalEntityDefendant();
-            return legalEntityDefendant.getOrganisation().getName();
-        }
-        return EMPTY;
     }
 
     private boolean isEmptyList(final List<Defendant> defendants) {

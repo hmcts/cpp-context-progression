@@ -91,7 +91,8 @@ public class MoveGroupCasesIT extends AbstractIT {
         assertTrue(groupCreatedMessage.isPresent());
         final JsonObject groupCreatedEvent = groupCreatedMessage.get();
         assertThat(groupCreatedEvent.getString("groupId"), is(newGroupId.toString()));
-        assertThat(groupCreatedEvent.getJsonObject("leadCase").getString("id"), is(movedCaseId1.toString()));
+        assertThat(groupCreatedEvent.getString("leadCaseId"), is(movedCaseId1.toString()));
+        assertTrue(groupCreatedEvent.containsKey("leadDefendantName"));
         final List<String> confirmedCaseIds = groupCreatedEvent.getJsonArray("caseIds").getValuesAs(JsonString::getString);
         assertThat(confirmedCaseIds, containsInAnyOrder(movedCaseId1.toString(), movedCaseId2.toString()));
 

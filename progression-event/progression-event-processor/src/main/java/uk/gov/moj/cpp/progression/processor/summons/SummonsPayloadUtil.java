@@ -14,6 +14,8 @@ import static uk.gov.justice.core.courts.summons.SummonsHearingCourtDetails.summ
 import static uk.gov.moj.cpp.progression.domain.constant.DateTimeFormats.TIME_HMMA;
 
 import uk.gov.justice.core.courts.Address;
+import uk.gov.justice.core.courts.Defendant;
+import uk.gov.justice.core.courts.LegalEntityDefendant;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.summons.SummonsAddress;
 import uk.gov.justice.core.courts.summons.SummonsAddressee;
@@ -103,6 +105,18 @@ public class SummonsPayloadUtil {
         return Stream.of(firstName, middleName, lastName)
                 .filter(StringUtils::isNotBlank)
                 .collect(Collectors.joining(SINGLE_SPACE_DELIMITER));
+    }
+
+    public static String getDefendantDisplayName(final Defendant defendant) {
+        if (nonNull(defendant.getPersonDefendant()) && nonNull(defendant.getPersonDefendant().getPersonDetails())) {
+            final Person person = defendant.getPersonDefendant().getPersonDetails();
+            return getFullName(person.getFirstName(), person.getMiddleName(), person.getLastName());
+        }
+        if (nonNull(defendant.getLegalEntityDefendant()) && nonNull(defendant.getLegalEntityDefendant().getOrganisation())) {
+            final LegalEntityDefendant legalEntityDefendant = defendant.getLegalEntityDefendant();
+            return legalEntityDefendant.getOrganisation().getName();
+        }
+        return EMPTY;
     }
 
     public static String emptyIfBlank(final String value) {
