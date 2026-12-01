@@ -1,11 +1,15 @@
 package uk.gov.moj.cpp.progression.processor;
 
 import static java.util.UUID.randomUUID;
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.justice.core.courts.HearingListingStatus.HEARING_RESULTED;
 import static uk.gov.justice.services.core.annotation.Component.EVENT_PROCESSOR;
+import static uk.gov.moj.cpp.progression.processor.summons.SummonsPayloadUtil.getDefendantDisplayName;
+import static org.apache.commons.collections.CollectionUtils.isEmpty;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 
+import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.HearingDay;
 import uk.gov.justice.core.courts.ListDefendantRequest;
@@ -49,11 +53,13 @@ import org.slf4j.LoggerFactory;
  * event processor, not the command handler, because resolving the current hearing requires reading
  * the viewstore (CaseDefendantHearingRepository) — a read a command handler must not perform.
  *
- * <p>Also republishes {@code GroupCreatedFromMovedCases} publicly, unchanged, as
- * {@code public.progression.group-created-from-moved-cases} — the confirmation a caller (e.g. a
- * case-management UI) waits for before treating the move as successfully finished. This is sent
- * first, before hearing resolution: whether a current hearing exists to mirror is independent of
- * whether the move itself succeeded, so the confirmation must not depend on it.</p>
+ * <p>Also publishes a trimmed confirmation of {@code GroupCreatedFromMovedCases} publicly, as
+ * {@code public.progression.group-created-from-moved-cases} ({@code groupId}, {@code leadCaseId},
+ * {@code leadDefendantName}, {@code caseIds} — no full {@code leadCase} object) — the confirmation
+ * a caller (e.g. a case-management UI) waits for before treating the move as successfully
+ * finished. This is sent first, before hearing resolution: whether a current hearing exists to
+ * mirror is independent of whether the move itself succeeded, so the confirmation must not depend
+ * on it (CAD-2009).</p>
  */
 @ServiceComponent(EVENT_PROCESSOR)
 public class GroupCreatedFromMovedCasesProcessor {
@@ -71,6 +77,10 @@ public class GroupCreatedFromMovedCasesProcessor {
     private static final String PROSECUTION_CASE_ID = "prosecutionCaseId";
     private static final String LIST_HEARING_REQUESTS = "listHearingRequests";
     private static final String SENT_FOR_LISTING = "SENT_FOR_LISTING";
+    private static final String GROUP_ID = "groupId";
+    private static final String LEAD_CASE_ID = "leadCaseId";
+    private static final String LEAD_DEFENDANT_NAME = "leadDefendantName";
+    private static final String CASE_IDS = "caseIds";
 
     @Inject
     private JsonObjectToObjectConverter jsonObjectConverter;
@@ -102,7 +112,7 @@ public class GroupCreatedFromMovedCasesProcessor {
         final GroupCreatedFromMovedCases groupCreatedFromMovedCases = jsonObjectConverter.convert(event.payloadAsJsonObject(), GroupCreatedFromMovedCases.class);
         final UUID leadCaseId = groupCreatedFromMovedCases.getLeadCase().getId();
 
-        sender.send(enveloper.withMetadataFrom(event, PUBLIC_GROUP_CREATED_FROM_MOVED_CASES).apply(event.payloadAsJsonObject()));
+        sender.send(enveloper.withMetadataFrom(event, PUBLIC_GROUP_CREATED_FROM_MOVED_CASES).apply(buildConfirmationPayload(groupCreatedFromMovedCases, leadCaseId)));
 
         final Optional<HearingEntity> currentHearing = resolveCurrentHearing(leadCaseId);
         if (currentHearing.isEmpty()) {
@@ -205,6 +215,36 @@ public class GroupCreatedFromMovedCasesProcessor {
     private <T> javax.json.JsonArray toJsonArray(final List<T> items) {
         final JsonArrayBuilder arrayBuilder = Json.createArrayBuilder();
         items.forEach(item -> arrayBuilder.add(objectToJsonObjectConverter.convert(item)));
+        return arrayBuilder.build();
+    }
+
+    /**
+     * Trimmed confirmation payload (CAD-2009) — {@code groupId}, {@code leadCaseId},
+     * {@code leadDefendantName}, {@code caseIds}. Deliberately does NOT carry the full
+     * {@code leadCase} ({@code ProsecutionCase}) the private event embeds: a case-management UI
+     * confirmation page only needs enough to identify the move, not the whole case.
+     */
+    private JsonObject buildConfirmationPayload(final GroupCreatedFromMovedCases groupCreatedFromMovedCases, final UUID leadCaseId) {
+        return createObjectBuilder()
+                .add(GROUP_ID, groupCreatedFromMovedCases.getGroupId().toString())
+                .add(LEAD_CASE_ID, leadCaseId.toString())
+                .add(LEAD_DEFENDANT_NAME, resolveLeadDefendantName(groupCreatedFromMovedCases.getLeadCase()))
+                .add(CASE_IDS, uuidsToJsonArray(groupCreatedFromMovedCases.getCaseIds()))
+                .build();
+    }
+
+    private String resolveLeadDefendantName(final ProsecutionCase leadCase) {
+        final List<Defendant> defendants = leadCase.getDefendants();
+        if (isEmpty(defendants)) {
+            LOGGER.warn("Lead case '{}' has no defendants - unable to resolve lead defendant name for group move confirmation", leadCase.getId());
+            return EMPTY;
+        }
+        return getDefendantDisplayName(defendants.get(0));
+    }
+
+    private javax.json.JsonArray uuidsToJsonArray(final List<UUID> ids) {
+        final JsonArrayBuilder arrayBuilder = Json.createArrayBuilder();
+        ids.forEach(id -> arrayBuilder.add(id.toString()));
         return arrayBuilder.build();
     }
 

@@ -6,19 +6,23 @@
     "groupId": {
       "$ref": "http://justice.gov.uk/domain/core/common/definitions.json#/definitions/uuid"
     },
+    "leadCaseId": {
+      "$ref": "http://justice.gov.uk/domain/core/common/definitions.json#/definitions/uuid"
+    },
+    "leadDefendantName": {
+      "type": "string"
+    },
     "caseIds": {
       "type": "array",
       "items": {
         "$ref": "http://justice.gov.uk/domain/core/common/definitions.json#/definitions/uuid"
       }
-    },
-    "leadCase": {
-      "$ref": "http://justice.gov.uk/core/courts/prosecutionCase.json"
     }
   },
   "required": [
     "groupId",
-    "caseIds",
-    "leadCase"
+    "leadCaseId",
+    "leadDefendantName",
+    "caseIds"
   ]
 }
