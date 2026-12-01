@@ -12,6 +12,7 @@ import static uk.gov.justice.services.messaging.JsonEnvelope.metadataBuilder;
 
 import uk.gov.justice.api.resource.utils.CourtExtractTransformer;
 import uk.gov.justice.api.resource.utils.ReportsTransformer;
+import uk.gov.justice.api.resource.utils.payload.RecordSheetPayloadSlimmer;
 import uk.gov.justice.services.adapter.rest.mapping.ActionMapper;
 import uk.gov.justice.services.adapter.rest.multipart.FileInputDetailsFactory;
 import uk.gov.justice.services.adapter.rest.parameter.ParameterCollectionBuilderFactory;
@@ -102,6 +103,9 @@ public class DefaultQueryApiProsecutioncasesCaseIdDefendantsDefendantIdExtractTe
     @Inject
     ReportsTransformer reportsTransformer;
 
+    @Inject
+    RecordSheetPayloadSlimmer recordSheetPayloadSlimmer;
+
     @Override
     public Response getCourtExtractByCaseIdContent(final String caseId, final String defendantId, final String template, final String hearingIds, final UUID userId) {
 
@@ -151,6 +155,12 @@ public class DefaultQueryApiProsecutioncasesCaseIdDefendantsDefendantIdExtractTe
         try {
             JsonObject newPayload = COURT_EXTRACT.equals(extractType) ? courtExtractTransformer.getTransformedPayload(document, defendantId, extractType, hearingIdList, userId)
                     : reportsTransformer.getTransformedPayload(document, defendantId, extractType, hearingIdList, userId);
+            if (RECORD_SHEET.equals(extractType)) {
+                final int originalSize = newPayload.toString().length();
+                newPayload = recordSheetPayloadSlimmer.slim(newPayload);
+                LOGGER.info("RecordSheet payload slimmed from {} to {} characters", originalSize, newPayload.toString().length());
+            }
+            LOGGER.info("Generating {} document, payload size {} characters", getTemplateName(extractType), newPayload.toString().length());
             resultOrderAsByteArray = documentGeneratorClientProducer.documentGeneratorClient().generatePdfDocument(newPayload, getTemplateName(extractType), systemUser);
             documentInputStream = new ByteArrayInputStream(resultOrderAsByteArray);
         } catch (IOException e) {
