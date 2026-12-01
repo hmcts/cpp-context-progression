@@ -148,6 +148,26 @@ public class ListingStub {
         }
     }
 
+    public static void verifyPostListCourtHearingForApplicationWithWeekCommencingDate(final String applicationId, final String courtScheduleId, final String weekCommencingStartDate) {
+        waitAtMost(ofMinutes(1)).until(() ->
+                getListCourtHearingRequestsAsStream()
+                        .anyMatch(payload -> isWeekCommencingListCourtHearingForApplication(payload, applicationId, courtScheduleId, weekCommencingStartDate)));
+    }
+
+    private static boolean isWeekCommencingListCourtHearingForApplication(final JSONObject payload, final String applicationId, final String courtScheduleId, final String weekCommencingStartDate) {
+        try {
+            final JSONObject hearing = payload.getJSONArray("hearings").getJSONObject(0);
+            final JSONObject weekCommencingDate = hearing.getJSONObject("weekCommencingDate");
+            return hearing.getJSONArray("courtApplications").getJSONObject(0).getString("id").equals(applicationId)
+                    && hearing.getString("jurisdictionType").equals("CROWN")
+                    && hearing.getJSONArray("bookedSlots").getJSONObject(0).getString("courtScheduleId").equals(courtScheduleId)
+                    && weekCommencingDate.getString("startDate").equals(weekCommencingStartDate)
+                    && !weekCommencingDate.has("duration");
+        } catch (JSONException e) {
+            return false;
+        }
+    }
+
     public static void verifyPostListCourtHearing(final String caseId, final String defendantId, final String courtScheduleId) {
         try {
             waitAtMost(ofMinutes(1)).until(() ->

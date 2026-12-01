@@ -7,8 +7,10 @@ import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -22,10 +24,14 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.messaging.Metadata;
 import uk.gov.justice.services.messaging.spi.DefaultEnvelope;
 import uk.gov.justice.services.messaging.spi.DefaultJsonEnvelopeProvider;
+import uk.gov.moj.cpp.progression.command.service.WeekCommencingSessionService;
+
+import java.util.List;
 
 import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
+import javax.ws.rs.ServerErrorException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,6 +49,9 @@ public class InitiateCourtApplicationProceedingsCommandApiTest {
 
     @Mock
     private Requester requester;
+
+    @Mock
+    private WeekCommencingSessionService weekCommencingSessionService;
 
     @Captor
     private ArgumentCaptor<DefaultEnvelope> envelopeCaptor;
@@ -319,6 +328,132 @@ public class InitiateCourtApplicationProceedingsCommandApiTest {
 
         verify(sender, times(1)).send(envelopeCaptor.capture());
         assertThat(envelopeCaptor.getValue().metadata().name(), is("progression.command.initiate-court-proceedings-for-application"));
+    }
+
+    @Test
+    public void shouldSendTheNewCrownHearingWithTheWeekCommencingDateTheSessionLookupAdds() {
+        final JsonObject courtHearing = crownCourtHearing().build();
+        final JsonObject withWeekCommencingDate = createObjectBuilder(courtHearing)
+                .add("weekCommencingDate", createObjectBuilder().add("startDate", "2026-11-16"))
+                .build();
+        final JsonObject payload = linkedApplication().add("courtHearing", courtHearing).build();
+        stubHasPermission(true);
+        when(weekCommencingSessionService.withWeekCommencingDate(courtHearing)).thenReturn(withWeekCommencingDate);
+
+        final JsonObject sent = sentFor(payload);
+
+        assertThat(sent, is(createObjectBuilder(payload).add("courtHearing", withWeekCommencingDate).build()));
+        assertThat(sent.getJsonObject("courtApplication"), is(payload.getJsonObject("courtApplication")));
+    }
+
+    @Test
+    public void shouldLookUpTheSessionOfANewCrownHearingRequestedWithASummons() {
+        final JsonObject courtHearing = crownCourtHearing().build();
+        final JsonObject withWeekCommencingDate = createObjectBuilder(courtHearing)
+                .add("weekCommencingDate", createObjectBuilder().add("startDate", "2026-11-16"))
+                .build();
+        final JsonObject payload = linkedApplication()
+                .add("summonsApprovalRequired", true)
+                .add("boxHearing", createObjectBuilder().add("jurisdictionType", "CROWN"))
+                .add("courtHearing", courtHearing).build();
+        stubHasPermission(true);
+        when(weekCommencingSessionService.withWeekCommencingDate(courtHearing)).thenReturn(withWeekCommencingDate);
+
+        final JsonObject sent = sentFor(payload);
+
+        assertThat(sent.getJsonObject("courtHearing"), is(withWeekCommencingDate));
+        assertThat(sent.getJsonObject("boxHearing"), is(payload.getJsonObject("boxHearing")));
+    }
+
+    @Test
+    public void shouldSendANewCrownHearingUnchangedWhenTheSessionLookupAddsNothing() {
+        final JsonObject payload = linkedApplication().add("courtHearing", createObjectBuilder()
+                .add("jurisdictionType", "CROWN")
+                .add("weekCommencingDate", createObjectBuilder().add("startDate", "2026-11-09").add("duration", 2))
+                .add("earliestStartDateTime", "2026-11-11T10:00:00.000Z")).build();
+        stubHasPermission(true);
+        when(weekCommencingSessionService.withWeekCommencingDate(payload.getJsonObject("courtHearing"))).thenAnswer(returnsFirstArg());
+
+        assertThat(sentFor(payload), is(payload));
+    }
+
+    @Test
+    public void shouldNotLookUpTheSessionWhenTheHearingIsNotANewCrownHearing() {
+        final JsonObject magistratesHearing = linkedApplication().add("courtHearing", courtHearing("MAGISTRATES")).build();
+        final JsonObject hearingWithoutJurisdiction = linkedApplication().add("courtHearing", createObjectBuilder().add("bookedSlots", createArrayBuilder().add(bookedSlot()))).build();
+        final JsonObject existingHearing = linkedApplication().add("courtHearing", crownCourtHearing().add("id", randomUUID().toString())).build();
+        final JsonObject boxHearingOnly = linkedApplication().add("boxHearing", createObjectBuilder().add("jurisdictionType", "CROWN")).build();
+        final JsonObject nullCourtHearing = linkedApplication().addNull("courtHearing").build();
+        stubHasPermission(true);
+
+        for (final JsonObject payload : new JsonObject[]{magistratesHearing, hearingWithoutJurisdiction, existingHearing, boxHearingOnly, nullCourtHearing}) {
+            initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(buildEnvelope(payload));
+        }
+
+        verify(sender, times(5)).send(envelopeCaptor.capture());
+        assertThat(envelopeCaptor.getAllValues().stream().map(DefaultEnvelope::payload).toList(),
+                is(List.of(magistratesHearing, hearingWithoutJurisdiction, existingHearing, boxHearingOnly, nullCourtHearing)));
+        verify(weekCommencingSessionService, never()).withWeekCommencingDate(any());
+    }
+
+    @Test
+    public void shouldNotSendTheCommandWhenTheSessionLookupFails() {
+        final JsonObject payload = linkedApplication().add("courtHearing", crownCourtHearing()).build();
+        stubHasPermission(true);
+        when(weekCommencingSessionService.withWeekCommencingDate(payload.getJsonObject("courtHearing")))
+                .thenThrow(new ServerErrorException("courtscheduler down", 500));
+
+        assertThrows(ServerErrorException.class,
+                () -> initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(buildEnvelope(payload)));
+
+        verify(sender, never()).send(any());
+    }
+
+    @Test
+    public void shouldNotLookUpTheSessionWhenTheRequestIsRejected() {
+        final JsonObject notPermitted = linkedApplication().add("courtHearing", crownCourtHearing()).build();
+        stubHasPermission(false);
+
+        assertThrows(ForbiddenRequestException.class,
+                () -> initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(buildEnvelope(notPermitted)));
+
+        verify(weekCommencingSessionService, never()).withWeekCommencingDate(any());
+        verify(sender, never()).send(any());
+    }
+
+    private JsonObject sentFor(final JsonObject payload) {
+        initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(buildEnvelope(payload));
+        verify(sender).send(envelopeCaptor.capture());
+        assertThat(envelopeCaptor.getValue().metadata().name(), is("progression.command.initiate-court-proceedings-for-application"));
+        return (JsonObject) envelopeCaptor.getValue().payload();
+    }
+
+    private static JsonObjectBuilder linkedApplication() {
+        return createObjectBuilder()
+                .add("courtApplication", createObjectBuilder()
+                        .add("id", randomUUID().toString())
+                        .add("type", createObjectBuilder()
+                                .add("id", randomUUID().toString())
+                                .add("code", "anyCode")
+                                .add("linkType", "LINKED")));
+    }
+
+    private static JsonObjectBuilder crownCourtHearing() {
+        return courtHearing("CROWN");
+    }
+
+    private static JsonObjectBuilder courtHearing(final String jurisdictionType) {
+        return createObjectBuilder()
+                .add("jurisdictionType", jurisdictionType)
+                .add("estimatedMinutes", 20)
+                .add("bookedSlots", createArrayBuilder().add(bookedSlot()));
+    }
+
+    private static JsonObjectBuilder bookedSlot() {
+        return createObjectBuilder()
+                .add("duration", 20)
+                .add("startTime", "2026-11-16T10:00:00.000Z")
+                .add("courtScheduleId", "ccb4af70-e150-479a-954c-1c6ae98d0a34");
     }
 
     private JsonEnvelope buildStandaloneEnvelope(final String applicationTypeId, final String hearingTypeId) {
