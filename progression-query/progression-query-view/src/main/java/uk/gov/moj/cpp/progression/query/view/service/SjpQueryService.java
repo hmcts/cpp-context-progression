@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.progression.query.view.service;
 
+import static java.util.Collections.emptyList;
 import static java.util.Comparator.comparing;
 import static java.util.Objects.isNull;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
@@ -12,7 +13,7 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 
 import java.time.ZonedDateTime;
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 import javax.inject.Inject;
@@ -28,50 +29,58 @@ public class SjpQueryService {
 
     private static final String CASE_DECISIONS = "caseDecisions";
     private static final String APPLICATION_DECISION = "applicationDecision";
+    private static final String SESSION = "session";
+    private static final String SESSION_ID = "sessionId";
 
     @Inject
     @ServiceComponent(QUERY_VIEW)
     private Requester requester;
 
     /**
-     * Results are shown for the most recent decision only, so only that decision is returned. Set-asides (decisions on
-     * an application) have no results of their own, so they are skipped.
+     * Decisions on an application (for example a set-aside) are left out: their results are not shown on CAAG, and SJP
+     * publishes them under their session id, so neither their id nor their session id is looked up in Results.
      *
-     * @return the case's most recent decision by {@code savedAt} that is not a set-aside, or empty if SJP has no such
-     * case or no such decision.
+     * @return the case's decisions that are not on an application, newest first by {@code savedAt} (the order CAAG shows
+     * results in); empty if SJP has no such case or no such decision.
      */
-    public Optional<SjpCaseDecision> getLatestCaseDecision(final JsonEnvelope envelope, final UUID caseId) {
+    public List<SjpCaseDecision> getCaseDecisions(final JsonEnvelope envelope, final UUID caseId) {
         final JsonEnvelope request = envelopeFrom(metadataFrom(envelope.metadata()).withName(SJP_QUERY_CASE),
                 createObjectBuilder().add("caseId", caseId.toString()).build());
         final JsonEnvelope response = requester.requestAsAdmin(request);
         if (isNull(response) || !(response.payload() instanceof JsonObject)) {
-            return Optional.empty();
+            return emptyList();
         }
         final JsonArray caseDecisions = response.payloadAsJsonObject().getJsonArray(CASE_DECISIONS);
         if (isNull(caseDecisions)) {
-            return Optional.empty();
+            return emptyList();
         }
         return caseDecisions.getValuesAs(JsonObject.class).stream()
+                .filter(caseDecision -> !isPresent(caseDecision, APPLICATION_DECISION))
                 .map(SjpQueryService::toCaseDecision)
-                .filter(decision -> !decision.applicationDecision())
-                .max(comparing(CaseDecision::savedAt))
-                .map(decision -> new SjpCaseDecision(decision.id(), decision.savedAt()));
+                .sorted(comparing(SjpCaseDecision::savedAt).reversed())
+                .toList();
     }
 
-    private static CaseDecision toCaseDecision(final JsonObject caseDecision) {
-        return new CaseDecision(
+    private static SjpCaseDecision toCaseDecision(final JsonObject caseDecision) {
+        return new SjpCaseDecision(
                 UUID.fromString(caseDecision.getString("id")),
-                ZonedDateTime.parse(caseDecision.getString("savedAt")),
-                isApplicationDecision(caseDecision));
+                getSessionId(caseDecision),
+                ZonedDateTime.parse(caseDecision.getString("savedAt")));
+    }
+
+    private static UUID getSessionId(final JsonObject caseDecision) {
+        if (!isPresent(caseDecision, SESSION)) {
+            return null;
+        }
+        final JsonObject session = caseDecision.getJsonObject(SESSION);
+        return isPresent(session, SESSION_ID) ? UUID.fromString(session.getString(SESSION_ID)) : null;
     }
 
     /**
-     * A set-aside carries an {@code applicationDecision}; other decisions omit it or send it as {@code null}.
+     * SJP omits a field or sends it as {@code null}; for example a decision that is not on an application has no
+     * {@code applicationDecision}.
      */
-    private static boolean isApplicationDecision(final JsonObject caseDecision) {
-        return caseDecision.containsKey(APPLICATION_DECISION) && !caseDecision.isNull(APPLICATION_DECISION);
-    }
-
-    private record CaseDecision(UUID id, ZonedDateTime savedAt, boolean applicationDecision) {
+    private static boolean isPresent(final JsonObject jsonObject, final String key) {
+        return jsonObject.containsKey(key) && !jsonObject.isNull(key);
     }
 }

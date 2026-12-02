@@ -51,6 +51,7 @@ public class SjpStub {
         decisions.forEach(decision -> {
             final JsonObjectBuilder caseDecision = createObjectBuilder()
                     .add("id", decision.id())
+                    .add("session", createObjectBuilder().add("sessionId", decision.sessionId()))
                     .add("savedAt", decision.savedAt());
             if (decision.applicationDecision()) {
                 caseDecision.add("applicationDecision", createObjectBuilder()
@@ -79,9 +80,9 @@ public class SjpStub {
     }
 
     /**
-     * A decision as {@code sjp.query.case} returns it: {@code applicationDecision} is set when the decision is on an
-     * application (for example a statutory declaration that sets the earlier decision aside).
+     * A decision as {@code sjp.query.case} returns it, with the session it was made in: {@code applicationDecision} is
+     * set when the decision is on an application (for example a statutory declaration that sets the earlier decision aside).
      */
-    public record SjpDecision(String id, String savedAt, boolean applicationDecision) {
+    public record SjpDecision(String id, String sessionId, String savedAt, boolean applicationDecision) {
     }
 }

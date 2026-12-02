@@ -1,0 +1,85 @@
+{
+  "hearing": {
+    "id": "SESSION_ID",
+    "isSJPHearing": true,
+    "jurisdictionType": "MAGISTRATES",
+    "courtCentre": {
+      "id": "88cdf36e-93e4-41b0-8277-17d9dba7f06f",
+      "name": "Lavender Hill Magistrate's Court"
+    },
+    "hearingDays": [
+      {
+        "sittingDay": "ORDERED_DATET10:00:00.000Z",
+        "listedDurationMinutes": 0,
+        "listingSequence": 0
+      }
+    ],
+    "courtApplications": [
+      {
+        "id": "APPLICATION_ID",
+        "judicialResults": [
+          {
+            "judicialResultId": "2b3c2b6d-0f49-4cc7-9a3c-5f2f0b8d2f11",
+            "judicialResultTypeId": "2b3c2b6d-0f49-4cc7-9a3c-5f2f0b8d2f11",
+            "orderedHearingId": "SESSION_ID",
+            "label": "Reopening granted",
+            "resultText": "Reopening granted",
+            "category": "FINAL",
+            "orderedDate": "ORDERED_DATE",
+            "isAdjournmentResult": false,
+            "isFinancialResult": false
+          }
+        ],
+        "courtApplicationCases": [
+          {
+            "prosecutionCaseId": "CASE_ID",
+            "isSJP": true,
+            "caseStatus": "ACTIVE",
+            "offences": [
+              {
+                "id": "3789ab16-0bb7-4ef1-87ef-c936bf0364f1",
+                "offenceDefinitionId": "490dce00-8591-49af-b2d0-1e161e7d0c36",
+                "offenceCode": "TTH105HY",
+                "offenceTitle": "ROBBERY",
+                "wording": "No Travel Card",
+                "startDate": "2019-05-01",
+                "verdict": {
+                  "offenceId": "3789ab16-0bb7-4ef1-87ef-c936bf0364f1",
+                  "originatingHearingId": "SESSION_ID",
+                  "verdictDate": "ORDERED_DATE",
+                  "verdictType": {
+                    "id": "c4ca4238-a0b9-3382-8dcc-509a6f75849b",
+                    "category": "Guilty",
+                    "categoryType": "GUILTY_CONVICTED",
+                    "description": "Found guilty"
+                  }
+                },
+                "judicialResults": [
+                  {
+                    "judicialResultId": "969f150c-cd05-46b0-9dd9-30891efcc766",
+                    "judicialResultTypeId": "969f150c-cd05-46b0-9dd9-30891efcc766",
+                    "orderedHearingId": "SESSION_ID",
+                    "label": "Fine",
+                    "resultText": "Fine\nAmount of fine £FINE_AMOUNT",
+                    "category": "FINAL",
+                    "orderedDate": "ORDERED_DATE",
+                    "isAdjournmentResult": false,
+                    "isFinancialResult": true,
+                    "judicialResultPrompts": [
+                      {
+                        "judicialResultPromptTypeId": "7cd1472f-2379-4f5b-9e67-98a43d86e122",
+                        "label": "Amount of fine",
+                        "value": "£FINE_AMOUNT"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "sharedTime": "SHARED_TIME"
+}

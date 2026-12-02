@@ -13,7 +13,8 @@ import java.util.UUID;
 public interface SjpDecisionResultsSource {
 
     /**
-     * @return the published hearing for the decision, or empty if no results are stored for it.
+     * @param hearingId the id SJP published the results under: a decision id or a session id
+     * @return the published hearing, or empty if no results are stored under the id.
      */
-    Optional<SjpDecisionHearing> getDecisionHearing(JsonEnvelope envelope, UUID decisionId);
+    Optional<SjpDecisionHearing> getDecisionHearing(JsonEnvelope envelope, UUID hearingId);
 }

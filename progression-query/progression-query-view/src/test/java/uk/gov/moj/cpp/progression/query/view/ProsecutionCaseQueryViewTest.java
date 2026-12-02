@@ -2833,13 +2833,15 @@ public class ProsecutionCaseQueryViewTest {
                         .add("applicationTypes", createArrayBuilder().add(createObjectBuilder()
                                 .add("applicationTypeId", statDecTypeId.toString())))))
                 .build()));
-        when(sjpDecisionService.getDecisionHearing(eq(envelopeWithCaseId), eq(caseId), eq(uk.gov.justice.core.courts.InitiationCode.J), anyList(),
+        when(sjpDecisionService.getDecisionHearings(eq(envelopeWithCaseId), eq(caseId), any(ProsecutionCase.class), anyList(),
                 eq(Set.of(statDecTypeId))))
                 .thenAnswer(invocation -> {
+                    final ProsecutionCase prosecutionCase = invocation.getArgument(2);
+                    assertThat(prosecutionCase.getInitiationCode(), is(uk.gov.justice.core.courts.InitiationCode.J));
                     final List<CourtApplication> applications = invocation.getArgument(3);
                     assertThat(applications.size(), is(1));
                     assertThat(applications.get(0).getId(), is(statDec.getId()));
-                    return Optional.of(decisionHearing);
+                    return singletonList(decisionHearing);
                 });
         when(hearingAtAGlanceService.getSjpDecisionHearing(decisionHearing, caseId)).thenReturn(getHearingsList(masterDefendantId, defendantId).get(0));
 
@@ -2863,7 +2865,7 @@ public class ProsecutionCaseQueryViewTest {
 
         when(prosecutionCaseRepository.findByCaseId(caseId)).thenReturn(prosecutionCaseEntity);
         when(referenceDataService.getProsecutor(anyString())).thenReturn(Optional.empty());
-        when(sjpDecisionService.getDecisionHearing(eq(envelopeWithCaseId), eq(caseId), any(), anyList(), any())).thenReturn(Optional.empty());
+        when(sjpDecisionService.getDecisionHearings(eq(envelopeWithCaseId), eq(caseId), any(), anyList(), any())).thenReturn(emptyList());
 
         final JsonEnvelope response = prosecutionCaseQuery.getProsecutionCaseForCaseAtAGlance(envelopeWithCaseId);
 

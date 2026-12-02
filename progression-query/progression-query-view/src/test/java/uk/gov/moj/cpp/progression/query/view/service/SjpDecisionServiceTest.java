@@ -1,9 +1,14 @@
 package uk.gov.moj.cpp.progression.query.view.service;
 
+import static java.util.Arrays.asList;
+import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
@@ -11,9 +16,13 @@ import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithRandomUUIDAndName;
 
 import uk.gov.justice.core.courts.CourtApplication;
+import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CourtApplicationType;
+import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.InitiationCode;
+import uk.gov.justice.core.courts.Offence;
+import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 
 import java.time.ZonedDateTime;
@@ -24,6 +33,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -32,11 +42,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class SjpDecisionServiceTest {
 
     private static final UUID CASE_ID = UUID.randomUUID();
+    private static final UUID DEFENDANT_ID = UUID.randomUUID();
+    private static final UUID OFFENCE_ID = UUID.randomUUID();
     private static final JsonEnvelope QUERY = envelopeFrom(metadataWithRandomUUIDAndName(), createObjectBuilder().build());
     private static final ZonedDateTime DAY_1 = ZonedDateTime.parse("2026-01-01T10:00:00Z");
+    private static final ZonedDateTime DAY_2 = ZonedDateTime.parse("2026-02-01T10:00:00Z");
+    private static final ZonedDateTime DAY_3 = ZonedDateTime.parse("2026-02-01T10:05:00Z");
     private static final UUID STAT_DEC_TYPE_ID = UUID.randomUUID();
     private static final Set<UUID> IN_SCOPE_TYPE_IDS = Set.of(STAT_DEC_TYPE_ID);
     private static final List<CourtApplication> IN_SCOPE_APPLICATIONS = singletonList(application(STAT_DEC_TYPE_ID));
+    private static final ProsecutionCase SJP_CASE = prosecutionCase(InitiationCode.J);
 
     @Mock
     private SjpQueryService sjpQueryService;
@@ -48,53 +63,139 @@ class SjpDecisionServiceTest {
     private SjpDecisionService sjpDecisionService;
 
     @Test
-    void shouldFetchResultsForTheMostRecentDecision() {
-        final SjpCaseDecision latest = new SjpCaseDecision(UUID.randomUUID(), DAY_1);
-        final SjpDecisionHearing expected = new SjpDecisionHearing(Hearing.hearing().withId(latest.id()).build(), DAY_1);
-        when(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID)).thenReturn(Optional.of(latest));
-        when(sjpDecisionResultsSource.getDecisionHearing(QUERY, latest.id())).thenReturn(Optional.of(expected));
+    void shouldFetchResultsForEveryDecisionIdAndSessionIdInTheOrderSjpDecisionsAreGiven() {
+        final SjpCaseDecision first = new SjpCaseDecision(UUID.randomUUID(), UUID.randomUUID(), DAY_1);
+        final SjpCaseDecision second = new SjpCaseDecision(UUID.randomUUID(), UUID.randomUUID(), DAY_2);
+        final SjpDecisionHearing firstHearing = caseDecisionHearing(first.id(), DAY_1);
+        final SjpDecisionHearing secondHearing = caseDecisionHearing(second.id(), DAY_2);
+        when(sjpQueryService.getCaseDecisions(QUERY, CASE_ID)).thenReturn(asList(second, first));
+        when(sjpDecisionResultsSource.getDecisionHearing(any(), any())).thenReturn(Optional.empty());
+        when(sjpDecisionResultsSource.getDecisionHearing(QUERY, first.id())).thenReturn(Optional.of(firstHearing));
+        when(sjpDecisionResultsSource.getDecisionHearing(QUERY, second.id())).thenReturn(Optional.of(secondHearing));
 
-        assertThat(sjpDecisionService.getDecisionHearing(QUERY, CASE_ID, InitiationCode.J, IN_SCOPE_APPLICATIONS, IN_SCOPE_TYPE_IDS), is(Optional.of(expected)));
+        assertThat(getDecisionHearings(SJP_CASE, IN_SCOPE_APPLICATIONS), is(asList(secondHearing, firstHearing)));
+
+        final InOrder inOrder = inOrder(sjpDecisionResultsSource);
+        inOrder.verify(sjpDecisionResultsSource).getDecisionHearing(QUERY, second.id());
+        inOrder.verify(sjpDecisionResultsSource).getDecisionHearing(QUERY, second.sessionId());
+        inOrder.verify(sjpDecisionResultsSource).getDecisionHearing(QUERY, first.id());
+        inOrder.verify(sjpDecisionResultsSource).getDecisionHearing(QUERY, first.sessionId());
     }
 
     @Test
-    void shouldReturnNoDecisionWhenResultsHasNoneStoredForTheMostRecentDecision() {
-        final SjpCaseDecision latest = new SjpCaseDecision(UUID.randomUUID(), DAY_1);
-        when(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID)).thenReturn(Optional.of(latest));
-        when(sjpDecisionResultsSource.getDecisionHearing(QUERY, latest.id())).thenReturn(Optional.empty());
+    void shouldShowTheReDecisionPublishedUnderTheSessionThatGrantedTheApplication() {
+        final UUID secondSessionId = UUID.randomUUID();
+        final SjpCaseDecision first = new SjpCaseDecision(UUID.randomUUID(), UUID.randomUUID(), DAY_1);
+        final SjpCaseDecision reDecision = new SjpCaseDecision(UUID.randomUUID(), secondSessionId, DAY_3);
+        final SjpDecisionHearing firstHearing = caseDecisionHearing(first.id(), DAY_1);
+        final Offence reDecidedOffence = Offence.offence().withId(OFFENCE_ID).withOffenceCode("RE-DECIDED").build();
+        final SjpDecisionHearing sessionHearing = new SjpDecisionHearing(Hearing.hearing()
+                .withId(secondSessionId)
+                .withCourtApplications(singletonList(CourtApplication.courtApplication()
+                        .withCourtApplicationCases(singletonList(CourtApplicationCase.courtApplicationCase()
+                                .withProsecutionCaseId(CASE_ID)
+                                .withOffences(singletonList(reDecidedOffence))
+                                .build()))
+                        .build()))
+                .build(), DAY_3);
+        when(sjpQueryService.getCaseDecisions(QUERY, CASE_ID)).thenReturn(asList(reDecision, first));
+        when(sjpDecisionResultsSource.getDecisionHearing(any(), any())).thenReturn(Optional.empty());
+        when(sjpDecisionResultsSource.getDecisionHearing(QUERY, first.id())).thenReturn(Optional.of(firstHearing));
+        when(sjpDecisionResultsSource.getDecisionHearing(QUERY, secondSessionId)).thenReturn(Optional.of(sessionHearing));
 
-        assertThat(sjpDecisionService.getDecisionHearing(QUERY, CASE_ID, InitiationCode.J, IN_SCOPE_APPLICATIONS, IN_SCOPE_TYPE_IDS), is(Optional.empty()));
+        final List<SjpDecisionHearing> hearings = getDecisionHearings(SJP_CASE, IN_SCOPE_APPLICATIONS);
+
+        assertThat(hearings.size(), is(2));
+        assertThat(hearings.get(0).hearing().getId(), is(secondSessionId));
+        assertThat(hearings.get(0).sharedTime(), is(DAY_3));
+        assertThat(hearings.get(0).hearing().getCourtApplications(), is(nullValue()));
+        assertThat(hearings.get(0).hearing().getProsecutionCases().get(0).getDefendants().get(0).getOffences(), is(singletonList(reDecidedOffence)));
+        assertThat(hearings.get(1), is(firstHearing));
+    }
+
+    @Test
+    void shouldLeaveOutHearingsWithoutResultsForTheCase() {
+        final SjpCaseDecision decision = new SjpCaseDecision(UUID.randomUUID(), UUID.randomUUID(), DAY_1);
+        final SjpDecisionHearing anotherCasesSession = new SjpDecisionHearing(Hearing.hearing()
+                .withId(decision.sessionId())
+                .withCourtApplications(singletonList(CourtApplication.courtApplication()
+                        .withCourtApplicationCases(singletonList(CourtApplicationCase.courtApplicationCase()
+                                .withProsecutionCaseId(UUID.randomUUID())
+                                .withOffences(singletonList(Offence.offence().withId(UUID.randomUUID()).build()))
+                                .build()))
+                        .build()))
+                .build(), DAY_1);
+        when(sjpQueryService.getCaseDecisions(QUERY, CASE_ID)).thenReturn(singletonList(decision));
+        when(sjpDecisionResultsSource.getDecisionHearing(QUERY, decision.id())).thenReturn(Optional.empty());
+        when(sjpDecisionResultsSource.getDecisionHearing(QUERY, decision.sessionId())).thenReturn(Optional.of(anotherCasesSession));
+
+        assertThat(getDecisionHearings(SJP_CASE, IN_SCOPE_APPLICATIONS), is(emptyList()));
+    }
+
+    @Test
+    void shouldAskResultsOnceForASessionSharedByDecisions() {
+        final UUID sessionId = UUID.randomUUID();
+        final SjpCaseDecision adjournment = new SjpCaseDecision(UUID.randomUUID(), sessionId, DAY_1);
+        final SjpCaseDecision finalDecision = new SjpCaseDecision(UUID.randomUUID(), sessionId, DAY_2);
+        when(sjpQueryService.getCaseDecisions(QUERY, CASE_ID)).thenReturn(asList(finalDecision, adjournment));
+        when(sjpDecisionResultsSource.getDecisionHearing(any(), any())).thenReturn(Optional.empty());
+
+        assertThat(getDecisionHearings(SJP_CASE, IN_SCOPE_APPLICATIONS), is(emptyList()));
+
+        verify(sjpDecisionResultsSource).getDecisionHearing(QUERY, sessionId);
     }
 
     @Test
     void shouldNotCallSjpOrResultsWhenCaseIsOutOfScope() {
-        assertThat(sjpDecisionService.getDecisionHearing(QUERY, CASE_ID, InitiationCode.C, IN_SCOPE_APPLICATIONS, IN_SCOPE_TYPE_IDS), is(Optional.empty()));
-        assertThat(sjpDecisionService.getDecisionHearing(QUERY, CASE_ID, InitiationCode.J, singletonList(application(UUID.randomUUID())), IN_SCOPE_TYPE_IDS), is(Optional.empty()));
+        assertThat(getDecisionHearings(prosecutionCase(InitiationCode.C), IN_SCOPE_APPLICATIONS), is(emptyList()));
+        assertThat(getDecisionHearings(SJP_CASE, singletonList(application(UUID.randomUUID()))), is(emptyList()));
 
         verifyNoInteractions(sjpQueryService, sjpDecisionResultsSource);
     }
 
     @Test
     void shouldNotCallResultsWhenSjpHasNoDecision() {
-        when(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID)).thenReturn(Optional.empty());
+        when(sjpQueryService.getCaseDecisions(QUERY, CASE_ID)).thenReturn(emptyList());
 
-        assertThat(sjpDecisionService.getDecisionHearing(QUERY, CASE_ID, InitiationCode.J, IN_SCOPE_APPLICATIONS, IN_SCOPE_TYPE_IDS), is(Optional.empty()));
+        assertThat(getDecisionHearings(SJP_CASE, IN_SCOPE_APPLICATIONS), is(emptyList()));
         verifyNoInteractions(sjpDecisionResultsSource);
     }
 
     @Test
-    void shouldReturnNoDecisionWhenSjpFails() {
-        when(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID)).thenThrow(new IllegalStateException("SJP unavailable"));
+    void shouldReturnNoDecisionsWhenSjpFails() {
+        when(sjpQueryService.getCaseDecisions(QUERY, CASE_ID)).thenThrow(new IllegalStateException("SJP unavailable"));
 
-        assertThat(sjpDecisionService.getDecisionHearing(QUERY, CASE_ID, InitiationCode.J, IN_SCOPE_APPLICATIONS, IN_SCOPE_TYPE_IDS), is(Optional.empty()));
+        assertThat(getDecisionHearings(SJP_CASE, IN_SCOPE_APPLICATIONS), is(emptyList()));
     }
 
     @Test
-    void shouldReturnNoDecisionWhenResultsFails() {
-        when(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID)).thenReturn(Optional.of(new SjpCaseDecision(UUID.randomUUID(), DAY_1)));
+    void shouldReturnNoDecisionsWhenResultsFails() {
+        when(sjpQueryService.getCaseDecisions(QUERY, CASE_ID)).thenReturn(singletonList(new SjpCaseDecision(UUID.randomUUID(), UUID.randomUUID(), DAY_1)));
         when(sjpDecisionResultsSource.getDecisionHearing(any(), any())).thenThrow(new IllegalStateException("Results unavailable"));
 
-        assertThat(sjpDecisionService.getDecisionHearing(QUERY, CASE_ID, InitiationCode.J, IN_SCOPE_APPLICATIONS, IN_SCOPE_TYPE_IDS), is(Optional.empty()));
+        assertThat(getDecisionHearings(SJP_CASE, IN_SCOPE_APPLICATIONS), is(emptyList()));
+    }
+
+    private List<SjpDecisionHearing> getDecisionHearings(final ProsecutionCase prosecutionCase, final List<CourtApplication> applications) {
+        return sjpDecisionService.getDecisionHearings(QUERY, CASE_ID, prosecutionCase, applications, IN_SCOPE_TYPE_IDS);
+    }
+
+    private static SjpDecisionHearing caseDecisionHearing(final UUID decisionId, final ZonedDateTime sharedTime) {
+        return new SjpDecisionHearing(Hearing.hearing()
+                .withId(decisionId)
+                .withProsecutionCases(singletonList(ProsecutionCase.prosecutionCase().withId(CASE_ID).build()))
+                .build(), sharedTime);
+    }
+
+    private static ProsecutionCase prosecutionCase(final InitiationCode initiationCode) {
+        return ProsecutionCase.prosecutionCase()
+                .withId(CASE_ID)
+                .withInitiationCode(initiationCode)
+                .withDefendants(singletonList(Defendant.defendant()
+                        .withId(DEFENDANT_ID)
+                        .withOffences(singletonList(Offence.offence().withId(OFFENCE_ID).build()))
+                        .build()))
+                .build();
     }
 
     private static CourtApplication application(final UUID typeId) {

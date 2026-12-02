@@ -29,7 +29,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Reads the SJP decision payloads that cpp-context-results stored from {@code public.events.hearing.hearing-resulted}
- * ({@code results.get-hearing-details-internal}). For a normal SJP case decision the hearing ID is the decision ID.
+ * ({@code results.get-hearing-details-internal}), by hearing id: an SJP decision id or session id. Results returns an
+ * empty payload for an id it has no hearing for.
  */
 public class ResultsQueryService implements SjpDecisionResultsSource {
 
@@ -49,12 +50,12 @@ public class ResultsQueryService implements SjpDecisionResultsSource {
     private JsonObjectToObjectConverter jsonObjectToObjectConverter;
 
     @Override
-    public Optional<SjpDecisionHearing> getDecisionHearing(final JsonEnvelope envelope, final UUID decisionId) {
+    public Optional<SjpDecisionHearing> getDecisionHearing(final JsonEnvelope envelope, final UUID hearingId) {
         final JsonEnvelope request = envelopeFrom(metadataFrom(envelope.metadata()).withName(RESULTS_GET_HEARING_DETAILS_INTERNAL),
-                createObjectBuilder().add("hearingId", decisionId.toString()).build());
+                createObjectBuilder().add("hearingId", hearingId.toString()).build());
         final JsonEnvelope response = requester.requestAsAdmin(request);
         if (isNull(response) || !(response.payload() instanceof JsonObject) || !response.payloadAsJsonObject().containsKey(HEARING)) {
-            LOGGER.warn("No stored results in Results for SJP decision {}", decisionId);
+            LOGGER.debug("No stored results in Results for SJP hearing {}", hearingId);
             return Optional.empty();
         }
         final JsonObject payload = response.payloadAsJsonObject();

@@ -480,15 +480,15 @@ public class ProsecutionCaseQuery {
             final List<CourtApplication> linkedApplications = toCourtApplications(courtApplicationCaseEntities);
             final Map<UUID, StatdecApplicationCategory> applicationTypeCategories = getApplicationTypeCategories(caseId.get(), courtApplicationCaseEntities);
             final List<Hearings> hearingsList = new ArrayList<>(hearingAtAGlanceService.getCaseHearings(caseId.get()));
-            final Optional<Hearings> sjpDecisionHearing = getSjpDecisionHearing(envelope, caseId.get(), prosecutionCase, linkedApplications,
+            final List<Hearings> sjpDecisionHearings = getSjpDecisionHearings(envelope, caseId.get(), prosecutionCase, linkedApplications,
                     applicationTypeCategories.keySet());
-            sjpDecisionHearing.ifPresent(hearingsList::add);
+            hearingsList.addAll(sjpDecisionHearings);
             final CaseAtAGlanceHelper caseAtAGlanceHelper = new CaseAtAGlanceHelper(prosecutionCase, hearingsList, referenceDataService, civilFeeRepository, relatedReferenceRepository, prosecutionCaseRepository);
             final JsonObject caseDetailsJson = objectToJsonObjectConverter.convert(caseAtAGlanceHelper.getCaseDetails());
             final JsonObject prosecutorDetailsJson = objectToJsonObjectConverter.convert(caseAtAGlanceHelper.getProsecutorDetails());
             final JsonArray caseDefendantsJsonArray = listToJsonArrayConverter.convert(
                     caseAtAGlanceHelper.getCaagDefendantsList(getDefendantIdAndUpdatedOnMap(linkedApplications)));
-            final boolean isResultedInSjp = sjpDecisionHearing.isPresent();
+            final boolean isResultedInSjp = !sjpDecisionHearings.isEmpty();
 
             jsonObjectBuilder.add(CASE_ID, caseId.get().toString());
             jsonObjectBuilder.add("caseDetails", caseDetailsJson);
@@ -520,14 +520,15 @@ public class ProsecutionCaseQuery {
     }
 
     /**
-     * The SJP decision to show on CAAG (CHD-3311), as a resulted hearing. It is passed to {@link CaseAtAGlanceHelper} only,
-     * never to the CAAG hearings timeline. Empty unless the case came from SJP and has an application of one of the
-     * {@code inScopeApplicationTypeIds}.
+     * The SJP decisions to show on CAAG (CHD-3311), each as a resulted hearing. They are passed to
+     * {@link CaseAtAGlanceHelper} only, never to the CAAG hearings timeline. Empty unless the case came from SJP and has
+     * an application of one of the {@code inScopeApplicationTypeIds}.
      */
-    private Optional<Hearings> getSjpDecisionHearing(final JsonEnvelope envelope, final UUID caseId, final ProsecutionCase prosecutionCase,
-                                                     final List<CourtApplication> linkedApplications, final Set<UUID> inScopeApplicationTypeIds) {
-        return sjpDecisionService.getDecisionHearing(envelope, caseId, prosecutionCase.getInitiationCode(), linkedApplications, inScopeApplicationTypeIds)
-                .map(decisionHearing -> hearingAtAGlanceService.getSjpDecisionHearing(decisionHearing, caseId));
+    private List<Hearings> getSjpDecisionHearings(final JsonEnvelope envelope, final UUID caseId, final ProsecutionCase prosecutionCase,
+                                                  final List<CourtApplication> linkedApplications, final Set<UUID> inScopeApplicationTypeIds) {
+        return sjpDecisionService.getDecisionHearings(envelope, caseId, prosecutionCase, linkedApplications, inScopeApplicationTypeIds).stream()
+                .map(decisionHearing -> hearingAtAGlanceService.getSjpDecisionHearing(decisionHearing, caseId))
+                .toList();
     }
 
     private List<CourtApplication> toCourtApplications(final List<CourtApplicationCaseEntity> courtApplicationCaseEntities) {
