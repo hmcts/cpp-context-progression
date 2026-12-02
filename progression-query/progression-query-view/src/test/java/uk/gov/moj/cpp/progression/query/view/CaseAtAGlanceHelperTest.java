@@ -358,6 +358,28 @@ public class CaseAtAGlanceHelperTest {
     }
 
     @Test
+    public void shouldKeepOffenceResultsWhenAResultedHearingHasNoOffences() {
+        final List<Hearings> hearings = new ArrayList<>(getCaseHearings());
+        hearings.add(hearings()
+                .withHearingListingStatus(HearingListingStatus.HEARING_RESULTED)
+                .withDefendants(asList(defendants().withId(JOHN_SMITH_ID).build()))
+                .build());
+        hearings.add(hearings()
+                .withHearingListingStatus(HearingListingStatus.HEARING_RESULTED)
+                .build());
+
+        caseAtAGlanceHelper = new CaseAtAGlanceHelper(getProsecutionCaseWithCaseDetails(), hearings, referenceDataService, civilFeeRepository, relatedReferenceRepository, prosecutionCaseRepository);
+        final List<CaagDefendants> defendants = caseAtAGlanceHelper.getCaagDefendantsList(new HashMap<>());
+
+        final CaagDefendantOffences offence = defendants.get(0).getCaagDefendantOffences().get(0);
+        assertThat(offence.getPlea().getPleaValue(), is(PLEA_GUILTY));
+        assertThat(offence.getIndicatedPlea().getIndicatedPleaValue(), is(IndicatedPleaValue.INDICATED_GUILTY));
+        assertThat(offence.getVerdict().getVerdictType().getCategory(), is(GUILTY));
+        assertThat(offence.getCaagResults().get(0).getLabel(), is(OFFENCE_RESULT_LABEL_1));
+        assertThat(offence.getCaagResults().get(1).getLabel(), is(OFFENCE_RESULT_LABEL_2));
+    }
+
+    @Test
     public void shouldGetDefendantOffenceResultDetails() {
         caseAtAGlanceHelper = new CaseAtAGlanceHelper(getProsecutionCaseWithCaseDetails(), getCaseHearings(), referenceDataService, civilFeeRepository, relatedReferenceRepository, prosecutionCaseRepository);
         final List<CaagDefendants> defendants = caseAtAGlanceHelper.getCaagDefendantsList(new HashMap<>());
