@@ -15,6 +15,8 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.initia
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionForCAAG;
 import static uk.gov.moj.cpp.progression.stub.DefenceStub.stubForAssociatedCaseDefendantsOrganisation;
 import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubQueryApplicationTypeGroups;
+import static uk.gov.moj.cpp.progression.stub.ResultsStub.stubNoStoredResults;
+import static uk.gov.moj.cpp.progression.stub.ResultsStub.stubSjpApplicationFlowResults;
 import static uk.gov.moj.cpp.progression.stub.ResultsStub.stubSjpDecisionResults;
 import static uk.gov.moj.cpp.progression.stub.ResultsStub.verifySjpDecisionResultsNotQueried;
 import static uk.gov.moj.cpp.progression.stub.SjpStub.stubSjpCaseWithDecisions;
@@ -33,7 +35,7 @@ import org.junit.jupiter.api.Test;
  * CHD-3311: Case at a Glance shows the SJP decision of a case created from SJP (initiation code J) once an in-scope
  * application (here a statutory declaration, MC80528) is linked to it. In-scope application types are the reference
  * data statdec, appeal and reopen groups. The decisions come from SJP, their results from
- * the payloads Results stored.
+ * the payloads Results stored under each decision id and session id.
  */
 public class CaseAtAGlanceSjpDecisionIT extends AbstractIT {
 
@@ -59,12 +61,13 @@ public class CaseAtAGlanceSjpDecisionIT extends AbstractIT {
         applicationId = randomUUID().toString();
         stubForAssociatedCaseDefendantsOrganisation("stub-data/defence.get-associated-case-defendants-organisation.json", caseId);
         stubQueryApplicationTypeGroups("/restResource/referencedata.query.application-type-groups.json");
+        stubNoStoredResults();
     }
 
     @Test
     public void shouldShowSjpDecisionResultsWhenStatutoryDeclarationIsLinked() throws Exception {
         final String decisionId = randomUUID().toString();
-        stubSjpCaseWithDecisions(caseId, singletonList(new SjpDecision(decisionId, "2026-01-05T10:00:00.000Z", false)));
+        stubSjpCaseWithDecisions(caseId, singletonList(new SjpDecision(decisionId, randomUUID().toString(), "2026-01-05T10:00:00.000Z", false)));
         stubSjpDecisionResults(decisionId, caseId, defendantId, "2026-01-05", "2026-01-05T12:30:00.000Z", "100.00");
 
         createSjpOriginCase();
@@ -90,14 +93,14 @@ public class CaseAtAGlanceSjpDecisionIT extends AbstractIT {
     }
 
     @Test
-    public void shouldShowOnlyTheDecisionsMadeAfterTheLatestSetAside() throws Exception {
+    public void shouldShowTheResultsOfAllDecisionsButNotOfTheSetAside() throws Exception {
         final String originalDecisionId = randomUUID().toString();
         final String setAsideDecisionId = randomUUID().toString();
         final String reDecisionId = randomUUID().toString();
         stubSjpCaseWithDecisions(caseId, asList(
-                new SjpDecision(originalDecisionId, "2026-01-05T10:00:00.000Z", false),
-                new SjpDecision(setAsideDecisionId, "2026-02-01T10:00:00.000Z", true),
-                new SjpDecision(reDecisionId, "2026-02-10T10:00:00.000Z", false)));
+                new SjpDecision(originalDecisionId, randomUUID().toString(), "2026-01-05T10:00:00.000Z", false),
+                new SjpDecision(setAsideDecisionId, randomUUID().toString(), "2026-02-01T10:00:00.000Z", true),
+                new SjpDecision(reDecisionId, randomUUID().toString(), "2026-02-10T10:00:00.000Z", false)));
         stubSjpDecisionResults(originalDecisionId, caseId, defendantId, "2026-01-05", "2026-01-05T12:30:00.000Z", "100.00");
         stubSjpDecisionResults(reDecisionId, caseId, defendantId, "2026-02-10", "2026-02-10T12:30:00.000Z", "50.00");
 
@@ -105,19 +108,50 @@ public class CaseAtAGlanceSjpDecisionIT extends AbstractIT {
         linkApplication(STATUTORY_DECLARATION_TYPE_ID, STATUTORY_DECLARATION_TYPE_CODE);
 
         assertThat(pollCaagUntilApplicationIsLinked(), isJson(allOf(
-                withJsonPath(OFFENCE_RESULTS + ".length()", is(1)),
+                withJsonPath(OFFENCE_RESULTS + ".length()", is(2)),
                 withJsonPath(OFFENCE_RESULTS + "[0].resultText", equalTo("Fine\nAmount of fine £50.00")),
                 withJsonPath(OFFENCE_RESULTS + "[0].lastSharedDateTime", equalTo("2026-02-10T12:30:00.000Z")),
+                withJsonPath(OFFENCE_RESULTS + "[1].resultText", equalTo("Fine\nAmount of fine £100.00")),
+                withJsonPath(OFFENCE_RESULTS + "[1].lastSharedDateTime", equalTo("2026-01-05T12:30:00.000Z")),
+                withJsonPath(DEFENDANT_RESULTS + ".length()", is(2))
+        )));
+        verifySjpDecisionResultsNotQueried(setAsideDecisionId);
+    }
+
+    /**
+     * A case decision made in the session that granted the application is published under the session id, with its
+     * offence results under the application. CAAG shows those offence results, but not the application's own result.
+     */
+    @Test
+    public void shouldShowTheReDecisionMadeInTheSessionThatGrantedTheApplication() throws Exception {
+        final String originalDecisionId = randomUUID().toString();
+        final String grantSessionId = randomUUID().toString();
+        final String reDecisionId = randomUUID().toString();
+        stubSjpCaseWithDecisions(caseId, asList(
+                new SjpDecision(originalDecisionId, randomUUID().toString(), "2026-01-05T10:00:00.000Z", false),
+                new SjpDecision(randomUUID().toString(), grantSessionId, "2026-02-10T10:00:00.000Z", true),
+                new SjpDecision(reDecisionId, grantSessionId, "2026-02-10T10:05:00.000Z", false)));
+        stubSjpDecisionResults(originalDecisionId, caseId, defendantId, "2026-01-05", "2026-01-05T12:30:00.000Z", "100.00");
+        stubSjpApplicationFlowResults(grantSessionId, randomUUID().toString(), caseId, "2026-02-10", "2026-02-10T12:30:00.000Z", "50.00");
+
+        createSjpOriginCase();
+        linkApplication(STATUTORY_DECLARATION_TYPE_ID, STATUTORY_DECLARATION_TYPE_CODE);
+
+        final String caag = pollCaagUntilApplicationIsLinked();
+        assertThat(caag, isJson(allOf(
+                withJsonPath(OFFENCE_RESULTS + ".length()", is(2)),
+                withJsonPath(OFFENCE_RESULTS + "[0].resultText", equalTo("Fine\nAmount of fine £50.00")),
+                withJsonPath(OFFENCE_RESULTS + "[0].lastSharedDateTime", equalTo("2026-02-10T12:30:00.000Z")),
+                withJsonPath(OFFENCE_RESULTS + "[1].resultText", equalTo("Fine\nAmount of fine £100.00")),
                 withJsonPath(DEFENDANT_RESULTS + ".length()", is(1))
         )));
-        verifySjpDecisionResultsNotQueried(originalDecisionId);
-        verifySjpDecisionResultsNotQueried(setAsideDecisionId);
+        assertThat(caag.contains("Reopening granted"), is(false));
     }
 
     @Test
     public void shouldNotQuerySjpWhenNoInScopeApplicationIsLinked() throws Exception {
         final String decisionId = randomUUID().toString();
-        stubSjpCaseWithDecisions(caseId, singletonList(new SjpDecision(decisionId, "2026-01-05T10:00:00.000Z", false)));
+        stubSjpCaseWithDecisions(caseId, singletonList(new SjpDecision(decisionId, randomUUID().toString(), "2026-01-05T10:00:00.000Z", false)));
         stubSjpDecisionResults(decisionId, caseId, defendantId, "2026-01-05", "2026-01-05T12:30:00.000Z", "100.00");
 
         createSjpOriginCase();

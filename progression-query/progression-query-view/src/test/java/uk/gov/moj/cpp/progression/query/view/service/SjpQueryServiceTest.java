@@ -1,5 +1,7 @@
 package uk.gov.moj.cpp.progression.query.view.service;
 
+import static java.util.Arrays.asList;
+import static java.util.Collections.emptyList;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.Mockito.when;
@@ -13,10 +15,10 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 
 import java.time.ZonedDateTime;
-import java.util.Optional;
 import java.util.UUID;
 
 import javax.json.JsonObject;
+import javax.json.JsonObjectBuilder;
 import javax.json.JsonValue;
 
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,9 @@ class SjpQueryServiceTest {
 
     private static final UUID CASE_ID = UUID.randomUUID();
     private static final JsonEnvelope QUERY = envelopeFrom(metadataWithRandomUUIDAndName(), createObjectBuilder().build());
+    private static final String DAY_1 = "2026-01-01T10:00:00.000Z";
+    private static final String DAY_2 = "2026-02-01T10:00:00.000Z";
+    private static final String DAY_3 = "2026-03-01T10:00:00.000Z";
 
     @Mock
     private Requester requester;
@@ -43,99 +48,104 @@ class SjpQueryServiceTest {
     private ArgumentCaptor<JsonEnvelope> request;
 
     @Test
-    void shouldRequestCaseAsAdminAndReturnTheMostRecentDecision() {
+    void shouldRequestCaseAsAdminAndReturnTheDecisionsWithTheirSessionsLeavingOutApplicationDecisions() {
         final UUID decisionId = UUID.randomUUID();
-        final UUID applicationDecisionId = UUID.randomUUID();
-        final UUID nullApplicationDecisionId = UUID.randomUUID();
+        final UUID setAsideId = UUID.randomUUID();
+        final UUID reDecisionId = UUID.randomUUID();
+        final UUID firstSessionId = UUID.randomUUID();
+        final UUID secondSessionId = UUID.randomUUID();
         when(requester.requestAsAdmin(request.capture())).thenReturn(response(createObjectBuilder()
                 .add("id", CASE_ID.toString())
                 .add("caseDecisions", createArrayBuilder()
-                        .add(decision(decisionId, "2026-01-01T10:00:00.000Z"))
-                        .add(decision(applicationDecisionId, "2026-02-01T10:00:00.000Z")
+                        .add(decision(decisionId, firstSessionId, DAY_1))
+                        .add(decision(setAsideId, secondSessionId, DAY_2)
                                 .add("applicationDecision", createObjectBuilder().add("granted", true)))
-                        .add(decision(nullApplicationDecisionId, "2026-03-01T10:00:00.000Z")
+                        .add(decision(reDecisionId, secondSessionId, DAY_3)
                                 .addNull("applicationDecision")))
                 .build()));
 
-        final Optional<SjpCaseDecision> decision = sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID);
-
+        assertThat(sjpQueryService.getCaseDecisions(QUERY, CASE_ID), is(asList(
+                new SjpCaseDecision(reDecisionId, secondSessionId, ZonedDateTime.parse(DAY_3)),
+                new SjpCaseDecision(decisionId, firstSessionId, ZonedDateTime.parse(DAY_1)))));
         assertThat(request.getValue().metadata().name(), is(SJP_QUERY_CASE));
         assertThat(request.getValue().payloadAsJsonObject().getString("caseId"), is(CASE_ID.toString()));
-        assertThat(decision, is(Optional.of(
-                new SjpCaseDecision(nullApplicationDecisionId, ZonedDateTime.parse("2026-03-01T10:00:00.000Z")))));
     }
 
     @Test
-    void shouldPickTheMostRecentDecisionBySavedAtWhateverOrderSjpReturnsThemIn() {
+    void shouldReturnDecisionsNewestFirstWhateverOrderSjpReturnsThemIn() {
         final UUID adjournment = UUID.randomUUID();
         final UUID finalDecision = UUID.randomUUID();
         final UUID earlierAdjournment = UUID.randomUUID();
+        final UUID sessionId = UUID.randomUUID();
         when(requester.requestAsAdmin(request.capture())).thenReturn(response(createObjectBuilder()
                 .add("id", CASE_ID.toString())
                 .add("caseDecisions", createArrayBuilder()
-                        .add(decision(adjournment, "2026-02-01T10:00:00.000Z"))
-                        .add(decision(finalDecision, "2026-03-01T09:30:00.000Z"))
-                        .add(decision(earlierAdjournment, "2026-01-01T10:00:00.000Z")))
+                        .add(decision(adjournment, sessionId, DAY_2))
+                        .add(decision(finalDecision, sessionId, DAY_3))
+                        .add(decision(earlierAdjournment, sessionId, DAY_1)))
                 .build()));
 
-        assertThat(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID), is(Optional.of(
-                new SjpCaseDecision(finalDecision, ZonedDateTime.parse("2026-03-01T09:30:00.000Z")))));
+        assertThat(sjpQueryService.getCaseDecisions(QUERY, CASE_ID).stream().map(SjpCaseDecision::id).toList(),
+                is(asList(finalDecision, adjournment, earlierAdjournment)));
     }
 
     @Test
-    void shouldReturnTheDecisionBeforeTheSetAsideWhenTheSetAsideIsTheMostRecentDecision() {
+    void shouldLeaveSessionIdEmptyWhenSjpSendsNoSession() {
         final UUID decisionId = UUID.randomUUID();
-        final UUID setAsideId = UUID.randomUUID();
         when(requester.requestAsAdmin(request.capture())).thenReturn(response(createObjectBuilder()
                 .add("id", CASE_ID.toString())
                 .add("caseDecisions", createArrayBuilder()
-                        .add(decision(decisionId, "2026-01-01T10:00:00.000Z"))
-                        .add(decision(setAsideId, "2026-02-01T10:00:00.000Z")
-                                .add("applicationDecision", createObjectBuilder().add("granted", true))))
+                        .add(createObjectBuilder().add("id", decisionId.toString()).add("savedAt", DAY_1))
+                        .add(createObjectBuilder().add("id", decisionId.toString()).add("savedAt", DAY_2)
+                                .add("session", createObjectBuilder().add("courtHouseCode", "B01LY00"))))
                 .build()));
 
-        assertThat(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID), is(Optional.of(
-                new SjpCaseDecision(decisionId, ZonedDateTime.parse("2026-01-01T10:00:00.000Z")))));
+        assertThat(sjpQueryService.getCaseDecisions(QUERY, CASE_ID), is(asList(
+                new SjpCaseDecision(decisionId, null, ZonedDateTime.parse(DAY_2)),
+                new SjpCaseDecision(decisionId, null, ZonedDateTime.parse(DAY_1)))));
     }
 
     @Test
-    void shouldReturnNoDecisionWhenTheCaseHasOnlySetAsides() {
+    void shouldReturnNoDecisionsWhenTheCaseHasOnlyApplicationDecisions() {
         when(requester.requestAsAdmin(request.capture())).thenReturn(response(createObjectBuilder()
                 .add("id", CASE_ID.toString())
                 .add("caseDecisions", createArrayBuilder()
-                        .add(decision(UUID.randomUUID(), "2026-02-01T10:00:00.000Z")
+                        .add(decision(UUID.randomUUID(), UUID.randomUUID(), DAY_1)
                                 .add("applicationDecision", createObjectBuilder().add("granted", true))))
                 .build()));
 
-        assertThat(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID), is(Optional.empty()));
+        assertThat(sjpQueryService.getCaseDecisions(QUERY, CASE_ID), is(emptyList()));
     }
 
     @Test
-    void shouldReturnNoDecisionWhenSjpHasNoCase() {
+    void shouldReturnNoDecisionsWhenSjpHasNoCase() {
         when(requester.requestAsAdmin(request.capture())).thenReturn(envelopeFrom(metadataWithRandomUUIDAndName(), JsonValue.NULL));
 
-        assertThat(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID), is(Optional.empty()));
+        assertThat(sjpQueryService.getCaseDecisions(QUERY, CASE_ID), is(emptyList()));
     }
 
     @Test
-    void shouldReturnNoDecisionWhenCaseHasNone() {
+    void shouldReturnNoDecisionsWhenCaseHasNone() {
         when(requester.requestAsAdmin(request.capture())).thenReturn(response(createObjectBuilder().add("id", CASE_ID.toString()).build()));
 
-        assertThat(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID), is(Optional.empty()));
+        assertThat(sjpQueryService.getCaseDecisions(QUERY, CASE_ID), is(emptyList()));
     }
 
     @Test
-    void shouldReturnNoDecisionWhenCaseDecisionsIsEmpty() {
+    void shouldReturnNoDecisionsWhenCaseDecisionsIsEmpty() {
         when(requester.requestAsAdmin(request.capture())).thenReturn(response(createObjectBuilder()
                 .add("id", CASE_ID.toString())
                 .add("caseDecisions", createArrayBuilder())
                 .build()));
 
-        assertThat(sjpQueryService.getLatestCaseDecision(QUERY, CASE_ID), is(Optional.empty()));
+        assertThat(sjpQueryService.getCaseDecisions(QUERY, CASE_ID), is(emptyList()));
     }
 
-    private static javax.json.JsonObjectBuilder decision(final UUID id, final String savedAt) {
-        return createObjectBuilder().add("id", id.toString()).add("savedAt", savedAt);
+    private static JsonObjectBuilder decision(final UUID id, final UUID sessionId, final String savedAt) {
+        return createObjectBuilder()
+                .add("id", id.toString())
+                .add("session", createObjectBuilder().add("sessionId", sessionId.toString()))
+                .add("savedAt", savedAt);
     }
 
     private static JsonEnvelope response(final JsonObject payload) {
