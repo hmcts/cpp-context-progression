@@ -19,6 +19,10 @@ import static uk.gov.justice.core.courts.ApplicationStatus.UN_ALLOCATED;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static uk.gov.justice.core.courts.CourtApplication.courtApplication;
 import static uk.gov.justice.core.courts.CourtApplicationCase.courtApplicationCase;
+import static uk.gov.justice.core.courts.CourtApplicationProceedingsEdited.courtApplicationProceedingsEdited;
+import static uk.gov.justice.core.courts.EditCourtApplicationProceedings.editCourtApplicationProceedings;
+import static uk.gov.justice.core.courts.JudicialResultCategory.FINAL;
+import static uk.gov.justice.core.courts.Offence.offence;
 import static uk.gov.justice.core.courts.CourtApplicationType.courtApplicationType;
 import static uk.gov.justice.core.courts.DefendantCase.defendantCase;
 import static uk.gov.justice.core.courts.JudicialResult.judicialResult;
@@ -850,6 +854,89 @@ public class ApplicationAggregateTest {
         assertThat(eventStream.size(), is(1));
         final Object object = eventStream.get(0);
         assertThat(object.getClass(), is(equalTo(CourtApplicationProceedingsEdited.class)));
+    }
+
+    @Test
+    public void shouldKeepResultsStatusAndBailConditionsWhenResultedApplicationIsEdited() {
+        final UUID applicationId = randomUUID();
+        final UUID offenceId = randomUUID();
+        aggregate.apply(new HearingResultedApplicationUpdated(resultedApplication(applicationId, offenceId)));
+
+        final List<Object> eventStream = aggregate.editCourtApplicationProceedings(editCourtApplicationProceedings()
+                        .withCourtApplication(editedApplicationWithoutResults(applicationId, offenceId))
+                        .withCourtHearing(CourtHearingRequest.courtHearingRequest().build())
+                        .withSummonsApprovalRequired(false)
+                        .build(), null)
+                .toList();
+
+        final CourtApplication edited = ((CourtApplicationProceedingsEdited) eventStream.get(0)).getCourtApplication();
+        assertResultedStateRetained(edited);
+        assertThat(edited.getApplicationParticulars(), is("Edited particulars"));
+        assertResultedStateRetained(aggregate.getCourtApplication());
+    }
+
+    @Test
+    public void shouldRestoreResultsWhenReplayingAnEditedEventThatCarriesNoResults() {
+        final UUID applicationId = randomUUID();
+        final UUID offenceId = randomUUID();
+
+        aggregate.apply(new HearingResultedApplicationUpdated(resultedApplication(applicationId, offenceId)));
+        aggregate.apply(courtApplicationProceedingsEdited()
+                .withCourtApplication(editedApplicationWithoutResults(applicationId, offenceId))
+                .withSummonsApprovalRequired(false)
+                .build());
+
+        assertResultedStateRetained(aggregate.getCourtApplication());
+    }
+
+    private static CourtApplication resultedApplication(final UUID applicationId, final UUID offenceId) {
+        return courtApplication()
+                .withId(applicationId)
+                .withApplicationStatus(FINALISED)
+                .withJudicialResults(singletonList(judicialResult().withJudicialResultId(randomUUID()).withLabel("Granted").withCategory(FINAL).build()))
+                .withApplicationResultCodeForLaa("G")
+                .withCourtApplicationCases(singletonList(courtApplicationCase()
+                        .withProsecutionCaseId(randomUUID())
+                        .withOffences(singletonList(offence()
+                                .withId(offenceId)
+                                .withWording("Original wording")
+                                .withJudicialResults(singletonList(judicialResult().withJudicialResultId(randomUUID()).withLabel("Absolute discharge").withCategory(FINAL).build()))
+                                .build()))
+                        .build()))
+                .withSubject(applicationSubject(applicationId, "Curfew"))
+                .build();
+    }
+
+    private CourtApplication editedApplicationWithoutResults(final UUID applicationId, final UUID offenceId) {
+        final CourtApplication resulted = aggregate.getCourtApplication();
+        return courtApplication()
+                .withId(applicationId)
+                .withApplicationStatus(ApplicationStatus.DRAFT)
+                .withApplicationParticulars("Edited particulars")
+                .withCourtApplicationCases(singletonList(courtApplicationCase()
+                        .withProsecutionCaseId(resulted.getCourtApplicationCases().get(0).getProsecutionCaseId())
+                        .withOffences(singletonList(offence().withId(offenceId).withWording("Edited wording").build()))
+                        .build()))
+                .withSubject(applicationSubject(applicationId, null))
+                .build();
+    }
+
+    private static CourtApplicationParty applicationSubject(final UUID subjectId, final String bailConditions) {
+        return CourtApplicationParty.courtApplicationParty()
+                .withId(subjectId)
+                .withMasterDefendant(MasterDefendant.masterDefendant()
+                        .withMasterDefendantId(subjectId)
+                        .withPersonDefendant(PersonDefendant.personDefendant().withBailConditions(bailConditions).build())
+                        .build())
+                .build();
+    }
+
+    private static void assertResultedStateRetained(final CourtApplication courtApplication) {
+        assertThat(courtApplication.getApplicationStatus(), is(FINALISED));
+        assertThat(courtApplication.getJudicialResults().get(0).getLabel(), is("Granted"));
+        assertThat(courtApplication.getApplicationResultCodeForLaa(), is("G"));
+        assertThat(courtApplication.getCourtApplicationCases().get(0).getOffences().get(0).getJudicialResults().get(0).getLabel(), is("Absolute discharge"));
+        assertThat(courtApplication.getSubject().getMasterDefendant().getPersonDefendant().getBailConditions(), is("Curfew"));
     }
 
     @Test
