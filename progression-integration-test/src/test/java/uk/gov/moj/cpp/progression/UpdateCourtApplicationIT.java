@@ -71,11 +71,12 @@ public class UpdateCourtApplicationIT extends AbstractIT {
 
         pollForApplication(applicationId, applicationMatchers);
 
+        // the edit payload carries applicationStatus DRAFT: the edit must not change the status
         updateCourtApplication(applicationId, applicantId, caseId, defendantId, "", "progression.command.update-court-application-with-court-order.json");
 
         Matcher[] updatedApplicationMatchers = {
                 withJsonPath("$.courtApplication.id", is(applicationId)),
-                withJsonPath("$.courtApplication.applicationStatus", is("DRAFT")),
+                withJsonPath("$.courtApplication.applicationStatus", is("UN_ALLOCATED")),
                 withJsonPath("$.courtApplication.outOfTimeReasons", is("updated out of time reasons")),
                 withJsonPath("$.courtApplication.courtOrder.id", notNullValue()),
         };
