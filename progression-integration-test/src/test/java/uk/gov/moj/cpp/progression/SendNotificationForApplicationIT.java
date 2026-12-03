@@ -394,22 +394,14 @@ public class SendNotificationForApplicationIT extends AbstractIT {
         verifyEmailNotificationIsNotRaisedWithContent(INDIVIDUAL_THIRD_PARTY_EMAIL);
         verifyEmailNotificationIsNotRaisedWithContent(ORGANISATION_THIRD_PARTY_EMAIL);
 
-        // hearing notice: only the prosecutor, the prosecutor copy proves it was processed for Case B (not ex-parte)
+        // hearing notice: the prosecutor copy proves it was processed for Case B (not ex-parte), and the defendant
+        // copy is generated and attached to the case materials but, as the hearing has an ex-parte case, not sent
         getCourtDocumentsPerCase(randomUUID().toString(), caseId, new Matcher[]{
-                withJsonPath("$.documentIndices[*].document.name", hasItem(allOf(containsString(NEW_HEARING_NOTIFICATION), containsString("Prosecutor copy"))))
+                withJsonPath("$.documentIndices[*].document.name", hasItem(allOf(containsString(NEW_HEARING_NOTIFICATION), containsString("Prosecutor copy")))),
+                withJsonPath("$.documentIndices[*].document.name", hasItem(allOf(containsString(NEW_HEARING_NOTIFICATION), containsString("Defendant copy"))))
         });
 
-        await().during(10, SECONDS).atMost(20, SECONDS).until(() -> hearingNoticeCopiesFor(caseId, "Defendant copy").isEmpty()
-                && hearingNoticeCopiesFor(caseId, "Defence copy").isEmpty());
-
         verifyNoHearingNoticeEmailRequestedForDefendant(emailRequestedConsumer, List.of(caseId, exParteCaseId));
-    }
-
-    private List<String> hearingNoticeCopiesFor(final String caseId, final String copyName) {
-        final List<String> documentNames = JsonPath.read(getCourtDocumentsPerCase(randomUUID().toString(), caseId, new Matcher[]{}), "$.documentIndices[*].document.name");
-        return documentNames.stream()
-                .filter(name -> name.contains(NEW_HEARING_NOTIFICATION) && name.contains(copyName))
-                .toList();
     }
 
     private static JsonObject withSendNotificationToParties(final JsonObject hearingConfirmed) {
