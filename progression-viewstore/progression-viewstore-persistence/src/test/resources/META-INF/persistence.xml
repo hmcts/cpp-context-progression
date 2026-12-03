@@ -16,13 +16,14 @@
 		<properties>
 			<property name="javax.persistence.jdbc.driver" value="org.h2.Driver"/>
 			<property name="javax.persistence.jdbc.url"
-			          value="jdbc:h2:mem:progressiontest;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE"/>
+			          value="jdbc:h2:mem:progressiontest;DB_CLOSE_DELAY=-1"/>
 			<property name="javax.persistence.jdbc.user" value="sa"/>
 			<property name="javax.persistence.jdbc.password" value=""/>
 			<property name="hibernate.archive.autodetection" value="class"/>
 			<property name="hibernate.jdbc.time_zone" value="UTC"/>
 			<property name="hibernate.hbm2ddl.auto" value="create"/>
 			<property name="hibernate.show_sql" value="false"/>
+			<property name="hibernate.dialect" value="org.hibernate.dialect.H2Dialect"/>
 			<!--
 			  Deliberately no hibernate.jpa.compliance.query here. Setting it would look like it
 			  worked and would not: HibernateTestEntityManagerProvider passes
