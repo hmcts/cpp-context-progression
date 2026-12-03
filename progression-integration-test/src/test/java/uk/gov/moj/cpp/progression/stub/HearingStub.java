@@ -35,7 +35,7 @@ public class HearingStub {
 
     public static final String HEARING_COMMAND = "/hearing-service/command/api/rest/hearing/hearings";
     public static final String HEARING_RESPONSE_TYPE = "application/vnd.hearing.initiate+json";
-    public static final String HEARING_APPLICATION_TIMELINE = "/hearing-service/query/api/rest/hearing/timeline/%s";
+    public static final String HEARING_APPLICATION_TIMELINE = "/hearing-service/query/api/rest/hearing/timeline/{0}";
     public static final String HEARING_APPLICATION_TIMELINE_RESPONSE_TYPE = "application/vnd.hearing.application.timeline+json";
     public static final String HEARING_QUERY = "/hearing-service/query/api/rest/hearing/hearings/{0}";
 
@@ -97,7 +97,7 @@ public class HearingStub {
     public static void verifyNoInitiateCourtHearingForApplication(final String applicationId) {
         final boolean initiated = getListCourtHearingRequestsAsStream()
                 .anyMatch(payload -> isInitiateForApplication(payload, applicationId));
-        assertFalse(initiated, format("hearing.initiate was sent for application %s before listing confirmed its hearing", applicationId));
+        assertFalse(initiated, format("hearing.initiate was sent for application {0} before listing confirmed its hearing", applicationId));
     }
 
     public static void verifyInitiateCourtHearingSentOnce(final String hearingId) {
