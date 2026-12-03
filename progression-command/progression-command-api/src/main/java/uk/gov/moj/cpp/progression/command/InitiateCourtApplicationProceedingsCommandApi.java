@@ -7,6 +7,7 @@ import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 import static uk.gov.justice.core.courts.LinkType.STANDALONE;
 import static uk.gov.justice.services.core.annotation.Component.COMMAND_API;
 import static uk.gov.justice.services.messaging.Envelope.metadataFrom;
+import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.moj.cpp.progression.command.api.UserDetailsLoader.getAllowedHearingTypes;
 import static uk.gov.moj.cpp.progression.command.api.UserDetailsLoader.isUserHasPermissionForApplicationTypeCode;
 
@@ -18,6 +19,7 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.core.sender.Sender;
 import uk.gov.justice.services.messaging.Envelope;
 import uk.gov.justice.services.messaging.JsonEnvelope;
+import uk.gov.moj.cpp.progression.command.service.WeekCommencingSessionService;
 
 import java.util.List;
 import java.util.Optional;
@@ -33,12 +35,19 @@ public class InitiateCourtApplicationProceedingsCommandApi {
     private static final Pattern URN_PATTERN = Pattern.compile("^[A-Z0-9]{11}$");
     private static final String LINK_TYPE = "linkType";
     public static final String COURT_APPLICATION = "courtApplication";
+    private static final String COURT_HEARING = "courtHearing";
+    private static final String ID = "id";
+    private static final String JURISDICTION_TYPE = "jurisdictionType";
+    private static final String CROWN = "CROWN";
 
     @Inject
     private Sender sender;
 
     @Inject
     private Requester requester;
+
+    @Inject
+    private WeekCommencingSessionService weekCommencingSessionService;
 
     @Handles("progression.initiate-court-proceedings-for-application")
     public void initiateCourtApplicationProceedings(final JsonEnvelope command) {
@@ -50,7 +59,24 @@ public class InitiateCourtApplicationProceedingsCommandApi {
         validateInputsForApplication(command);
 
         this.sender.send(Envelope.envelopeFrom(metadataFrom(command.metadata()).withName("progression.command.initiate-court-proceedings-for-application").build(),
-                command.payloadAsJsonObject()));
+                withWeekCommencingDate(command.payloadAsJsonObject())));
+    }
+
+    private JsonObject withWeekCommencingDate(final JsonObject payload) {
+        if (!isNewCrownCourtHearing(payload)) {
+            return payload;
+        }
+        return createObjectBuilder(payload)
+                .add(COURT_HEARING, weekCommencingSessionService.withWeekCommencingDate(payload.getJsonObject(COURT_HEARING)))
+                .build();
+    }
+
+    private boolean isNewCrownCourtHearing(final JsonObject payload) {
+        if (!payload.containsKey(COURT_HEARING) || payload.isNull(COURT_HEARING)) {
+            return false;
+        }
+        final JsonObject courtHearing = payload.getJsonObject(COURT_HEARING);
+        return !courtHearing.containsKey(ID) && CROWN.equals(courtHearing.getString(JURISDICTION_TYPE, null));
     }
 
     private void validateDefaultHearingType(final JsonEnvelope command) {

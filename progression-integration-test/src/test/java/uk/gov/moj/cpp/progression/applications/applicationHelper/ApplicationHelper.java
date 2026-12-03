@@ -22,6 +22,9 @@ import java.nio.charset.Charset;
 import com.google.common.io.Resources;
 import io.restassured.response.Response;
 import org.hamcrest.Matcher;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 public class ApplicationHelper {
 
@@ -39,6 +42,18 @@ public class ApplicationHelper {
     public static Response initiateCourtProceedingsForCourtApplicationWithCourtHearing(final String applicationId, final String caseId, final String hearingId, final String fileName) throws IOException {
         final String payload = getCourtApplicationJson(applicationId, caseId, hearingId, null, fileName);
         return initiateCourtProceedingsForCourtApplication(payload);
+    }
+
+    public static Response initiateCourtProceedingsForCrownCourtApplicationWithBookedSlot(final String applicationId, final String caseId, final String courtScheduleId,
+                                                                                         final String bookedSlotStartTime, final String fileName) throws IOException, JSONException {
+        final JSONObject payload = new JSONObject(getCourtApplicationJson(applicationId, caseId, null, null, fileName));
+        payload.getJSONObject("courtHearing")
+                .put("jurisdictionType", "CROWN")
+                .put("bookedSlots", new JSONArray().put(new JSONObject()
+                        .put("courtScheduleId", courtScheduleId)
+                        .put("startTime", bookedSlotStartTime)
+                        .put("duration", 20)));
+        return initiateCourtProceedingsForCourtApplication(payload.toString());
     }
 
     public static Response initiateCourtProceedingsForCourtApplication(final String payload) {

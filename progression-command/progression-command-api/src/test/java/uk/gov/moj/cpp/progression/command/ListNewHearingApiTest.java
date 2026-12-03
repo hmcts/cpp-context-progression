@@ -5,6 +5,7 @@ import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,7 +25,6 @@ import uk.gov.justice.services.messaging.spi.DefaultEnvelope;
 import uk.gov.justice.services.messaging.spi.DefaultJsonEnvelopeProvider;
 import uk.gov.moj.cpp.progression.command.service.WeekCommencingSessionService;
 
-import java.util.List;
 import java.util.UUID;
 
 import javax.json.JsonObject;
@@ -76,6 +76,7 @@ public class ListNewHearingApiTest {
     @Test
     public void shouldListNewHearing() {
         final JsonObject payload = CommandClientTestBase.readJson("json/progression.list-new-hearing.json", JsonObject.class);
+        when(weekCommencingSessionService.withWeekCommencingDate(payload.getJsonObject("listNewHearing"))).thenAnswer(returnsFirstArg());
         final Metadata metadata = Envelope
                 .metadataBuilder()
                 .withName(LIST_NEW_HEARING_NAME)
@@ -95,84 +96,31 @@ public class ListNewHearingApiTest {
     }
 
     @Test
-    public void shouldAddWeekCommencingDateFromTheBookedSlotStartTimeWhenTheCrownBookedSessionIsWeekCommencing() {
-        when(weekCommencingSessionService.getWeekCommencingSessionIds(List.of(BOOKED_COURT_SCHEDULE_ID))).thenReturn(List.of(BOOKED_COURT_SCHEDULE_ID));
+    public void shouldSendTheHearingWithTheWeekCommencingDateTheSessionLookupAdds() {
         final JsonObject payload = payload(crownHearing().add("bookedSlots", createArrayBuilder().add(bookedSlot(BOOKED_COURT_SCHEDULE_ID))));
+        final JsonObject withWeekCommencingDate = createObjectBuilder(payload.getJsonObject("listNewHearing"))
+                .add("weekCommencingDate", createObjectBuilder().add("startDate", "2026-11-16"))
+                .build();
+        when(weekCommencingSessionService.withWeekCommencingDate(payload.getJsonObject("listNewHearing"))).thenReturn(withWeekCommencingDate);
 
         final JsonObject sent = sentFor(payload);
 
-        final JsonObject expected = createObjectBuilder(payload)
-                .add("listNewHearing", createObjectBuilder(payload.getJsonObject("listNewHearing"))
-                        .add("weekCommencingDate", createObjectBuilder().add("startDate", "2026-11-16")))
-                .build();
-        assertThat(sent, is(expected));
+        assertThat(sent, is(createObjectBuilder(payload).add("listNewHearing", withWeekCommencingDate).build()));
     }
 
     @Test
-    public void shouldTakeTheWeekCommencingDateFromTheSlotBookedIntoTheWeekCommencingSession() {
-        final String ordinaryCourtScheduleId = "5b0d3a2e-8f61-4c7b-9e14-2a6f0c9d7e31";
-        when(weekCommencingSessionService.getWeekCommencingSessionIds(List.of(ordinaryCourtScheduleId, BOOKED_COURT_SCHEDULE_ID))).thenReturn(List.of(BOOKED_COURT_SCHEDULE_ID));
-        final JsonObject payload = payload(crownHearing().add("bookedSlots", createArrayBuilder()
-                .add(bookedSlot(ordinaryCourtScheduleId).add("startTime", "2026-11-12T10:00:00.000Z"))
-                .add(bookedSlot(BOOKED_COURT_SCHEDULE_ID).add("startTime", "2026-11-23T10:00:00.000Z"))));
-
-        final JsonObject weekCommencingDate = sentFor(payload).getJsonObject("listNewHearing").getJsonObject("weekCommencingDate");
-
-        assertThat(weekCommencingDate, is(createObjectBuilder().add("startDate", "2026-11-23").build()));
-    }
-
-    @Test
-    public void shouldTakeTheWeekCommencingDateInUkTimeWhenTheSlotStartsAtMidnightDuringBritishSummerTime() {
-        when(weekCommencingSessionService.getWeekCommencingSessionIds(List.of(BOOKED_COURT_SCHEDULE_ID))).thenReturn(List.of(BOOKED_COURT_SCHEDULE_ID));
-        final JsonObject payload = payload(crownHearing().add("bookedSlots", createArrayBuilder()
-                .add(bookedSlot(BOOKED_COURT_SCHEDULE_ID).add("startTime", "2026-06-14T23:00:00.000Z"))));
-
-        final JsonObject weekCommencingDate = sentFor(payload).getJsonObject("listNewHearing").getJsonObject("weekCommencingDate");
-
-        assertThat(weekCommencingDate, is(createObjectBuilder().add("startDate", "2026-06-15").build()));
-    }
-
-    @Test
-    public void shouldSendCrownHearingUnchangedWhenTheBookedSessionIsNotWeekCommencing() {
-        when(weekCommencingSessionService.getWeekCommencingSessionIds(List.of(BOOKED_COURT_SCHEDULE_ID))).thenReturn(List.of());
-        final JsonObject payload = payload(crownHearing().add("bookedSlots", createArrayBuilder().add(bookedSlot(BOOKED_COURT_SCHEDULE_ID))));
-
-        assertThat(sentFor(payload), is(payload));
-    }
-
-    @Test
-    public void shouldNotLookUpTheSessionForMagistratesHearing() {
+    public void shouldSendTheHearingUnchangedWhenTheSessionLookupAddsNothing() {
         final JsonObject payload = payload(hearing("MAGISTRATES").add("bookedSlots", createArrayBuilder().add(bookedSlot(BOOKED_COURT_SCHEDULE_ID))));
-
-        assertThat(sentFor(payload), is(payload));
-        verify(weekCommencingSessionService, never()).getWeekCommencingSessionIds(any());
-    }
-
-    @Test
-    public void shouldLookUpOnlyBookedSlotsThatHaveACourtScheduleId() {
-        when(weekCommencingSessionService.getWeekCommencingSessionIds(List.of(BOOKED_COURT_SCHEDULE_ID))).thenReturn(List.of());
-        final JsonObject payload = payload(crownHearing().add("bookedSlots", createArrayBuilder()
-                .add(createObjectBuilder().add("duration", 20).add("startTime", "2026-11-16T10:00:00.000Z"))
-                .add(bookedSlot(" "))
-                .add(bookedSlot(BOOKED_COURT_SCHEDULE_ID))));
-
-        assertThat(sentFor(payload), is(payload));
-        verify(weekCommencingSessionService).getWeekCommencingSessionIds(List.of(BOOKED_COURT_SCHEDULE_ID));
-    }
-
-    @Test
-    public void shouldPassNoIdsWhenTheCrownHearingHasNoBookedSlots() {
-        when(weekCommencingSessionService.getWeekCommencingSessionIds(List.of())).thenReturn(List.of());
-        final JsonObject payload = payload(crownHearing());
+        when(weekCommencingSessionService.withWeekCommencingDate(payload.getJsonObject("listNewHearing"))).thenAnswer(returnsFirstArg());
 
         assertThat(sentFor(payload), is(payload));
     }
 
     @Test
     public void shouldNotSendTheCommandWhenTheSessionLookupFails() {
-        when(weekCommencingSessionService.getWeekCommencingSessionIds(List.of(BOOKED_COURT_SCHEDULE_ID)))
-                .thenThrow(new ServerErrorException("courtscheduler down", 500));
         final JsonObject payload = payload(crownHearing().add("bookedSlots", createArrayBuilder().add(bookedSlot(BOOKED_COURT_SCHEDULE_ID))));
+        when(weekCommencingSessionService.withWeekCommencingDate(payload.getJsonObject("listNewHearing")))
+                .thenThrow(new ServerErrorException("courtscheduler down", 500));
 
         assertThrows(ServerErrorException.class, () -> listNewHearingApi.handle(envelopeOf(payload)));
 

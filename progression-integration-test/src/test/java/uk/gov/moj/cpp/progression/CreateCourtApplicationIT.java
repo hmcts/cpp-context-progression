@@ -13,12 +13,15 @@ import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageConsumerClientProvider.newPublicJmsMessageConsumerClientProvider;
 import static uk.gov.moj.cpp.progression.applications.applicationHelper.ApplicationHelper.initiateCourtProceedingsForCourtApplication;
+import static uk.gov.moj.cpp.progression.applications.applicationHelper.ApplicationHelper.initiateCourtProceedingsForCrownCourtApplicationWithBookedSlot;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addProsecutionCaseToCrownCourt;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addStandaloneCourtApplication;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollForApplication;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionFor;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.retrieveMessageBody;
+import static uk.gov.moj.cpp.progression.stub.CourtSchedulerServiceStub.stubGetWeekCommencingCourtScheduleById;
 import static uk.gov.moj.cpp.progression.stub.ListingStub.verifyPostListCourtHearing;
+import static uk.gov.moj.cpp.progression.stub.ListingStub.verifyPostListCourtHearingForApplicationWithWeekCommencingDate;
 import static uk.gov.moj.cpp.progression.stub.UsersAndGroupsStub.removeHearingTypePermission;
 import static uk.gov.moj.cpp.progression.stub.UsersAndGroupsStub.stubHearingTypePermission;
 import static uk.gov.moj.cpp.progression.util.ReferProsecutionCaseToCrownCourtHelper.getProsecutionCaseMatchers;
@@ -70,6 +73,22 @@ public class CreateCourtApplicationIT extends AbstractIT {
         };
 
         pollForApplication(firstApplicationId, matchers);
+    }
+
+    @Test
+    public void shouldListTheCrownHearingOfALinkedApplicationForAWeekCommencingWhenItsBookedSessionIsWeekCommencing() throws Exception {
+        final String bookedCourtScheduleId = randomUUID().toString();
+        final String bookedSlotStartDate = "2026-11-16";
+        final String applicationId = randomUUID().toString();
+        stubGetWeekCommencingCourtScheduleById(bookedCourtScheduleId, bookedSlotStartDate);
+        addProsecutionCaseToCrownCourt(caseId, defendantId);
+        pollProsecutionCasesProgressionFor(caseId, getProsecutionCaseMatchers(caseId, defendantId));
+
+        final Response response = initiateCourtProceedingsForCrownCourtApplicationWithBookedSlot(applicationId, caseId, bookedCourtScheduleId,
+                bookedSlotStartDate + "T10:00:00.000Z", "applications/progression.initiate-court-proceedings-for-court-order-linked-application.json");
+
+        assertThat(response.getStatusCode(), is(SC_ACCEPTED));
+        verifyPostListCourtHearingForApplicationWithWeekCommencingDate(applicationId, bookedCourtScheduleId, bookedSlotStartDate);
     }
 
     @Test
