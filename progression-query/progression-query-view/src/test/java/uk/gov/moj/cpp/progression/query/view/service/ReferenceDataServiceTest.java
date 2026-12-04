@@ -1,5 +1,9 @@
 package uk.gov.moj.cpp.progression.query.view.service;
 
+import static java.util.Collections.singletonList;
+import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
+import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithRandomUUIDAndName;
+import static uk.gov.moj.cpp.progression.query.view.service.ReferenceDataService.REFERENCEDATA_GET_VERDICT_TYPES;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -110,5 +114,24 @@ public class ReferenceDataServiceTest {
         assertThat(applicationTypeGroups.isPresent(), is(true));
         assertThat(requestJsonEnvelope.getValue().payloadAsJsonObject().getString("groups"), is("statdec,appeal,reopen"));
         assertThat(requestJsonEnvelope.getValue().metadata().name(), is(REFERENCEDATA_GET_APPLICATION_TYPE_GROUPS));
+    }
+
+    @Test
+    void shouldGetVerdictTypesOfTheJurisdiction() {
+        final JsonObject provedSjp = createObjectBuilder().add("verdictCode", "PSJ").build();
+        when(requester.requestAsAdmin(requestJsonEnvelope.capture())).thenReturn(envelopeFrom(metadataWithRandomUUIDAndName(),
+                createObjectBuilder().add("verdictTypes", createArrayBuilder().add(provedSjp)).build()));
+
+        assertThat(referenceDataService.getVerdictTypes("MAGISTRATES"), is(singletonList(provedSjp)));
+        assertThat(requestJsonEnvelope.getValue().metadata().name(), is(REFERENCEDATA_GET_VERDICT_TYPES));
+        assertThat(requestJsonEnvelope.getValue().payloadAsJsonObject().getString("jurisdiction"), is("MAGISTRATES"));
+    }
+
+    @Test
+    void shouldGetNoVerdictTypesWhenReferenceDataHasNone() {
+        when(requester.requestAsAdmin(requestJsonEnvelope.capture())).thenReturn(envelopeFrom(metadataWithRandomUUIDAndName(),
+                createObjectBuilder().build()));
+
+        assertThat(referenceDataService.getVerdictTypes("MAGISTRATES").isEmpty(), is(true));
     }
 }

@@ -15,6 +15,7 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.initia
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionForCAAG;
 import static uk.gov.moj.cpp.progression.stub.DefenceStub.stubForAssociatedCaseDefendantsOrganisation;
 import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubQueryApplicationTypeGroups;
+import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubQueryVerdictTypes;
 import static uk.gov.moj.cpp.progression.stub.ResultsStub.stubNoStoredResults;
 import static uk.gov.moj.cpp.progression.stub.ResultsStub.stubSjpApplicationFlowResults;
 import static uk.gov.moj.cpp.progression.stub.ResultsStub.stubSjpDecisionResults;
@@ -25,6 +26,7 @@ import static uk.gov.moj.cpp.progression.util.FileUtil.getPayload;
 
 import uk.gov.justice.services.common.converter.ZonedDateTimes;
 import uk.gov.moj.cpp.progression.stub.SjpStub.SjpDecision;
+import uk.gov.moj.cpp.progression.stub.SjpStub.SjpOffence;
 
 import java.time.LocalDate;
 
@@ -49,6 +51,9 @@ public class CaseAtAGlanceSjpDecisionIT extends AbstractIT {
 
     private static final String OFFENCE_RESULTS = "$.defendants[0].caagDefendantOffences[0].caagResults";
     private static final String DEFENDANT_RESULTS = "$.defendants[0].defendantJudicialResults";
+    private static final String OFFENCE = "$.defendants[0].caagDefendantOffences[0]";
+    // The offence of progression.command.initiate-court-proceedings.json and of the SJP decision results stubs
+    private static final String OFFENCE_ID = "3789ab16-0bb7-4ef1-87ef-c936bf0364f1";
 
     private String caseId;
     private String defendantId;
@@ -146,6 +151,55 @@ public class CaseAtAGlanceSjpDecisionIT extends AbstractIT {
                 withJsonPath(DEFENDANT_RESULTS + ".length()", is(1))
         )));
         assertThat(caag.contains("Reopening granted"), is(false));
+    }
+
+    /**
+     * SJP clears every offence's plea and conviction when it grants the application, and the decision made in that
+     * session is published without them. CAAG shows the offence's current plea and verdict in SJP, as the SJP case page
+     * does, not the plea published with the original decision.
+     */
+    @Test
+    public void shouldShowTheOffencesCurrentPleaAndVerdictInSjpRatherThanThoseOfTheOriginalDecision() throws Exception {
+        stubTheOriginalDecisionAndTheReDecisionInTheGrantSession(new SjpOffence(OFFENCE_ID, null, null, "PROVED_SJP", "2026-02-10"));
+
+        createSjpOriginCase();
+        linkApplication(STATUTORY_DECLARATION_TYPE_ID, STATUTORY_DECLARATION_TYPE_CODE);
+
+        assertThat(pollCaagUntilApplicationIsLinked(), isJson(allOf(
+                withJsonPath(OFFENCE_RESULTS + ".length()", is(2)),
+                withoutJsonPath(OFFENCE + ".plea"),
+                withJsonPath(OFFENCE + ".verdict.verdictDate", equalTo("2026-02-10")),
+                withJsonPath(OFFENCE + ".verdict.verdictType.verdictCode", equalTo("PSJ")),
+                withJsonPath(OFFENCE + ".verdict.verdictType.description", equalTo("Proved in absence (SJP)"))
+        )));
+    }
+
+    @Test
+    public void shouldShowThePleaEnteredInSjpAfterTheApplicationWasGranted() throws Exception {
+        stubTheOriginalDecisionAndTheReDecisionInTheGrantSession(
+                new SjpOffence(OFFENCE_ID, "GUILTY", "2026-02-10T10:02:00.000Z", "PROVED_SJP", "2026-02-10"));
+
+        createSjpOriginCase();
+        linkApplication(STATUTORY_DECLARATION_TYPE_ID, STATUTORY_DECLARATION_TYPE_CODE);
+
+        assertThat(pollCaagUntilApplicationIsLinked(), isJson(allOf(
+                withJsonPath(OFFENCE + ".plea.pleaValue", equalTo("GUILTY")),
+                withJsonPath(OFFENCE + ".plea.pleaDate", equalTo("2026-02-10")),
+                withJsonPath(OFFENCE + ".verdict.verdictDate", equalTo("2026-02-10"))
+        )));
+    }
+
+    private void stubTheOriginalDecisionAndTheReDecisionInTheGrantSession(final SjpOffence offence) {
+        final String originalDecisionId = randomUUID().toString();
+        final String grantSessionId = randomUUID().toString();
+        stubSjpCaseWithDecisions(caseId, asList(
+                new SjpDecision(originalDecisionId, randomUUID().toString(), "2026-01-05T10:00:00.000Z", false),
+                new SjpDecision(randomUUID().toString(), grantSessionId, "2026-02-10T10:00:00.000Z", true),
+                new SjpDecision(randomUUID().toString(), grantSessionId, "2026-02-10T10:05:00.000Z", false)),
+                singletonList(offence));
+        stubSjpDecisionResults(originalDecisionId, caseId, defendantId, "2026-01-05", "2026-01-05T12:30:00.000Z", "100.00");
+        stubSjpApplicationFlowResults(grantSessionId, randomUUID().toString(), caseId, "2026-02-10", "2026-02-10T12:30:00.000Z", "50.00");
+        stubQueryVerdictTypes("/restResource/referencedata.query.verdict-types-jurisdiction.json");
     }
 
     @Test

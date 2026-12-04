@@ -34,6 +34,12 @@
                 "offenceTitle": "ROBBERY",
                 "wording": "No Travel Card",
                 "startDate": "2019-05-01",
+                "plea": {
+                  "offenceId": "3789ab16-0bb7-4ef1-87ef-c936bf0364f1",
+                  "originatingHearingId": "DECISION_ID",
+                  "pleaDate": "ORDERED_DATE",
+                  "pleaValue": "GUILTY"
+                },
                 "verdict": {
                   "offenceId": "3789ab16-0bb7-4ef1-87ef-c936bf0364f1",
                   "originatingHearingId": "DECISION_ID",

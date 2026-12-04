@@ -6,6 +6,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.format.DateTimeFormatter.ofPattern;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
+import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonList;
 import static java.util.UUID.fromString;
 import static java.util.UUID.randomUUID;
@@ -22,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 import static org.slf4j.LoggerFactory.getLogger;
 import static uk.gov.justice.core.courts.Defendant.defendant;
@@ -89,6 +91,7 @@ import uk.gov.moj.cpp.progression.query.view.service.CotrQueryService;
 import uk.gov.moj.cpp.progression.query.view.service.HearingAtAGlanceService;
 import uk.gov.moj.cpp.progression.query.view.service.ReferenceDataService;
 import uk.gov.moj.cpp.progression.query.view.service.SjpDecisionHearing;
+import uk.gov.moj.cpp.progression.query.view.service.SjpDecisions;
 import uk.gov.moj.cpp.progression.query.view.service.SjpDecisionService;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CaseCpsProsecutorEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CivilFeeEntity;
@@ -260,6 +263,7 @@ public class ProsecutionCaseQueryViewTest {
 
     @BeforeEach
     public void setup() {
+        lenient().when(sjpDecisionService.getDecisions(any(), any(), any(), any(), any())).thenReturn(SjpDecisions.none());
         setField(this.objectToJsonObjectConverter, "mapper", new ObjectMapperProducer().objectMapper());
         setField(this.jsonObjectToObjectConverter, "objectMapper", new ObjectMapperProducer().objectMapper());
         setField(this.listToJsonArrayConverter, "mapper", new ObjectMapperProducer().objectMapper());
@@ -2833,7 +2837,7 @@ public class ProsecutionCaseQueryViewTest {
                         .add("applicationTypes", createArrayBuilder().add(createObjectBuilder()
                                 .add("applicationTypeId", statDecTypeId.toString())))))
                 .build()));
-        when(sjpDecisionService.getDecisionHearings(eq(envelopeWithCaseId), eq(caseId), any(ProsecutionCase.class), anyList(),
+        when(sjpDecisionService.getDecisions(eq(envelopeWithCaseId), eq(caseId), any(ProsecutionCase.class), anyList(),
                 eq(Set.of(statDecTypeId))))
                 .thenAnswer(invocation -> {
                     final ProsecutionCase prosecutionCase = invocation.getArgument(2);
@@ -2841,7 +2845,7 @@ public class ProsecutionCaseQueryViewTest {
                     final List<CourtApplication> applications = invocation.getArgument(3);
                     assertThat(applications.size(), is(1));
                     assertThat(applications.get(0).getId(), is(statDec.getId()));
-                    return singletonList(decisionHearing);
+                    return new SjpDecisions(singletonList(decisionHearing), emptyMap());
                 });
         when(hearingAtAGlanceService.getSjpDecisionHearing(decisionHearing, caseId)).thenReturn(getHearingsList(masterDefendantId, defendantId).get(0));
 
@@ -2865,7 +2869,7 @@ public class ProsecutionCaseQueryViewTest {
 
         when(prosecutionCaseRepository.findByCaseId(caseId)).thenReturn(prosecutionCaseEntity);
         when(referenceDataService.getProsecutor(anyString())).thenReturn(Optional.empty());
-        when(sjpDecisionService.getDecisionHearings(eq(envelopeWithCaseId), eq(caseId), any(), anyList(), any())).thenReturn(emptyList());
+        when(sjpDecisionService.getDecisions(eq(envelopeWithCaseId), eq(caseId), any(), anyList(), any())).thenReturn(SjpDecisions.none());
 
         final JsonEnvelope response = prosecutionCaseQuery.getProsecutionCaseForCaseAtAGlance(envelopeWithCaseId);
 
