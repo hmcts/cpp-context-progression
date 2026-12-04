@@ -37,6 +37,7 @@ import uk.gov.moj.cpp.progression.domain.PostalAddress;
 import uk.gov.moj.cpp.progression.domain.PostalAddressee;
 import uk.gov.moj.cpp.progression.domain.PostalDefendant;
 import uk.gov.moj.cpp.progression.domain.PostalHearingCourtDetails;
+import uk.gov.moj.cpp.progression.service.dto.CvpBooking;
 import uk.gov.moj.cpp.progression.domain.PostalNotification;
 
 import java.time.LocalDate;
@@ -119,6 +120,29 @@ public class PostalService {
                                                 final CourtApplication courtApplication, final String thirdParty,
                                                 final Boolean isAmended, final Boolean isWelshTranslationRequired,
                                                 final LocalDate orderedDate) {
+        return getPostalNotificationForCourtApplicationParty(envelope, hearingDate, hearingTime, applicationReference, applicationType, applicationTypeWelsh,
+                legislation, legislationWelsh, courtCentre, courtApplicationParty, jurisdictionType, applicationParticulars, courtApplication, thirdParty,
+                isAmended, isWelshTranslationRequired, orderedDate, null);
+    }
+
+    /**
+     * @param cvpBooking the CVP booking of the hearing the notice is for; null for a face-to-face notice
+     */
+    @SuppressWarnings({"squid:S00107"})
+    public PostalNotification getPostalNotificationForCourtApplicationParty(final JsonEnvelope envelope,
+                                                final String hearingDate,
+                                                final String hearingTime,
+                                                final String applicationReference,
+                                                final String applicationType,
+                                                final String applicationTypeWelsh,
+                                                final String legislation,
+                                                final String legislationWelsh,
+                                                final CourtCentre courtCentre,
+                                                final CourtApplicationParty courtApplicationParty,
+                                                final JurisdictionType jurisdictionType, String applicationParticulars,
+                                                final CourtApplication courtApplication, final String thirdParty,
+                                                final Boolean isAmended, final Boolean isWelshTranslationRequired,
+                                                final LocalDate orderedDate, final CvpBooking cvpBooking) {
 
         final Optional<CourtCentre> orderingCourtOptional = ofNullable(courtCentre);
 
@@ -160,7 +184,7 @@ public class PostalService {
                 applicationParticulars,
                 courtApplication, applicant,
                 thirdParty, postalAddressee,
-                isAmended, orderedDate);
+                isAmended, orderedDate, cvpBooking);
     }
 
     public PostalNotification getPostalNotificationForProsecutor(final JsonEnvelope envelope,
@@ -209,7 +233,7 @@ public class PostalService {
                 postalNotificationDetails.getCourtApplication().getApplicationParticulars(),
                 postalNotificationDetails.getCourtApplication(), applicant,
                 EMPTY, postalAddressee,
-                postalNotificationDetails.getAmended(), postalNotificationDetails.getIssueDate());
+                postalNotificationDetails.getAmended(), postalNotificationDetails.getIssueDate(), postalNotificationDetails.getCvpBooking());
     }
 
     private JsonObject getLja(final JsonEnvelope envelope, final CourtCentre courtCentre, final Optional<CourtCentre> orderingCourtOptional, JsonObject localJusticeArea) {
@@ -248,7 +272,7 @@ public class PostalService {
 
         final JsonObject postalNotificationPayload = objectToJsonObjectConverter.convert(postalNotification);
 
-        LOGGER.info("Sending Postal Notification payload - {}", postalNotificationPayload);
+        LOGGER.info("Sending Postal Notification payload - {}", CvpCredentialRedaction.redact(postalNotificationPayload));
 
         final UUID materialId = documentGeneratorService.generateDocument(envelope, postalNotificationPayload, POSTAL_NOTIFICATION, sender, null, applicationId, isPostable(postalNotification));
 
@@ -303,6 +327,31 @@ public class PostalService {
                                                       final CourtApplication courtApplication, final String applicant,
                                                       final String thirdParty, final PostalAddressee postalAddressee,
                                                       final Boolean isAmended, final LocalDate orderedDate) {
+        return buildPostalNotification(hearingDate, hearingTime, applicationReference, applicationType, applicationTypeWelsh, legislation, legislationWelsh,
+                courtCentre, courtCentreNameWelsh, isWelsh, localJusticeArea, courtApplicationParty, jurisdictionType, applicationParticulars,
+                courtApplication, applicant, thirdParty, postalAddressee, isAmended, orderedDate, null);
+    }
+
+    /**
+     * @param cvpBooking the hearing's CVP booking, rendered on the notice; null for face-to-face
+     */
+    @SuppressWarnings({"squid:S00107"})
+    public PostalNotification buildPostalNotification(final String hearingDate,
+                                                      final String hearingTime,
+                                                      final String applicationReference,
+                                                      final String applicationType,
+                                                      final String applicationTypeWelsh,
+                                                      final String legislation,
+                                                      final String legislationWelsh,
+                                                      final CourtCentre courtCentre,
+                                                      final String courtCentreNameWelsh,
+                                                      final Boolean isWelsh,
+                                                      final JsonObject localJusticeArea,
+                                                      final CourtApplicationParty courtApplicationParty,
+                                                      final JurisdictionType jurisdictionType, String applicationParticulars,
+                                                      final CourtApplication courtApplication, final String applicant,
+                                                      final String thirdParty, final PostalAddressee postalAddressee,
+                                                      final Boolean isAmended, final LocalDate orderedDate, final CvpBooking cvpBooking) {
 
         final PostalNotification.Builder builder = PostalNotification.builder()
                 .withReference(ofNullable(applicationReference).orElse(EMPTY))
@@ -353,6 +402,11 @@ public class PostalService {
                 .withHearingTime(hearingTime);
 
         ofNullable(postalAddress).ifPresent(hearingCourtDetailsBuilder::withCourtAddress);
+        ofNullable(cvpBooking).ifPresent(cvp -> hearingCourtDetailsBuilder
+                .withBookingType(cvp.getBookingType())
+                .withTelephoneNumber(cvp.getTelephoneNumber())
+                .withJoiningLink(cvp.getJoiningLink())
+                .withPin(cvp.getPin()));
 
         builder.withHearingCourtDetails(hearingCourtDetailsBuilder.build());
 

@@ -5,10 +5,13 @@ import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,6 +32,9 @@ import javax.json.JsonObjectBuilder;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -319,6 +325,190 @@ public class InitiateCourtApplicationProceedingsCommandApiTest {
 
         verify(sender, times(1)).send(envelopeCaptor.capture());
         assertThat(envelopeCaptor.getValue().metadata().name(), is("progression.command.initiate-court-proceedings-for-application"));
+    }
+
+    // ---- CVP booking type (synthetic values only) ----
+    private static final String SYNTHETIC_LINK = "https://example.invalid/cvp/room-1";
+    private static final String SYNTHETIC_NUMBER = "00000 000000";
+    private static final String SYNTHETIC_PIN = "000000";
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MC80527", "MC80528", "MC80524"})
+    public void shouldAcceptVideoCvpWithLinkAndPinForStatDecAndReopenApplications(final String applicationTypeCode) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope(applicationTypeCode, "VIDCVP",
+                details(SYNTHETIC_LINK, null, SYNTHETIC_PIN));
+        stubHasPermission(true);
+
+        initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope);
+
+        final JsonObject forwarded = forwardedPayload();
+        assertThat(forwarded.getJsonObject("bookingTypeDetails"), equalTo(details(SYNTHETIC_LINK, null, SYNTHETIC_PIN)));
+        assertThat(forwarded.getJsonObject("courtHearing").getString("bookingType"), is("VIDCVP"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MC80527", "MC80528", "MC80524"})
+    public void shouldAcceptTelephoneCvpWithNumberAndPinForStatDecAndReopenApplications(final String applicationTypeCode) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope(applicationTypeCode, "TELCVP",
+                details(null, SYNTHETIC_NUMBER, SYNTHETIC_PIN));
+        stubHasPermission(true);
+
+        initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope);
+
+        assertThat(forwardedPayload().getJsonObject("bookingTypeDetails"), equalTo(details(null, SYNTHETIC_NUMBER, SYNTHETIC_PIN)));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "VIDCVP, NULL, NULL, 000000",                     // video: link missing
+            "VIDCVP, https://example.invalid/cvp/room-1, NULL, NULL", // video: pin missing
+            "VIDCVP, '  ', NULL, 000000",                     // video: blank link counts as missing
+            "TELCVP, NULL, NULL, 000000",                     // telephone: number missing
+            "TELCVP, NULL, 00000 000000, NULL",               // telephone: pin missing
+            "TELCVP, NULL, 00000 000000, ' '",                // telephone: blank pin counts as missing
+            "TELCVP, https://example.invalid/cvp/room-1, NULL, 000000" // telephone: link is not a number
+    }, nullValues = "NULL")
+    public void shouldThrowBadRequestWhenMandatoryCvpDetailsAreMissing(final String bookingType, final String joiningLink,
+                                                                      final String telephoneNumber, final String pin) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("MC80527", bookingType, details(joiningLink, telephoneNumber, pin));
+        stubHasPermission(true);
+
+        final BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope));
+
+        assertCredentialsNotIn(exception.getMessage());
+        verify(sender, never()).send(any());
+    }
+
+    @Test
+    public void shouldThrowBadRequestWhenCvpDetailsAreAbsentAltogether() {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("MC80528", "TELCVP", null);
+        stubHasPermission(true);
+
+        assertThrows(BadRequestException.class,
+                () -> initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope));
+        verify(sender, never()).send(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"VIDCVP", "TELCVP"})
+    public void shouldThrowBadRequestWhenCvpBookingTypeIsUsedOnAnotherApplicationType(final String bookingType) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("AP00503", bookingType,
+                details(SYNTHETIC_LINK, SYNTHETIC_NUMBER, SYNTHETIC_PIN));
+        stubHasPermission(true);
+
+        final BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope));
+
+        assertCredentialsNotIn(exception.getMessage());
+        verify(sender, never()).send(any());
+    }
+
+    @Test
+    public void shouldThrowBadRequestWhenCvpDetailsAreSentOnAnotherApplicationTypeWithoutCvpBookingType() {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("AP00503", null, details(SYNTHETIC_LINK, null, SYNTHETIC_PIN));
+        stubHasPermission(true);
+
+        assertThrows(BadRequestException.class,
+                () -> initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope));
+        verify(sender, never()).send(any());
+    }
+
+    @Test
+    public void shouldDropDetailsThatDoNotBelongToTelephoneCvp() {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("MC80527", "TELCVP",
+                details(SYNTHETIC_LINK, SYNTHETIC_NUMBER, SYNTHETIC_PIN));
+        stubHasPermission(true);
+
+        initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope);
+
+        assertThat(forwardedPayload().getJsonObject("bookingTypeDetails"), equalTo(details(null, SYNTHETIC_NUMBER, SYNTHETIC_PIN)));
+    }
+
+    @Test
+    public void shouldDropDetailsThatDoNotBelongToVideoCvp() {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("MC80524", "VIDCVP",
+                details(SYNTHETIC_LINK, SYNTHETIC_NUMBER, SYNTHETIC_PIN));
+        stubHasPermission(true);
+
+        initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope);
+
+        assertThat(forwardedPayload().getJsonObject("bookingTypeDetails"), equalTo(details(SYNTHETIC_LINK, null, SYNTHETIC_PIN)));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "Video"}, nullValues = "NULL")
+    public void shouldDropCvpDetailsWhenBookingTypeIsNotCvpOnAnAllowedApplicationType(final String bookingType) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("MC80527", bookingType, details(SYNTHETIC_LINK, null, SYNTHETIC_PIN));
+        stubHasPermission(true);
+
+        initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope);
+
+        final JsonObject forwarded = forwardedPayload();
+        assertThat(forwarded.containsKey("bookingTypeDetails"), is(false));
+        assertThat(forwarded.getJsonObject("courtApplication"), equalTo(commandEnvelope.payloadAsJsonObject().getJsonObject("courtApplication")));
+        assertThat(forwarded.getJsonObject("courtHearing"), equalTo(commandEnvelope.payloadAsJsonObject().getJsonObject("courtHearing")));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"MC80527, NULL", "MC80527, Video", "AP00503, NULL", "AP00503, Video"}, nullValues = "NULL")
+    public void shouldForwardPayloadUnchangedWhenNoCvpBookingTypeAndNoDetails(final String applicationTypeCode, final String bookingType) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope(applicationTypeCode, bookingType, null);
+        stubHasPermission(true);
+
+        initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope);
+
+        assertThat(forwardedPayload(), equalTo(commandEnvelope.payloadAsJsonObject()));
+    }
+
+    private JsonObject forwardedPayload() {
+        verify(sender, times(1)).send(envelopeCaptor.capture());
+        final DefaultEnvelope forwarded = envelopeCaptor.getValue();
+        assertThat(forwarded.metadata().name(), is("progression.command.initiate-court-proceedings-for-application"));
+        return (JsonObject) forwarded.payload();
+    }
+
+    private static void assertCredentialsNotIn(final String text) {
+        assertThat(text, not(containsString(SYNTHETIC_LINK)));
+        assertThat(text, not(containsString(SYNTHETIC_NUMBER)));
+        assertThat(text, not(containsString(SYNTHETIC_PIN)));
+    }
+
+    private static JsonObject details(final String joiningLink, final String telephoneNumber, final String pin) {
+        final JsonObjectBuilder builder = createObjectBuilder();
+        if (joiningLink != null) {
+            builder.add("joiningLink", joiningLink);
+        }
+        if (telephoneNumber != null) {
+            builder.add("telephoneNumber", telephoneNumber);
+        }
+        if (pin != null) {
+            builder.add("pin", pin);
+        }
+        return builder.build();
+    }
+
+    /**
+     * A LINKED (case-linked) application, so the standalone hearing-type permission check does not apply.
+     */
+    private JsonEnvelope buildCvpEnvelope(final String applicationTypeCode, final String bookingType, final JsonObject bookingTypeDetails) {
+        final JsonObjectBuilder courtHearing = createObjectBuilder()
+                .add("hearingType", createObjectBuilder().add("id", randomUUID().toString()));
+        if (bookingType != null) {
+            courtHearing.add("bookingType", bookingType);
+        }
+        final JsonObjectBuilder payload = createObjectBuilder()
+                .add("courtApplication", createObjectBuilder()
+                        .add("id", randomUUID().toString())
+                        .add("type", createObjectBuilder()
+                                .add("id", randomUUID().toString())
+                                .add("code", applicationTypeCode)
+                                .add("linkType", "LINKED")))
+                .add("courtHearing", courtHearing);
+        if (bookingTypeDetails != null) {
+            payload.add("bookingTypeDetails", bookingTypeDetails);
+        }
+        return buildEnvelope(payload.build());
     }
 
     private JsonEnvelope buildStandaloneEnvelope(final String applicationTypeId, final String hearingTypeId) {

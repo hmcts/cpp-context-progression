@@ -39,7 +39,11 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCou
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollCaseAndGetHearingForDefendant;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionFor;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.sendNotification;
+import static uk.gov.moj.cpp.progression.stub.DocumentGeneratorStub.pollDocumentGenerationRequest;
 import static uk.gov.moj.cpp.progression.stub.DefenceStub.stubForAssociatedOrganisation;
+import static javax.ws.rs.core.HttpHeaders.CONTENT_TYPE;
+import static uk.gov.moj.cpp.progression.stub.NotificationServiceStub.NOTIFICATIONNOTIFY_SEND_EMAIL_NOTIFICATION_JSON;
+import static uk.gov.moj.cpp.progression.stub.NotificationServiceStub.NOTIFICATION_NOTIFY_ENDPOINT;
 import static uk.gov.moj.cpp.progression.stub.NotificationServiceStub.verifyEmailNotificationIsNotRaisedWithContent;
 import static uk.gov.moj.cpp.progression.stub.NotificationServiceStub.verifyEmailNotificationIsRaisedWithAttachment;
 import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubQueryCpsProsecutorData;
@@ -59,7 +63,11 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+
+import com.github.tomakehurst.wiremock.client.WireMock;
 import java.util.Optional;
+
+import java.io.StringReader;
 
 import javax.json.Json;
 import javax.json.JsonObject;
@@ -69,6 +77,7 @@ import com.jayway.jsonpath.ReadContext;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.http.HttpStatus;
 import org.hamcrest.Matcher;
+import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -399,6 +408,120 @@ public class SendNotificationForApplicationIT extends AbstractIT {
         });
 
         verifyNoHearingNoticeEmailRequestedForDefendant(emailRequestedConsumer, List.of(caseId, exParteCaseId));
+    }
+
+    // ---- CVP booking type (synthetic values only) ----
+
+    @Test
+    void shouldPrintTheCvpJoiningDetailsOnTheNoticeOfHearingForTheConfirmedHearing() throws Exception {
+        final String telephoneNumber = "00000 " + RandomStringUtils.randomNumeric(6);
+        final String applicationReference = uniqueApplicationReference();
+        final String applicationHearingId = givenNonExParteCivilCaseWithHearing();
+
+        final String payload = statDecApplicationPayload(applicationHearingId, applicationReference, "TELCVP",
+                "{\"telephoneNumber\": \"" + telephoneNumber + "\", \"pin\": \"000000\"}");
+        assertThat(initiateCourtProceedingsForCourtApplication(payload).getStatusCode(), is(HttpStatus.SC_ACCEPTED));
+        assertThat(getApplicationFor(courtApplicationId), is(notNullValue()));
+
+        doHearingConfirmedForApplicationAndVerify(applicationHearingId, "Lavender Hill Magistrates' Court");
+
+        // the notice carries the hearing's booking type and joining details
+        final JSONObject hearingCourtDetails = postalNotificationRenderRequest(applicationReference)
+                .getJSONObject("templatePayload").getJSONObject("hearingCourtDetails");
+        assertThat(hearingCourtDetails.getString("bookingType"), is("TELCVP"));
+        assertThat(hearingCourtDetails.getString("telephoneNumber"), is(telephoneNumber));
+        assertThat(hearingCourtDetails.getString("pin"), is("000000"));
+        assertThat(hearingCourtDetails.has("joiningLink"), is(false));
+
+        // the email names the court, leaves the address blank and has no joining details
+        verifyEmailNotificationIsRaisedWithAttachment(List.of("michael.page2@cityoflondon.gov.uk", applicationReference));
+        emailPersonalisationsFor(applicationReference).forEach(personalisation -> {
+            assertThat(personalisation.getString("courtCentreName"), not(""));
+            assertThat(personalisation.getString("address1"), is(""));
+            assertThat(personalisation.getString("address2"), is(""));
+            assertThat(personalisation.getString("address3"), is(""));
+            assertThat(personalisation.containsKey("pin"), is(false));
+            assertThat(personalisation.toString(), not(containsString(telephoneNumber)));
+        });
+    }
+
+    @Test
+    void shouldKeepTheFaceToFaceNoticeOfHearingForAStatDecWithNoBookingType() throws Exception {
+        final String applicationReference = uniqueApplicationReference();
+        final String applicationHearingId = givenNonExParteCivilCaseWithHearing();
+
+        final String payload = statDecApplicationPayload(applicationHearingId, applicationReference, null, null);
+        assertThat(initiateCourtProceedingsForCourtApplication(payload).getStatusCode(), is(HttpStatus.SC_ACCEPTED));
+        assertThat(getApplicationFor(courtApplicationId), is(notNullValue()));
+
+        doHearingConfirmedForApplicationAndVerify(applicationHearingId, "Lavender Hill Magistrates' Court");
+
+        // face-to-face: no CVP fields, court address printed
+        final JSONObject hearingCourtDetails = postalNotificationRenderRequest(applicationReference)
+                .getJSONObject("templatePayload").getJSONObject("hearingCourtDetails");
+        assertThat(hearingCourtDetails.has("bookingType"), is(false));
+        assertThat(hearingCourtDetails.has("pin"), is(false));
+        assertThat(hearingCourtDetails.has("courtAddress"), is(true));
+        verifyEmailNotificationIsRaisedWithAttachment(List.of("michael.page2@cityoflondon.gov.uk", applicationReference));
+        // the face-to-face email prints the court address
+        emailPersonalisationsFor(applicationReference).forEach(personalisation ->
+                assertThat(personalisation.getString("address1"), not("")));
+    }
+
+    private String givenNonExParteCivilCaseWithHearing() {
+        final String listedStartDateTime = ZonedDateTimes.fromString("2019-06-30T18:32:04.238Z").toString();
+        final String earliestStartDateTime = ZonedDateTimes.fromString("2019-05-30T18:32:04.238Z").toString();
+        civilCaseInitiateCourtProceedings(caseId, defendantId, randomUUID().toString(), randomUUID().toString(), randomUUID().toString(),
+                listedStartDateTime, earliestStartDateTime, LocalDate.now().minusYears(30).toString(), randomUUID().toString(), false);
+        pollProsecutionCasesProgressionFor(caseId, getCivilProsecutionCaseMatchers(caseId, defendantId, emptyList()));
+        stubForAssociatedOrganisation("stub-data/defence.get-no-associated-organisation.json", CIVIL_PROCEEDINGS_RESPONDENT_DEFENDANT_ID);
+        stubApplicantIsNotCpsProsecutor();
+        return pollCaseAndGetHearingForDefendant(caseId, defendantId);
+    }
+
+    /**
+     * The civil-proceedings fixture as a STAT DEC (MC80527) on the existing hearing.
+     */
+    private String statDecApplicationPayload(final String applicationHearingId, final String applicationReference,
+                                             final String bookingType, final String bookingTypeDetails) {
+        String payload = getPayload(CIVIL_PROCEEDINGS_APPLICATION_WITH_ROOM_JSON)
+                .replace("\"code\": \"AP00503\"", "\"code\": \"MC80527\"")
+                .replace("SCIV9694091", applicationReference)
+                // per-test respondent email keeps the shared WireMock journal clean for the ex-parte tests
+                .replace("johnone.smith@example.com", "respondent-" + applicationReference.toLowerCase() + "@example.invalid");
+        if (bookingType != null) {
+            payload = payload.replace("\"id\": \"HEARING_ID\",", "\"id\": \"HEARING_ID\", \"bookingType\": \"" + bookingType + "\",");
+        }
+        if (bookingTypeDetails != null) {
+            payload = payload.replaceFirst("\\{", java.util.regex.Matcher.quoteReplacement("{\"bookingTypeDetails\": " + bookingTypeDetails + ","));
+        }
+        return payload.replace("APPLICATION_ID", courtApplicationId)
+                .replaceAll("CASE_ID", caseId)
+                .replace("HEARING_ID", applicationHearingId);
+    }
+
+    private static String uniqueApplicationReference() {
+        return "SCIV" + RandomStringUtils.randomNumeric(7);
+    }
+
+    private static JSONObject postalNotificationRenderRequest(final String applicationReference) {
+        final Optional<JSONObject> request = pollDocumentGenerationRequest(body ->
+                "PostalNotification".equals(body.optString("templateName"))
+                        && applicationReference.equals(Optional.ofNullable(body.optJSONObject("templatePayload")).map(p -> p.optString("reference")).orElse("")));
+        assertTrue("PostalNotification render request for " + applicationReference, request.isPresent());
+        return request.get();
+    }
+
+    /**
+     * The Notify personalisation of every email (not letter) sent for this application; at least one.
+     */
+    private static List<JsonObject> emailPersonalisationsFor(final String applicationReference) {
+        final List<JsonObject> personalisations = WireMock.findAll(WireMock.postRequestedFor(WireMock.urlPathMatching(NOTIFICATION_NOTIFY_ENDPOINT))
+                        .withHeader(CONTENT_TYPE, WireMock.equalTo(NOTIFICATIONNOTIFY_SEND_EMAIL_NOTIFICATION_JSON))
+                        .withRequestBody(WireMock.containing(applicationReference)))
+                .stream().map(request -> Json.createReader(new StringReader(request.getBodyAsString())).readObject().getJsonObject("personalisation")).toList();
+        assertThat("emails for " + applicationReference, personalisations.isEmpty(), is(false));
+        return personalisations;
     }
 
     private static JsonObject withSendNotificationToParties(final JsonObject hearingConfirmed) {

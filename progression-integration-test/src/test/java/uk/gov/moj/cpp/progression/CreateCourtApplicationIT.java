@@ -8,6 +8,8 @@ import static org.apache.http.HttpStatus.SC_ACCEPTED;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,6 +20,8 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addSta
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollForApplication;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionFor;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.retrieveMessageBody;
+import static uk.gov.moj.cpp.progression.helper.RestHelper.pollForResponse;
+import static uk.gov.moj.cpp.progression.stub.ListingStub.getPostListCourtHearing;
 import static uk.gov.moj.cpp.progression.stub.ListingStub.verifyPostListCourtHearing;
 import static uk.gov.moj.cpp.progression.stub.UsersAndGroupsStub.removeHearingTypePermission;
 import static uk.gov.moj.cpp.progression.stub.UsersAndGroupsStub.stubHearingTypePermission;
@@ -26,14 +30,18 @@ import static uk.gov.moj.cpp.progression.util.ReferProsecutionCaseToCrownCourtHe
 import uk.gov.justice.services.integrationtest.utils.jms.JmsMessageConsumerClient;
 import uk.gov.moj.cpp.progression.helper.CourtApplicationsHelper;
 
+import java.nio.charset.Charset;
 import java.util.Optional;
 
 import javax.json.JsonObject;
 
+import com.google.common.io.Resources;
 import io.restassured.response.Response;
 import org.hamcrest.Matcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @SuppressWarnings("squid:S1607")
 public class CreateCourtApplicationIT extends AbstractIT {
@@ -214,6 +222,109 @@ public class CreateCourtApplicationIT extends AbstractIT {
                 description.appendText("courtApplication.id = " + applicationId);
             }
         };
+    }
+
+    // ---- CVP booking type (synthetic values only) ----
+    private static final String CVP_BASE_FIXTURE = "applications/progression.initiate-court-proceedings-for-court-order-linked-application.json";
+    private static final String CVP_LINK = "https://example.invalid/cvp/room-1";
+    private static final String CVP_NUMBER = "00000 000000";
+    private static final String CVP_PIN = "000000";
+    private static final String TELEPHONE_DETAILS = "{\"telephoneNumber\": \"" + CVP_NUMBER + "\", \"pin\": \"" + CVP_PIN + "\"}";
+    private static final String VIDEO_DETAILS = "{\"joiningLink\": \"" + CVP_LINK + "\", \"pin\": \"" + CVP_PIN + "\"}";
+
+    private final JmsMessageConsumerClient consumerForPublicProceedingsInitiated = newPublicJmsMessageConsumerClientProvider()
+            .withEventNames("public.progression.court-application-proceedings-initiated").getMessageConsumerClient();
+
+    @ParameterizedTest
+    @CsvSource({"MC80527, TELCVP", "MC80528, VIDCVP", "MC80524, TELCVP", "MC80524, VIDCVP"})
+    public void shouldAcceptCvpBookingAndKeepJoiningDetailsOutOfListingAndThePublicEvent(final String applicationTypeCode, final String bookingType) throws Exception {
+        addProsecutionCaseToCrownCourt(caseId, defendantId);
+        pollProsecutionCasesProgressionFor(caseId, getProsecutionCaseMatchers(caseId, defendantId));
+        final String applicationId = randomUUID().toString();
+        final String details = "TELCVP".equals(bookingType) ? TELEPHONE_DETAILS : VIDEO_DETAILS;
+
+        final Response response = initiateCourtProceedingsForCourtApplication(cvpPayload(applicationId, applicationTypeCode, bookingType, details));
+
+        assertThat(response.getStatusCode(), is(SC_ACCEPTED));
+        verifyInMessagingQueueForCourtApplicationCreated(applicationId);
+
+        // listing gets bookingType but never the joining details
+        verifyPostListCourtHearing(applicationId);
+        final String listingRequest = getPostListCourtHearing(applicationId);
+        assertThat(listingRequest, containsString("\"bookingType\":\"" + bookingType + "\""));
+        assertCvpCredentialsAbsent(listingRequest);
+
+        // the public event has no joining details
+        final Optional<JsonObject> publicEvent = retrieveMessageBody(consumerForPublicProceedingsInitiated, courtApplicationIdMatches(applicationId));
+        assertTrue(publicEvent.isPresent());
+        assertThat(publicEvent.get().containsKey("bookingTypeDetails"), is(false));
+        assertCvpCredentialsAbsent(publicEvent.get().toString());
+
+        // the application query returns the joining details as stored
+        pollForResponse("/court-proceedings/application/" + applicationId,
+                "application/vnd.progression.query.court-proceedings-for-application+json",
+                randomUUID().toString(),
+                withJsonPath("$.bookingTypeDetails.pin", is(CVP_PIN)));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "TELCVP|{\"telephoneNumber\": \"00000 000000\"}",
+            "TELCVP|{\"pin\": \"000000\"}",
+            "VIDCVP|{\"joiningLink\": \"https://example.invalid/cvp/room-1\"}",
+            "VIDCVP|{\"pin\": \"000000\"}"
+    }, delimiter = '|')
+    public void shouldRejectCvpBookingWithMissingMandatoryDetails(final String bookingType, final String details) throws Exception {
+        final Response response = initiateCourtProceedingsForCourtApplication(cvpPayload(randomUUID().toString(), "MC80527", bookingType, details));
+
+        assertThat(response.getStatusCode(), is(SC_BAD_REQUEST));
+    }
+
+    @Test
+    public void shouldRejectCvpBookingOnAnotherApplicationType() throws Exception {
+        // AS14518 is the fixture's own (non STAT DEC / reopen) application type
+        final Response response = initiateCourtProceedingsForCourtApplication(cvpPayload(randomUUID().toString(), "AS14518", "VIDCVP", VIDEO_DETAILS));
+
+        assertThat(response.getStatusCode(), is(SC_BAD_REQUEST));
+    }
+
+    @Test
+    public void shouldListWithoutDetailsWhenThereIsNoCvpBookingType() throws Exception {
+        addProsecutionCaseToCrownCourt(caseId, defendantId);
+        pollProsecutionCasesProgressionFor(caseId, getProsecutionCaseMatchers(caseId, defendantId));
+        final String applicationId = randomUUID().toString();
+
+        final Response response = initiateCourtProceedingsForCourtApplication(cvpPayload(applicationId, "MC80527", null, null));
+
+        assertThat(response.getStatusCode(), is(SC_ACCEPTED));
+        verifyPostListCourtHearing(applicationId);
+        final String listingRequest = getPostListCourtHearing(applicationId);
+        assertThat(listingRequest, containsString("\"bookingType\":\"Video\""));
+        assertThat(listingRequest, not(containsString("bookingTypeDetails")));
+    }
+
+    /**
+     * The court-order-linked fixture with the given application type, booking type and bookingTypeDetails.
+     */
+    private String cvpPayload(final String applicationId, final String applicationTypeCode, final String bookingType, final String bookingTypeDetails) throws Exception {
+        String payload = Resources.toString(Resources.getResource(CVP_BASE_FIXTURE), Charset.defaultCharset())
+                .replace("APPLICATION_ID", applicationId)
+                .replaceAll("CASE_ID", caseId)
+                .replace("\"code\": \"AS14518\"", "\"code\": \"" + applicationTypeCode + "\"");
+        if (bookingType != null) {
+            payload = payload.replace("\"bookingType\": \"Video\"", "\"bookingType\": \"" + bookingType + "\"");
+        }
+        if (bookingTypeDetails != null) {
+            payload = payload.replaceFirst("\\{", java.util.regex.Matcher.quoteReplacement("{\"bookingTypeDetails\": " + bookingTypeDetails + ","));
+        }
+        return payload;
+    }
+
+    private static void assertCvpCredentialsAbsent(final String text) {
+        assertThat(text, not(containsString("bookingTypeDetails")));
+        assertThat(text, not(containsString(CVP_LINK)));
+        assertThat(text, not(containsString(CVP_NUMBER)));
+        assertThat(text, not(containsString("\"" + CVP_PIN + "\"")));
     }
 
     private void verifyInMessagingQueueForStandaloneCourtApplicationCreated() {
