@@ -47,6 +47,7 @@ import uk.gov.justice.progression.query.RelatedReference;
 import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpCaagDecisions;
 import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpPleaAndVerdict;
 import uk.gov.moj.cpp.progression.query.view.service.ReferenceDataService;
+import uk.gov.moj.cpp.progression.query.view.service.SjpPleaAndVerdict;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CivilFeeEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CivilFeeRepository;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.ProsecutionCaseRepository;
