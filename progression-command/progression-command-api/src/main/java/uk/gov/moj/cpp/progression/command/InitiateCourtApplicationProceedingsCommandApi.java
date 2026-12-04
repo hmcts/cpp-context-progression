@@ -4,6 +4,7 @@ import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static java.util.UUID.fromString;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static uk.gov.justice.core.courts.LinkType.STANDALONE;
 import static uk.gov.justice.services.core.annotation.Component.COMMAND_API;
 import static uk.gov.justice.services.messaging.Envelope.metadataFrom;
@@ -21,11 +22,13 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 import javax.inject.Inject;
 import javax.json.JsonObject;
+import javax.json.JsonValue;
 
 @ServiceComponent(COMMAND_API)
 public class InitiateCourtApplicationProceedingsCommandApi {
@@ -33,6 +36,10 @@ public class InitiateCourtApplicationProceedingsCommandApi {
     private static final Pattern URN_PATTERN = Pattern.compile("^[A-Z0-9]{11}$");
     private static final String LINK_TYPE = "linkType";
     public static final String COURT_APPLICATION = "courtApplication";
+    private static final String BOOKING_TYPE_DETAILS = "bookingTypeDetails";
+    private static final String VIDEO_CVP = "VIDCVP";
+    private static final String TELEPHONE_CVP = "TELCVP";
+    private static final Set<String> CVP_APPLICATION_TYPE_CODES = Set.of("MC80527", "MC80528", "MC80524");
 
     @Inject
     private Sender sender;
@@ -87,6 +94,42 @@ public class InitiateCourtApplicationProceedingsCommandApi {
             throw new BadRequestException("Entered URN is not valid!");
         }
         validateDefaultHearingType(command);
+        validateCvpBooking(command.payloadAsJsonObject(), courtApplication);
+    }
+
+    /**
+     * CVP booking type and joining details: STAT DEC and reopen only; VIDCVP needs link + PIN, TELCVP needs number + PIN.
+     */
+    private static void validateCvpBooking(final JsonObject payload, final JsonObject courtApplication) {
+        final String bookingType = bookingType(payload);
+        if ((isCvp(bookingType) || payload.containsKey(BOOKING_TYPE_DETAILS))
+                && !CVP_APPLICATION_TYPE_CODES.contains(courtApplication.getJsonObject("type").getString("code", null))) {
+            throw new BadRequestException("CVP booking type and joining details are only allowed on STAT DEC and reopen applications!");
+        }
+        if (isCvp(bookingType)) {
+            final JsonObject details = joiningDetails(payload);
+            for (final String field : cvpRequiredFields(bookingType)) {
+                if (isBlank(details.getString(field, null))) {
+                    throw new BadRequestException(bookingType + " booking requires " + field + "!");
+                }
+            }
+        }
+    }
+
+    private static boolean isCvp(final String bookingType) {
+        return VIDEO_CVP.equals(bookingType) || TELEPHONE_CVP.equals(bookingType);
+    }
+
+    private static List<String> cvpRequiredFields(final String bookingType) {
+        return VIDEO_CVP.equals(bookingType) ? List.of("joiningLink", "pin") : List.of("telephoneNumber", "pin");
+    }
+
+    private static String bookingType(final JsonObject payload) {
+        return payload.containsKey("courtHearing") ? payload.getJsonObject("courtHearing").getString("bookingType", null) : null;
+    }
+
+    private static JsonObject joiningDetails(final JsonObject payload) {
+        return payload.containsKey(BOOKING_TYPE_DETAILS) ? payload.getJsonObject(BOOKING_TYPE_DETAILS) : JsonValue.EMPTY_JSON_OBJECT;
     }
 
     private boolean standaloneApplication(final JsonObject courtApplication) {

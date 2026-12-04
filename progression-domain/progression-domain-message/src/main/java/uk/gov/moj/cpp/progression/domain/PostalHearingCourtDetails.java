@@ -11,8 +11,15 @@ public class PostalHearingCourtDetails {
     private String hearingTime;
     private PostalAddress courtAddress;
     private PostalAddress courtAddressWelsh;
+    // CVP fields, absent for face-to-face; credentials are kept out of toString
+    private String bookingType;
+    private String telephoneNumber;
+    private String joiningLink;
+    private String pin;
 
-    public PostalHearingCourtDetails(final String courtName, final String courtNameWelsh, final String courtroomName, final String courtroomNameWelsh,  final String hearingDate, final String hearingTime, final PostalAddress courtAddress, final PostalAddress courtAddressWelsh) {
+    @SuppressWarnings({"squid:S00107"})
+    public PostalHearingCourtDetails(final String courtName, final String courtNameWelsh, final String courtroomName, final String courtroomNameWelsh,  final String hearingDate, final String hearingTime, final PostalAddress courtAddress, final PostalAddress courtAddressWelsh,
+                                     final String bookingType, final String telephoneNumber, final String joiningLink, final String pin) {
         this.courtName = courtName;
         this.courtNameWelsh = courtNameWelsh;
         this.courtroomName = courtroomName;
@@ -21,6 +28,10 @@ public class PostalHearingCourtDetails {
         this.hearingTime = hearingTime;
         this.courtAddress = courtAddress;
         this.courtAddressWelsh = courtAddressWelsh;
+        this.bookingType = bookingType;
+        this.telephoneNumber = telephoneNumber;
+        this.joiningLink = joiningLink;
+        this.pin = pin;
     }
 
     public String getCourtroomName() {
@@ -55,6 +66,22 @@ public class PostalHearingCourtDetails {
         return courtAddressWelsh;
     }
 
+    public String getBookingType() {
+        return bookingType;
+    }
+
+    public String getTelephoneNumber() {
+        return telephoneNumber;
+    }
+
+    public String getJoiningLink() {
+        return joiningLink;
+    }
+
+    public String getPin() {
+        return pin;
+    }
+
     @Override
     public String toString() {
         return "PostalHearingCourtDetails{" +
@@ -66,6 +93,7 @@ public class PostalHearingCourtDetails {
                 ", hearingTime=" + hearingTime +
                 ", courtAddress=" + courtAddress +
                 ", courtAddressWelsh=" + courtAddressWelsh +
+                ", bookingType=" + bookingType +
                 '}';
     }
 
@@ -90,6 +118,14 @@ public class PostalHearingCourtDetails {
         private PostalAddress courtAddress;
 
         private PostalAddress courtAddressWelsh;
+
+        private String bookingType;
+
+        private String telephoneNumber;
+
+        private String joiningLink;
+
+        private String pin;
 
         public Builder withCourtroomName(final String courtroomName) {
             this.courtroomName = courtroomName;
@@ -131,8 +167,29 @@ public class PostalHearingCourtDetails {
             return this;
         }
 
+        public Builder withBookingType(final String bookingType) {
+            this.bookingType = bookingType;
+            return this;
+        }
+
+        public Builder withTelephoneNumber(final String telephoneNumber) {
+            this.telephoneNumber = telephoneNumber;
+            return this;
+        }
+
+        public Builder withJoiningLink(final String joiningLink) {
+            this.joiningLink = joiningLink;
+            return this;
+        }
+
+        public Builder withPin(final String pin) {
+            this.pin = pin;
+            return this;
+        }
+
         public PostalHearingCourtDetails build() {
-            return new PostalHearingCourtDetails(courtName, courtNameWelsh, courtroomName, courtroomNameWelsh, hearingDate, hearingTime, courtAddress, courtAddressWelsh);
+            return new PostalHearingCourtDetails(courtName, courtNameWelsh, courtroomName, courtroomNameWelsh, hearingDate, hearingTime, courtAddress, courtAddressWelsh,
+                    bookingType, telephoneNumber, joiningLink, pin);
         }
 
     }

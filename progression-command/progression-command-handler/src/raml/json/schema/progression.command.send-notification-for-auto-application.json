@@ -10,6 +10,10 @@
     "courtCentre": {
       "$ref": "http://justice.gov.uk/core/courts/courtCentre.json"
     },
+    "hearingId": {
+      "description": "Id of the hearing the notice is for",
+      "$ref": "http://justice.gov.uk/domain/core/common/definitions.json#/definitions/uuid"
+    },
     "hearingStartDateTime": {
       "type": "string"
     },

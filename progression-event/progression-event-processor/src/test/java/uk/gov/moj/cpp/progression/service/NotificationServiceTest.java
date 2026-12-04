@@ -19,6 +19,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
@@ -51,6 +52,8 @@ import static uk.gov.moj.cpp.progression.utils.TestUtils.verifyCompanyAddress;
 import static uk.gov.moj.cpp.progression.utils.TestUtils.verifyCompanyEmail;
 import static uk.gov.moj.cpp.progression.utils.TestUtils.verifyPersonAddress;
 import static uk.gov.moj.cpp.progression.utils.TestUtils.verifyPersonEmail;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.CaseSubjects;
@@ -126,6 +129,8 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.powermock.reflect.Whitebox;
+import uk.gov.moj.cpp.progression.common.BookingTypeDetails;
+import uk.gov.moj.cpp.progression.service.dto.CvpBooking;
 
 @MockitoSettings(strictness = LENIENT)
 @ExtendWith(MockitoExtension.class)
@@ -138,6 +143,9 @@ public class NotificationServiceTest {
     private static final String PROGRESSION_COMMAND_EMAIL = "progression.command.email";
     private static final String PROGRESSION_COMMAND_COURT_DOCUMENT = "progression.command.create-court-document";
     private static final String PUBLIC_PROGRESSION_WELSH_TRANSLATION_REQUIRED = "public.progression.welsh-translation-required";
+    private static final String CVP_NUMBER = "00000 000000";
+    private static final String CVP_LINK = "https://example.invalid/cvp/room-1";
+    private static final String CVP_PIN = "000000";
     private final JsonEnvelope envelope = envelopeFrom(metadataWithRandomUUIDAndName(), createObjectBuilder().build());
 
     private UUID caseId;
@@ -233,7 +241,7 @@ public class NotificationServiceTest {
 
         when(postalService.getPostalNotificationForCourtApplicationParty(any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), any())).thenReturn(postalNotification);
+                any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(postalNotification);
 
         when(postalService.getPostalNotificationForProsecutor(any(), any(), any())).thenReturn(postalNotification);
 
@@ -406,7 +414,11 @@ public class NotificationServiceTest {
 
         when(postalService.courtDocument(eq(applicationId), any(UUID.class), any(JsonEnvelope.class), eq(null))).thenReturn(getCourtDocument());
 
-        notificationService.sendNotification(envelope, courtApplication, false, courtCentre, hearingDateTime, JurisdictionType.CROWN, false);
+        final CvpBooking cvpBooking = CvpBooking.of("VIDCVP", BookingTypeDetails.bookingTypeDetails().withJoiningLink(CVP_LINK).withPin(CVP_PIN).build()).orElseThrow();
+
+        notificationService.sendNotification(envelope, courtApplication, false, courtCentre, hearingDateTime, JurisdictionType.CROWN, false, cvpBooking);
+        verify(postalService).getPostalNotificationForCourtApplicationParty(any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), eq(cvpBooking));
         verify(sender).send(argThat(jsonEnvelope(
                 withMetadataEnvelopedFrom(envelope).withName(PROGRESSION_COMMAND_EMAIL),
                 payloadIsJson(
@@ -634,7 +646,7 @@ public class NotificationServiceTest {
         verify(postalService).getPostalNotificationForCourtApplicationParty(eq(envelope), anyString(), anyString(),
                 eq(courtApplication.getApplicationReference()), eq(courtApplication.getType().getType()), eq(courtApplication.getType().getTypeWelsh()),
                 eq(courtApplication.getType().getLegislation()), eq(courtApplication.getType().getLegislationWelsh()), eq(courtCentre), eq(courtApplication.getApplicant()),
-                eq(JurisdictionType.CROWN), eq(courtApplication.getApplicationParticulars()), eq(courtApplication), anyString(), anyBoolean(), anyBoolean(), any(LocalDate.class));
+                eq(JurisdictionType.CROWN), eq(courtApplication.getApplicationParticulars()), eq(courtApplication), anyString(), anyBoolean(), anyBoolean(), any(LocalDate.class), isNull());
         verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any());
     }
 
@@ -946,7 +958,7 @@ public class NotificationServiceTest {
         verify(postalService).getPostalNotificationForCourtApplicationParty(eq(envelope), anyString(), anyString(),
                 eq(courtApplication.getApplicationReference()), eq(courtApplication.getType().getType()), eq(courtApplication.getType().getTypeWelsh()),
                 eq(courtApplication.getType().getLegislation()), eq(courtApplication.getType().getLegislationWelsh()), eq(courtCentre), eq(courtApplication.getRespondents().get(0)),
-                eq(JurisdictionType.CROWN), eq(courtApplication.getApplicationParticulars()), eq(courtApplication), anyString(), anyBoolean(), anyBoolean(), any(LocalDate.class));
+                eq(JurisdictionType.CROWN), eq(courtApplication.getApplicationParticulars()), eq(courtApplication), anyString(), anyBoolean(), anyBoolean(), any(LocalDate.class), isNull());
         verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any());
     }
 
@@ -1165,6 +1177,9 @@ public class NotificationServiceTest {
                 .withIsAmended(false)
                 .withHearingStartDateTime(hearingDateTime.toString())
                 .withIssueDate(issueDate)
+                .withHearingId(randomUUID())
+                .withBookingType("TELCVP")
+                .withBookingTypeDetails(BookingTypeDetails.bookingTypeDetails().withTelephoneNumber(CVP_NUMBER).withPin(CVP_PIN).build())
                 .build();
 
         when(postalService.courtDocument(eq(applicationId), any(UUID.class), any(JsonEnvelope.class), eq(null))).thenReturn(getCourtDocument());
@@ -1181,7 +1196,16 @@ public class NotificationServiceTest {
         assertThat(allValues.get(4).metadata().name(), is(PROGRESSION_COMMAND_EMAIL));
         assertThat(allValues.get(5).metadata().name(), is(PROGRESSION_COMMAND_COURT_DOCUMENT));
 
-
+        final ArgumentCaptor<CvpBooking> cvpBookingCaptor = ArgumentCaptor.forClass(CvpBooking.class);
+        verify(postalService, times(3)).getPostalNotificationForCourtApplicationParty(any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), cvpBookingCaptor.capture());
+        cvpBookingCaptor.getAllValues().forEach(cvpBooking -> {
+            assertThat(cvpBooking.getBookingType(), is("TELCVP"));
+            assertThat(cvpBooking.getTelephoneNumber(), is(CVP_NUMBER));
+            assertThat(cvpBooking.getPin(), is(CVP_PIN));
+        });
+        allValues.stream().filter(sent -> PROGRESSION_COMMAND_EMAIL.equals(sent.metadata().name()))
+                .forEach(email -> assertThat(email.payload().toString(), not(containsString(CVP_NUMBER))));
     }
 
     @Test

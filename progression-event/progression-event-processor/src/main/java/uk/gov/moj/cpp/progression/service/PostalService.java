@@ -37,6 +37,7 @@ import uk.gov.moj.cpp.progression.domain.PostalAddress;
 import uk.gov.moj.cpp.progression.domain.PostalAddressee;
 import uk.gov.moj.cpp.progression.domain.PostalDefendant;
 import uk.gov.moj.cpp.progression.domain.PostalHearingCourtDetails;
+import uk.gov.moj.cpp.progression.service.dto.CvpBooking;
 import uk.gov.moj.cpp.progression.domain.PostalNotification;
 
 import java.time.LocalDate;
@@ -118,7 +119,7 @@ public class PostalService {
                                                 final JurisdictionType jurisdictionType, String applicationParticulars,
                                                 final CourtApplication courtApplication, final String thirdParty,
                                                 final Boolean isAmended, final Boolean isWelshTranslationRequired,
-                                                final LocalDate orderedDate) {
+                                                final LocalDate orderedDate, final CvpBooking cvpBooking) {
 
         final Optional<CourtCentre> orderingCourtOptional = ofNullable(courtCentre);
 
@@ -160,7 +161,7 @@ public class PostalService {
                 applicationParticulars,
                 courtApplication, applicant,
                 thirdParty, postalAddressee,
-                isAmended, orderedDate);
+                isAmended, orderedDate, cvpBooking);
     }
 
     public PostalNotification getPostalNotificationForProsecutor(final JsonEnvelope envelope,
@@ -209,7 +210,7 @@ public class PostalService {
                 postalNotificationDetails.getCourtApplication().getApplicationParticulars(),
                 postalNotificationDetails.getCourtApplication(), applicant,
                 EMPTY, postalAddressee,
-                postalNotificationDetails.getAmended(), postalNotificationDetails.getIssueDate());
+                postalNotificationDetails.getAmended(), postalNotificationDetails.getIssueDate(), postalNotificationDetails.getCvpBooking());
     }
 
     private JsonObject getLja(final JsonEnvelope envelope, final CourtCentre courtCentre, final Optional<CourtCentre> orderingCourtOptional, JsonObject localJusticeArea) {
@@ -248,7 +249,7 @@ public class PostalService {
 
         final JsonObject postalNotificationPayload = objectToJsonObjectConverter.convert(postalNotification);
 
-        LOGGER.info("Sending Postal Notification payload - {}", postalNotificationPayload);
+        LOGGER.info("Sending Postal Notification payload - {}", CvpCredentialRedaction.redact(postalNotificationPayload));
 
         final UUID materialId = documentGeneratorService.generateDocument(envelope, postalNotificationPayload, POSTAL_NOTIFICATION, sender, null, applicationId, isPostable(postalNotification));
 
@@ -302,7 +303,7 @@ public class PostalService {
                                                       final JurisdictionType jurisdictionType, String applicationParticulars,
                                                       final CourtApplication courtApplication, final String applicant,
                                                       final String thirdParty, final PostalAddressee postalAddressee,
-                                                      final Boolean isAmended, final LocalDate orderedDate) {
+                                                      final Boolean isAmended, final LocalDate orderedDate, final CvpBooking cvpBooking) {
 
         final PostalNotification.Builder builder = PostalNotification.builder()
                 .withReference(ofNullable(applicationReference).orElse(EMPTY))
@@ -353,6 +354,11 @@ public class PostalService {
                 .withHearingTime(hearingTime);
 
         ofNullable(postalAddress).ifPresent(hearingCourtDetailsBuilder::withCourtAddress);
+        ofNullable(cvpBooking).ifPresent(cvp -> hearingCourtDetailsBuilder
+                .withBookingType(cvp.getBookingType())
+                .withTelephoneNumber(cvp.getTelephoneNumber())
+                .withJoiningLink(cvp.getJoiningLink())
+                .withPin(cvp.getPin()));
 
         builder.withHearingCourtDetails(hearingCourtDetailsBuilder.build());
 

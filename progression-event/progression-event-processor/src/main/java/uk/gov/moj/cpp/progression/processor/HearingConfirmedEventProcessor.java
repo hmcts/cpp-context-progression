@@ -105,6 +105,7 @@ public class HearingConfirmedEventProcessor {
     private static final String FIRST_HEARING = "First hearing";
     private static final long NUMBER_OF_WEEKDAYS_ELIGIBLE_FOR_ONLINE_PLEA_NOTIFICATION = 18;
     public static final String PUBLIC_PROGRESSION_EVENT_PROSECUTION_CASES_REFERRED_TO_COURT = "public.progression.prosecution-cases-referred-to-court";
+    private static final String HEARING_ID = "hearingId";
     private static final String HEARING_INITIATE_COMMAND = "hearing.initiate";
     private static final String PRIVATE_PROGRESSION_EVENT_LINK_PROSECUTION_CASES_TO_HEARING = "progression.command-link-prosecution-cases-to-hearing";
     private static final String PRIVATE_PROGRESSION_COMMAND_EXTEND_HEARING = "progression.command.extend-hearing";
@@ -342,6 +343,7 @@ public class HearingConfirmedEventProcessor {
                 .add(JURISDICTION_TYPE, hearing.getJurisdictionType().toString())
                 .add(COURT_APPLICATION, objectToJsonObjectConverter.convert(courtApplicationForNotification))
                 .add(COURT_CENTRE, objectToJsonObjectConverter.convert(hearing.getCourtCentre()))
+                .add(HEARING_ID, hearing.getId().toString())
                 .build();
 
         sender.send(enveloper.withMetadataFrom(jsonEnvelope, PRIVATE_PROGRESSION_COMMAND_SEND_NOTIFICATION_FOR_AUTO_APPLICATION)
