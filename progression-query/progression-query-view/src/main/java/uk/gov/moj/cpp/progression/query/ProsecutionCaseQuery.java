@@ -91,6 +91,7 @@ import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
 import javax.persistence.NoResultException;
+import javax.transaction.Transactional;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -619,6 +620,7 @@ public class ProsecutionCaseQuery {
 
 
     @Handles("progression.query.usergroups-by-material-id")
+    @Transactional
     public JsonEnvelope searchByMaterialId(final JsonEnvelope envelope) {
 
         LOGGER.debug("Searching for allowed user groups with materialId='{}'", FIELD_QUERY);
