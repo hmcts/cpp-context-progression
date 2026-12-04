@@ -26,6 +26,7 @@ public class PostalNotificationDetails {
     private UUID notificationId;
     private Boolean isWelTranslationRequired;
     private LocalDate issueDate;
+    private CvpBooking cvpBooking;
 
 
     public UUID getNotificationId() {
@@ -154,5 +155,16 @@ public class PostalNotificationDetails {
 
     public void setIssueDate(final LocalDate issueDate) {
         this.issueDate = issueDate;
+    }
+
+    /**
+     * @return the CVP booking of the hearing this notice is for, or null for a face-to-face hearing
+     */
+    public CvpBooking getCvpBooking() {
+        return cvpBooking;
+    }
+
+    public void setCvpBooking(final CvpBooking cvpBooking) {
+        this.cvpBooking = cvpBooking;
     }
 }

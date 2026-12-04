@@ -61,6 +61,7 @@ import uk.gov.moj.cpp.progression.domain.event.email.PartyType;
 import uk.gov.moj.cpp.progression.nows.InvalidNotificationException;
 import uk.gov.moj.cpp.progression.nows.Notification;
 import uk.gov.moj.cpp.progression.service.dto.InformantNotificationTracker;
+import uk.gov.moj.cpp.progression.service.dto.CvpBooking;
 import uk.gov.moj.cpp.progression.service.dto.PostalNotificationDetails;
 import uk.gov.moj.cpp.progression.service.payloads.AssociatedDefenceOrganisation;
 import uk.gov.moj.cpp.progression.service.payloads.DefenceOrganisationAddress;
@@ -586,7 +587,7 @@ public class NotificationService {
         return emailChannelBuilder.build();
     }
 
-    private void sendNotificationToThirdParties(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre, final String hearingDate, final String hearingTime, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate, final InformantNotificationTracker informantNotificationTracker, final boolean isExParteCivilApplication) {
+    private void sendNotificationToThirdParties(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre, final String hearingDate, final String hearingTime, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate, final InformantNotificationTracker informantNotificationTracker, final boolean isExParteCivilApplication, final CvpBooking cvpBooking) {
         final List<CourtApplicationParty> thirdParties = ofNullable(courtApplication.getThirdParties()).map(r -> courtApplication.getThirdParties()).orElse(new ArrayList<>());
 
         if (!thirdParties.isEmpty() && isExParteCivilApplication) {
@@ -596,12 +597,12 @@ public class NotificationService {
 
         thirdParties.forEach(courtApplicationParty -> {
             checkAndUpdateInformantNotifications(informantNotificationTracker, courtApplicationParty);
-            sendNotification(event, UUID.randomUUID(), courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, "YES", isAmended, issueDate);
+            sendNotification(event, UUID.randomUUID(), courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, "YES", isAmended, issueDate, cvpBooking);
         });
     }
 
 
-    private void sendNotificationToRespondents(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre, final String hearingDate, final String hearingTime, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate, final InformantNotificationTracker informantNotificationTracker, final boolean isExParteCivilApplication) {
+    private void sendNotificationToRespondents(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre, final String hearingDate, final String hearingTime, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate, final InformantNotificationTracker informantNotificationTracker, final boolean isExParteCivilApplication, final CvpBooking cvpBooking) {
         final List<CourtApplicationParty> respondents = ofNullable(courtApplication.getRespondents()).map(r -> courtApplication.getRespondents()).orElse(new ArrayList<>());
         respondents.forEach(courtApplicationParty -> {
             checkAndUpdateInformantNotifications(informantNotificationTracker, courtApplicationParty);
@@ -610,16 +611,16 @@ public class NotificationService {
                 return;
             }
             final Optional<AssociatedDefenceOrganisation> associatedDefenceOrganisation = getAssociatedDefenceOrganisation(event, courtApplicationParty.getMasterDefendant());
-            sendNotification(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, courtApplicationParty, associatedDefenceOrganisation, isAmended, issueDate);
+            sendNotification(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, courtApplicationParty, associatedDefenceOrganisation, isAmended, issueDate, cvpBooking);
 
         });
     }
 
-    private void sendNotificationToApplicant(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre, final String hearingDate, final String hearingTime, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate, final InformantNotificationTracker informantNotificationTracker) {
+    private void sendNotificationToApplicant(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre, final String hearingDate, final String hearingTime, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate, final InformantNotificationTracker informantNotificationTracker, final CvpBooking cvpBooking) {
         final CourtApplicationParty courtApplicationParty = courtApplication.getApplicant();
         checkAndUpdateInformantNotifications(informantNotificationTracker, courtApplicationParty);
         final Optional<AssociatedDefenceOrganisation> associatedDefenceOrganisation = getAssociatedDefenceOrganisation(event, courtApplicationParty.getMasterDefendant());
-        sendNotification(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, courtApplicationParty, associatedDefenceOrganisation, isAmended, issueDate);
+        sendNotification(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, courtApplicationParty, associatedDefenceOrganisation, isAmended, issueDate, cvpBooking);
     }
 
     private static boolean isDefendant(final MasterDefendant masterDefendant) {
@@ -682,37 +683,38 @@ public class NotificationService {
                 .orElse(false);
     }
 
-    private void sendNotificationToInformant(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre, final String hearingDate, final String hearingTime, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate, final InformantNotificationTracker informantNotificationTracker) {
+    private void sendNotificationToInformant(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre, final String hearingDate, final String hearingTime, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate, final InformantNotificationTracker informantNotificationTracker, final CvpBooking cvpBooking) {
         final UUID informantAuthorityId = courtApplication.getCourtApplicationCases().get(0).getProsecutionCaseIdentifier().getProsecutionAuthorityId();
         final ProsecutingAuthority prosecutingAuthority = courtApplicationService.getProsecutingAuthority(informantAuthorityId, event);
-        final PostalNotificationDetails postalNotificationDetails = buildPostalNotificationDetails(courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, null, jurisdictionType, isAmended, issueDate);
+        final PostalNotificationDetails postalNotificationDetails = buildPostalNotificationDetails(courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, null, jurisdictionType, isAmended, issueDate, cvpBooking);
         sendNotificationToProsecutor(event, prosecutingAuthority, postalNotificationDetails);
     }
 
-    private void sendNotification(JsonEnvelope event, CourtApplication courtApplication, Boolean isWelshTranslationRequired, CourtCentre courtCentre, String hearingDate, String hearingTime, JurisdictionType jurisdictionType, CourtApplicationParty courtApplicationParty, Optional<AssociatedDefenceOrganisation> associatedDefenceOrganisation, Boolean isAmended, LocalDate issueDate) {
-        final PostalNotificationDetails postalNotificationDetails = buildPostalNotificationDetails(courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, isAmended, issueDate);
+    private void sendNotification(JsonEnvelope event, CourtApplication courtApplication, Boolean isWelshTranslationRequired, CourtCentre courtCentre, String hearingDate, String hearingTime, JurisdictionType jurisdictionType, CourtApplicationParty courtApplicationParty, Optional<AssociatedDefenceOrganisation> associatedDefenceOrganisation, Boolean isAmended, LocalDate issueDate, final CvpBooking cvpBooking) {
+        final PostalNotificationDetails postalNotificationDetails = buildPostalNotificationDetails(courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, isAmended, issueDate, cvpBooking);
         if (isAssociatedDefenceOrganisationEmailOrAddress(associatedDefenceOrganisation)) {
             final Optional<Address> addressOptional = associatedDefenceOrganisation.filter(defenceOrganisation -> nonNull(defenceOrganisation.getAddress())).map(defenceOrganisation -> toAddress(defenceOrganisation.getAddress()));
             final Optional<String> emailAddressOptional = associatedDefenceOrganisation.filter(defenceOrganisation -> nonNull(defenceOrganisation.getEmail())).map(AssociatedDefenceOrganisation::getEmail);
             sendNotification(event, UUID.randomUUID(), postalNotificationDetails, EMPTY, emailAddressOptional, addressOptional);
         } else {
-            sendNotification(event, UUID.randomUUID(), courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, EMPTY, isAmended, issueDate);
+            sendNotification(event, UUID.randomUUID(), courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, EMPTY, isAmended, issueDate, cvpBooking);
         }
     }
 
     private void sendNotification(final JsonEnvelope event, final UUID notificationId, final CourtApplication courtApplication, final Boolean isWelTranslationRequired, final CourtCentre courtCentre,
                                   final String hearingDate, final String hearingTime, final CourtApplicationParty courtApplicationParty, JurisdictionType jurisdictionType, final String thirdParty,
-                                  final Boolean isAmended, final LocalDate issueDate) {
+                                  final Boolean isAmended, final LocalDate issueDate, final CvpBooking cvpBooking) {
 
         final Optional<Address> addressOptional = getApplicantAddress(courtApplicationParty);
         final Optional<String> emailAddressOptional = getCourtApplicationPartyEmailAddress(courtApplicationParty, event);
 
-        final PostalNotificationDetails postalNotificationDetails = buildPostalNotificationDetails(courtApplication, isWelTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, isAmended, issueDate);
+        final PostalNotificationDetails postalNotificationDetails = buildPostalNotificationDetails(courtApplication, isWelTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, isAmended, issueDate, cvpBooking);
         sendNotification(event, notificationId, postalNotificationDetails, thirdParty, emailAddressOptional, addressOptional);
     }
 
     private PostalNotificationDetails buildPostalNotificationDetails(final CourtApplication courtApplication, final Boolean isWelTranslationRequired, final CourtCentre courtCentre, final String hearingDate,
-                                                                     final String hearingTime, final CourtApplicationParty courtApplicationParty, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate) {
+                                                                     final String hearingTime, final CourtApplicationParty courtApplicationParty, final JurisdictionType jurisdictionType, final Boolean isAmended, final LocalDate issueDate,
+                                                                     final CvpBooking cvpBooking) {
 
         final PostalNotificationDetails postalNotificationDetails = new PostalNotificationDetails();
         postalNotificationDetails.setCourtApplication(courtApplication);
@@ -724,11 +726,12 @@ public class NotificationService {
         postalNotificationDetails.setJurisdictionType(jurisdictionType);
         postalNotificationDetails.setAmended(isAmended);
         postalNotificationDetails.setIssueDate(issueDate);
+        postalNotificationDetails.setCvpBooking(cvpBooking);
         return postalNotificationDetails;
     }
 
     private void sendNotification(final JsonEnvelope event, final UUID notificationId, final PostalNotificationDetails postalNotificationDetails, final String thirdParty, final Optional<String> emailAddressOptional, final Optional<Address> addressOptional) {
-        final PostalNotification postalNotification = postalService.getPostalNotificationForCourtApplicationParty(event, postalNotificationDetails.getHearingDate(), postalNotificationDetails.getHearingTime(), postalNotificationDetails.getCourtApplication().getApplicationReference(), postalNotificationDetails.getCourtApplication().getType().getType(), postalNotificationDetails.getCourtApplication().getType().getTypeWelsh(), postalNotificationDetails.getCourtApplication().getType().getLegislation(), postalNotificationDetails.getCourtApplication().getType().getLegislationWelsh(), postalNotificationDetails.getCourtCentre(), postalNotificationDetails.getCourtApplicationParty(), postalNotificationDetails.getJurisdictionType(), postalNotificationDetails.getCourtApplication().getApplicationParticulars(), postalNotificationDetails.getCourtApplication(), thirdParty, postalNotificationDetails.getAmended(), postalNotificationDetails.getWelTranslationRequired(), postalNotificationDetails.getIssueDate());
+        final PostalNotification postalNotification = postalService.getPostalNotificationForCourtApplicationParty(event, postalNotificationDetails.getHearingDate(), postalNotificationDetails.getHearingTime(), postalNotificationDetails.getCourtApplication().getApplicationReference(), postalNotificationDetails.getCourtApplication().getType().getType(), postalNotificationDetails.getCourtApplication().getType().getTypeWelsh(), postalNotificationDetails.getCourtApplication().getType().getLegislation(), postalNotificationDetails.getCourtApplication().getType().getLegislationWelsh(), postalNotificationDetails.getCourtCentre(), postalNotificationDetails.getCourtApplicationParty(), postalNotificationDetails.getJurisdictionType(), postalNotificationDetails.getCourtApplication().getApplicationParticulars(), postalNotificationDetails.getCourtApplication(), thirdParty, postalNotificationDetails.getAmended(), postalNotificationDetails.getWelTranslationRequired(), postalNotificationDetails.getIssueDate(), postalNotificationDetails.getCvpBooking());
         final CourtDocumentMetadata courtDocumentMetadata = ofNullable(postalNotification.getAddressee())
                 .map(addressee -> new CourtDocumentMetadata(uk.gov.moj.cpp.progression.common.PostalAddressee.postalAddressee()
                         .withName(addressee.getName())
@@ -743,7 +746,7 @@ public class NotificationService {
         if (Boolean.TRUE.equals(postalNotificationDetails.getWelTranslationRequired())) {
             postalService.sendPostalNotificationAaag(event, postalNotificationDetails.getCourtApplication().getId(), null, materialId, courtDocumentMetadata);
         } else {
-            emailAddressOptional.ifPresent(emailAddress -> sendEmail(event, notificationId, null, postalNotificationDetails.getCourtApplication().getId(), null, Collections.singletonList(buildEmailChannel(emailAddress, postalNotificationDetails.getCourtApplication().getApplicationReference(), postalNotificationDetails.getCourtApplication().getType().getType(), postalNotificationDetails.getCourtApplication().getType().getLegislation(), postalNotificationDetails.getHearingDate(), postalNotificationDetails.getHearingTime(), ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getName).orElse(EMPTY), ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getAddress).orElse(null), materialUrl))));
+            emailAddressOptional.ifPresent(emailAddress -> sendEmail(event, notificationId, null, postalNotificationDetails.getCourtApplication().getId(), null, Collections.singletonList(buildEmailChannel(emailAddress, postalNotificationDetails.getCourtApplication().getApplicationReference(), postalNotificationDetails.getCourtApplication().getType().getType(), postalNotificationDetails.getCourtApplication().getType().getLegislation(), postalNotificationDetails.getHearingDate(), postalNotificationDetails.getHearingTime(), ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getName).orElse(EMPTY), courtAddressForEmail(postalNotificationDetails), materialUrl))));
 
             emailAddressOptional.ifPresent(email -> {
                 final CourtDocument courtDocument = postalService.courtDocument(postalNotificationDetails.getCourtApplication().getId(), materialId, event, null);
@@ -855,9 +858,7 @@ public class NotificationService {
                                 Optional.ofNullable(postalNotificationDetails.getCourtCentre())
                                         .map(CourtCentre::getName)
                                         .orElse(""),
-                                Optional.ofNullable(postalNotificationDetails.getCourtCentre())
-                                        .map(CourtCentre::getAddress)
-                                        .orElse(null),
+                                courtAddressForEmail(postalNotificationDetails),
                                 materialUrl
                         )
                 )
@@ -1000,6 +1001,16 @@ public class NotificationService {
         return emailAddress;
     }
 
+    /**
+     * Court address for the email: blank for a CVP hearing. Joining details are only in the attached notice.
+     */
+    private static Address courtAddressForEmail(final PostalNotificationDetails postalNotificationDetails) {
+        if (nonNull(postalNotificationDetails.getCvpBooking())) {
+            return null;
+        }
+        return ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getAddress).orElse(null);
+    }
+
     private EmailChannel buildEmailChannel(final String destination,
                                            final String applicationReference, final String applicationType,
                                            final String legislationText, final String hearingDate,
@@ -1115,6 +1126,15 @@ public class NotificationService {
     }
 
     public void sendNotification(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre, final ZonedDateTime hearingStartDateTime, final JurisdictionType jurisdictionType, final Boolean isAmended) {
+        sendNotification(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingStartDateTime, jurisdictionType, isAmended, null);
+    }
+
+    /**
+     * @param cvpBooking the CVP booking recorded for the hearing the notice is for; null for a face-to-face notice
+     */
+    @SuppressWarnings({"squid:S00107"})
+    public void sendNotification(final JsonEnvelope event, final CourtApplication courtApplication, final Boolean isWelshTranslationRequired, final CourtCentre courtCentre,
+                                 final ZonedDateTime hearingStartDateTime, final JurisdictionType jurisdictionType, final Boolean isAmended, final CvpBooking cvpBooking) {
         requireNonNull(courtApplication);
         if (courtApplication.getType().getSummonsTemplateType().equals(NOT_APPLICABLE)) {
             InformantNotificationTracker informantNotificationTracker = new InformantNotificationTracker(null);
@@ -1126,12 +1146,12 @@ public class NotificationService {
 
             final boolean isExParteCivilApplication = isExParteCivilApplication(event, courtApplication);
 
-            sendNotificationToApplicant(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker);
-            sendNotificationToRespondents(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker, isExParteCivilApplication);
-            sendNotificationToThirdParties(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker, isExParteCivilApplication);
+            sendNotificationToApplicant(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker, cvpBooking);
+            sendNotificationToRespondents(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker, isExParteCivilApplication, cvpBooking);
+            sendNotificationToThirdParties(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker, isExParteCivilApplication, cvpBooking);
             LOGGER.info("InformantNotificationTracker= {}", informantNotificationTracker);
             if (shouldSendInformantNotification(courtApplication, informantNotificationTracker)) {
-                sendNotificationToInformant(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker);
+                sendNotificationToInformant(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker, cvpBooking);
             }
         }
     }
@@ -1161,14 +1181,16 @@ public class NotificationService {
         final String hearingTime = getCourtTime(hearingStartDateTime);
         final InformantNotificationTracker informantNotificationTracker = buildInformantNotificationTracker(courtApplication);
         final boolean isExParteCivilApplication = isExParteCivilApplication(event, courtApplication);
+        // the aggregate attaches only the confirmed hearing's booking
+        final CvpBooking cvpBooking = CvpBooking.of(sendNotificationForAutoApplication.getBookingType(), sendNotificationForAutoApplication.getBookingTypeDetails()).orElse(null);
 
-        sendNotificationToApplicant(event, courtApplication, false, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, issueDate, informantNotificationTracker);
-        sendNotificationToRespondents(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, issueDate, informantNotificationTracker, isExParteCivilApplication);
-        sendNotificationToThirdParties(event, courtApplication, false, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, issueDate, informantNotificationTracker, isExParteCivilApplication);
+        sendNotificationToApplicant(event, courtApplication, false, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, issueDate, informantNotificationTracker, cvpBooking);
+        sendNotificationToRespondents(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, issueDate, informantNotificationTracker, isExParteCivilApplication, cvpBooking);
+        sendNotificationToThirdParties(event, courtApplication, false, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, issueDate, informantNotificationTracker, isExParteCivilApplication, cvpBooking);
 
         LOGGER.info("InformantNotificationTracker= {}", informantNotificationTracker);
         if (shouldSendInformantNotification(courtApplication, informantNotificationTracker)) {
-            sendNotificationToInformant(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker);
+            sendNotificationToInformant(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, isAmended, LocalDate.now(), informantNotificationTracker, cvpBooking);
         }
 
         if (Boolean.TRUE.equals(isWelshTranslationRequired)) {

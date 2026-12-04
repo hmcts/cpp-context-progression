@@ -1,5 +1,8 @@
 package uk.gov.moj.cpp.progression.processor;
 
+import uk.gov.moj.cpp.progression.service.dto.CvpBooking;
+import uk.gov.moj.cpp.progression.common.BookingTypeDetails;
+import static org.mockito.ArgumentMatchers.isNull;
 import static com.google.common.io.Resources.getResource;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.*;
 import static java.nio.charset.Charset.defaultCharset;
@@ -17,7 +20,9 @@ import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -513,7 +518,7 @@ public class CourtApplicationProcessorTest {
 
         courtApplicationProcessor.sendNotificationForApplication(event);
         ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
-        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
         SendNotificationForApplication sendNotificationForApplicationWelshRequired = sendNotificationForApplication()
                 .withCourtApplication(courtApplication()
@@ -528,8 +533,38 @@ public class CourtApplicationProcessorTest {
                         .build())
                 .build();
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
+    }
+
+    @Test
+    public void processSendNotificationForApplicationShouldPassTheCreationHearingsCvpBookingToTheNotice() {
+        // bookingTypeDetails is only on the private event payload
+        final MetadataBuilder metadataBuilder = getMetadata("progression.event.send-notification-for-application-initiated");
+        final SendNotificationForApplication sendNotificationForApplication = sendNotificationForApplication()
+                .withCourtApplication(courtApplication()
+                        .withApplicationReference(STRING.next())
+                        .withId(randomUUID())
+                        .build())
+                .withIsWelshTranslationRequired(false)
+                .withCourtHearing(courtHearingRequest()
+                        .withId(randomUUID())
+                        .withBookingType("TELCVP")
+                        .withCourtCentre(CourtCentre.courtCentre().build())
+                        .withEarliestStartDateTime(ZonedDateTime.now())
+                        .build())
+                .build();
+        final BookingTypeDetails bookingTypeDetails = BookingTypeDetails.bookingTypeDetails().withTelephoneNumber("00000 000000").withPin("000000").build();
+        final JsonObject payload = createObjectBuilder(objectToJsonObjectConverter.convert(sendNotificationForApplication))
+                .add("bookingTypeDetails", objectToJsonObjectConverter.convert(bookingTypeDetails))
+                .build();
+        final JsonEnvelope event = envelopeFrom(metadataBuilder, payload);
+        // real converter: SendNotificationForApplication has no bookingTypeDetails
+        courtApplicationProcessor.sendNotificationForApplication(event);
+
+        verify(notificationService).sendNotification(any(), any(), anyBoolean(), any(), any(), any(), any(),
+                argThat((CvpBooking cvp) -> cvp != null && "TELCVP".equals(cvp.getBookingType())
+                        && "00000 000000".equals(cvp.getTelephoneNumber()) && "000000".equals(cvp.getPin())));
     }
 
     @Test
@@ -557,10 +592,10 @@ public class CourtApplicationProcessorTest {
 
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), any());
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), any());
 
     }
 
@@ -590,10 +625,10 @@ public class CourtApplicationProcessorTest {
 
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
     }
 
@@ -623,10 +658,10 @@ public class CourtApplicationProcessorTest {
 
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
     }
 
@@ -650,7 +685,7 @@ public class CourtApplicationProcessorTest {
         when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplication.class)).thenReturn(sendNotificationForApplication);
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), any());
 
     }
 
@@ -677,7 +712,7 @@ public class CourtApplicationProcessorTest {
         when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplication.class)).thenReturn(sendNotificationForApplication);
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), any());
 
         verify(sender).send(envelopeCaptor.capture());
 
@@ -1585,6 +1620,34 @@ public class CourtApplicationProcessorTest {
         verify(progressionService).updateHearingListingStatusToHearingInitiated(any(JsonEnvelope.class), any(Initiate.class));
     }
 
+    /**
+     * Listing gets the booking type code only, never the CVP joining details.
+     */
+    @Test
+    public void shouldSendTheBookingTypeButNoCvpJoiningDetailsToListingWhenApplicationReferredToCourtHearing() throws IOException {
+        final String caseId = randomUUID().toString();
+        final String inputPayload = Resources.toString(getResource("progression.event.application-referred-to-court-hearing.json"), defaultCharset())
+                .replaceAll("RANDOM_APP_ID", randomUUID().toString())
+                .replaceAll("RANDOM_ARN", STRING.next())
+                .replace("CASE_ID_1", caseId)
+                .replace("MASTER_DEFENDANT_ID", randomUUID().toString())
+                .replace("\"courtHearing\": {", "\"courtHearing\": { \"bookingType\": \"TELCVP\",");
+        final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.application-referred-to-court-hearing"), stringToJsonObjectConverter.convert(inputPayload));
+        when(progressionService.getProsecutionCaseDetailById(any(JsonEnvelope.class), eq(caseId)))
+                .thenReturn(Optional.of(createObjectBuilder().add("prosecutionCase", createObjectBuilder().add("id", caseId)
+                        .add("defendants", createArrayBuilder())).build()));
+
+        courtApplicationProcessor.processCourtApplicationReferredToCourtHearing(event);
+
+        final ArgumentCaptor<ListCourtHearing> captor = forClass(ListCourtHearing.class);
+        verify(listingService).listCourtHearing(any(), captor.capture());
+        final JsonObject listingRequest = objectToJsonObjectConverter.convert(captor.getValue());
+        final JsonObject hearingNeeds = listingRequest.getJsonArray("hearings").getJsonObject(0);
+        assertThat(hearingNeeds.getString("bookingType"), is("TELCVP"));
+        assertThat(hearingNeeds.containsKey("bookingTypeDetails"), is(false));
+        assertThat(listingRequest.toString(), not(containsString("bookingTypeDetails")));
+    }
+
     @Test
     public void shouldNotInitiateHearingUntilListingConfirmsWhenApplicationReferredToCourtHearing() throws IOException {
         final UUID applicationId = randomUUID();
@@ -1812,6 +1875,36 @@ public class CourtApplicationProcessorTest {
         assertThat(command.getJsonObject("defendant").getString("id"), is(notNullValue()));
         assertThat(command.getJsonObject("defendant").getString("masterDefendantId"), is(notNullValue()));
         assertThat(currentEvents.get(2).metadata().name(), is("public.progression.court-application-proceedings-initiated"));
+    }
+
+    /**
+     * The public event keeps the booking type code but never the CVP joining details.
+     */
+    @Test
+    public void shouldKeepTheCvpJoiningDetailsOffThePublicCourtApplicationProceedingsInitiatedEvent() {
+        final String telephoneNumber = "00000 000000";
+        final String pin = "000000-pin";
+        final CourtApplicationProceedingsInitiated courtApplicationProceedingsInitiated = courtApplicationProceedingsInitiated()
+                .withCourtApplication(courtApplication().withId(randomUUID()).build())
+                .withCourtHearing(courtHearingRequest().withId(randomUUID()).withBookingType("TELCVP").build())
+                .withBookingTypeDetails(BookingTypeDetails.bookingTypeDetails().withTelephoneNumber(telephoneNumber).withPin(pin).build())
+                .withIsSJP(false)
+                .build();
+        final JsonObject payload = objectToJsonObjectConverter.convert(courtApplicationProceedingsInitiated);
+        assertThat("the private event carries the details, or this test proves nothing", payload.containsKey("bookingTypeDetails"), is(true));
+
+        courtApplicationProcessor.processCourtApplicationInitiated(envelopeFrom(getMetadata("progression.event.court-application-proceedings-initiated"), payload));
+
+        final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
+        verify(sender, atLeastOnce()).send(captor.capture());
+        final JsonObject publicEvent = captor.getAllValues().stream()
+                .filter(envelope -> "public.progression.court-application-proceedings-initiated".equals(envelope.metadata().name()))
+                .map(envelope -> (JsonObject) envelope.payload())
+                .findFirst().orElseThrow();
+        assertThat(publicEvent.getJsonObject("courtHearing").getString("bookingType"), is("TELCVP"));
+        assertThat(publicEvent.containsKey("bookingTypeDetails"), is(false));
+        assertThat(publicEvent.toString(), not(containsString(telephoneNumber)));
+        assertThat(publicEvent.toString(), not(containsString(pin)));
     }
 
     @Test

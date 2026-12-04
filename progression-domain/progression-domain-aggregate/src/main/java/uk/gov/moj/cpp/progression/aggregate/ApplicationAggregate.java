@@ -86,6 +86,7 @@ import uk.gov.justice.core.courts.CourtCentre;
 import uk.gov.justice.core.courts.CourtCivilApplication;
 import uk.gov.justice.core.courts.CourtFeeForCivilApplicationUpdated;
 import uk.gov.justice.core.courts.CourtHearingRequest;
+import uk.gov.moj.cpp.progression.common.BookingTypeDetails;
 import uk.gov.justice.core.courts.CourtOrderOffence;
 import uk.gov.justice.core.courts.DefenceOrganisation;
 import uk.gov.justice.core.courts.Defendant;
@@ -177,6 +178,8 @@ public class ApplicationAggregate implements Aggregate {
     private LaaReference laaReference;//cloned by child applications. This has to be overridden each time LaaReference updated for application or any offence.
     private final Map<UUID, Boolean> applicationOrganisationAsscociatedByRepOrder = new HashMap<>();
     private final Map<UUID, List<UUID>> applicationFinancialDocs = new HashMap<>();
+    // CVP booking per hearing id; null in snapshots taken before it existed
+    private Map<UUID, CvpBooking> cvpBookingsByHearingId;
 
     @Override
     public Object apply(final Object event) {
@@ -627,6 +630,7 @@ public class ApplicationAggregate implements Aggregate {
                             .withOldApplicationId(initiateCourtApplicationProceedings.getOldApplicationId())
                             .withIsWelshTranslationRequired(initiateCourtApplicationProceedings.getIsWelshTranslationRequired())
                             .withIssueDate(initiateCourtApplicationProceedings.getIssueDate())
+                            .withBookingTypeDetails(initiateCourtApplicationProceedings.getBookingTypeDetails())
                             .build()));
         } else {
             LOGGER.debug("Initiated Court Application Event not raised as it is a duplicate request");
@@ -1044,11 +1048,24 @@ public class ApplicationAggregate implements Aggregate {
                         .withIsBoxWorkRequest(sendNotificationForApplicationInitiated.getIsBoxWorkRequest())
                         .withApplicationReferredToNewHearing(this.applicationReferredToNewHearing)
                         .withIsWelshTranslationRequired(sendNotificationForApplicationInitiated.getIsWelshTranslationRequired())
+                        .withBookingTypeDetails(creationHearingId().flatMap(this::cvpBookingFor).map(b -> b.bookingTypeDetails).orElse(null))
                         .build()));
     }
 
+    private Optional<UUID> creationHearingId() {
+        return Optional.ofNullable(this.initiateCourtApplicationProceedings.getCourtHearing()).map(CourtHearingRequest::getId);
+    }
 
     public Stream<Object> sendNotificationForAutoApplication(final CourtApplication courtApplication, final CourtCentre courtCentre, final JurisdictionType jurisdictionType, final String hearingStartDateTime) {
+        return sendNotificationForAutoApplication(courtApplication, courtCentre, jurisdictionType, hearingStartDateTime, null);
+    }
+
+    /**
+     * @param hearingId the hearing the notice is for; only its CVP booking is attached
+     */
+    public Stream<Object> sendNotificationForAutoApplication(final CourtApplication courtApplication, final CourtCentre courtCentre, final JurisdictionType jurisdictionType,
+                                                             final String hearingStartDateTime, final UUID hearingId) {
+        final Optional<CvpBooking> cvpBooking = cvpBookingFor(hearingId);
         return apply(
                 Stream.of(SendNotificationForAutoApplicationInitiated.sendNotificationForAutoApplicationInitiated()
                         .withCourtApplication(courtApplication)
@@ -1058,6 +1075,9 @@ public class ApplicationAggregate implements Aggregate {
                         .withIsAmended(this.initiateCourtApplicationProceedings.getIsAmended())
                         .withIsWelshTranslationRequired(this.initiateCourtApplicationProceedings.getIsWelshTranslationRequired())
                         .withIssueDate(this.initiateCourtApplicationProceedings.getIssueDate())
+                        .withHearingId(hearingId)
+                        .withBookingType(cvpBooking.map(b -> b.bookingType).orElse(null))
+                        .withBookingTypeDetails(cvpBooking.map(b -> b.bookingTypeDetails).orElse(null))
                         .build()));
     }
 
@@ -1207,7 +1227,45 @@ public class ApplicationAggregate implements Aggregate {
                 .withIsAmended(courtApplicationProceedingsInitiated.getIsAmended())
                 .withIsWelshTranslationRequired(courtApplicationProceedingsInitiated.getIsWelshTranslationRequired())
                 .withIssueDate(courtApplicationProceedingsInitiated.getIssueDate())
+                .withBookingTypeDetails(courtApplicationProceedingsInitiated.getBookingTypeDetails())
                 .build();
+        recordCvpBooking(courtApplicationProceedingsInitiated.getCourtHearing(), courtApplicationProceedingsInitiated.getBookingTypeDetails());
+    }
+
+    private void recordCvpBooking(final CourtHearingRequest courtHearing, final BookingTypeDetails bookingTypeDetails) {
+        if (isNull(courtHearing) || isNull(courtHearing.getId()) || isNull(bookingTypeDetails) || !isCvpBookingType(courtHearing.getBookingType())) {
+            return;
+        }
+        cvpBookings().put(courtHearing.getId(), new CvpBooking(courtHearing.getBookingType(), bookingTypeDetails));
+    }
+
+    private Optional<CvpBooking> cvpBookingFor(final UUID hearingId) {
+        return isNull(hearingId) ? Optional.empty() : Optional.ofNullable(cvpBookings().get(hearingId));
+    }
+
+    private Map<UUID, CvpBooking> cvpBookings() {
+        if (isNull(cvpBookingsByHearingId)) {
+            cvpBookingsByHearingId = new HashMap<>();
+        }
+        return cvpBookingsByHearingId;
+    }
+
+    private static boolean isCvpBookingType(final String bookingType) {
+        return "VIDCVP".equals(bookingType) || "TELCVP".equals(bookingType);
+    }
+
+    /**
+     * Booking type code and joining details recorded for one hearing. Joining details are credentials: no toString.
+     */
+    private static final class CvpBooking implements java.io.Serializable {
+        private static final long serialVersionUID = 1L;
+        private final String bookingType;
+        private final BookingTypeDetails bookingTypeDetails;
+
+        CvpBooking(final String bookingType, final BookingTypeDetails bookingTypeDetails) {
+            this.bookingType = bookingType;
+            this.bookingTypeDetails = bookingTypeDetails;
+        }
     }
 
     public Stream<Object> updateDefendantAddressOnApplication(final UUID applicationId, final DefendantUpdate defendantUpdate, final List<UUID> hearingIds) {

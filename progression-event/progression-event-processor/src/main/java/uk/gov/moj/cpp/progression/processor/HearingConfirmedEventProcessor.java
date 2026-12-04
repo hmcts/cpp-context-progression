@@ -342,6 +342,8 @@ public class HearingConfirmedEventProcessor {
                 .add(JURISDICTION_TYPE, hearing.getJurisdictionType().toString())
                 .add(COURT_APPLICATION, objectToJsonObjectConverter.convert(courtApplicationForNotification))
                 .add(COURT_CENTRE, objectToJsonObjectConverter.convert(hearing.getCourtCentre()))
+                // only this hearing's CVP booking is attached
+                .add("hearingId", hearing.getId().toString())
                 .build();
 
         sender.send(enveloper.withMetadataFrom(jsonEnvelope, PRIVATE_PROGRESSION_COMMAND_SEND_NOTIFICATION_FOR_AUTO_APPLICATION)

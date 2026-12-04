@@ -79,6 +79,8 @@ import uk.gov.justice.core.courts.PublicProgressionCourtApplicationSummonsApprov
 import uk.gov.justice.core.courts.PublicProgressionCourtApplicationSummonsRejected;
 import uk.gov.justice.core.courts.RemoveDefendantCustodialEstablishmentRequested;
 import uk.gov.justice.core.courts.SendNotificationForApplication;
+import uk.gov.moj.cpp.progression.common.BookingTypeDetails;
+import uk.gov.moj.cpp.progression.service.dto.CvpBooking;
 import uk.gov.justice.core.courts.SummonsTemplateType;
 import uk.gov.justice.core.courts.SummonsType;
 import uk.gov.justice.hearing.courts.Initiate;
@@ -132,6 +134,7 @@ import org.slf4j.LoggerFactory;
 @SuppressWarnings({"squid:S2789", "squid:CallToDeprecatedMethod", "squid:CommentedOutCodeLine", "squid:UnusedPrivateMethod", "squid:S1192"})
 public class CourtApplicationProcessor {
 
+    private static final String BOOKING_TYPE_DETAILS = "bookingTypeDetails";
     private static final String COURT_APPLICATION = "courtApplication";
     private static final String PROSECUTION_CASE = "prosecutionCase";
     private static final String OLD_APPLICATION_ID = "oldApplicationId";
@@ -867,7 +870,9 @@ public class CourtApplicationProcessor {
 
     @Handles("progression.event.send-notification-for-application-initiated")
     public void sendNotificationForApplication(final JsonEnvelope jsonEnvelope) {
-        final SendNotificationForApplication sendNotificationForApplication = jsonObjectToObjectConverter.convert(jsonEnvelope.payloadAsJsonObject(), SendNotificationForApplication.class);
+        // SendNotificationForApplication has no bookingTypeDetails; it is read separately (cvpBookingOf)
+        final SendNotificationForApplication sendNotificationForApplication = jsonObjectToObjectConverter.convert(
+                withoutBookingTypeDetails(jsonEnvelope.payloadAsJsonObject()), SendNotificationForApplication.class);
         final CourtApplication courtApplication = sendNotificationForApplication.getCourtApplication();
         if (sendNotificationForApplication.getIsWelshTranslationRequired()) {
             final String applicantNameFromMasterDefendant = nonNull(courtApplication.getApplicant().getMasterDefendant()) && nonNull(courtApplication.getApplicant().getMasterDefendant().getPersonDefendant()) ? courtApplication.getApplicant().getMasterDefendant().getPersonDefendant().getPersonDetails().getLastName() + " " + courtApplication.getApplicant().getMasterDefendant().getPersonDefendant().getPersonDetails().getFirstName() : "";
@@ -883,8 +888,34 @@ public class CourtApplicationProcessor {
         }
         final CourtHearingRequest courtHearingRequest = sendNotificationForApplication.getCourtHearing();
         if (nonNull(courtHearingRequest) && (isNull(courtHearingRequest.getCourtCentre().getRoomId()) || nonNull(courtHearingRequest.getWeekCommencingDate()))) {
-            notificationService.sendNotification(jsonEnvelope, courtApplication, sendNotificationForApplication.getIsWelshTranslationRequired(), courtHearingRequest.getCourtCentre(), courtHearingRequest.getEarliestStartDateTime(), courtHearingRequest.getJurisdictionType(), false);
+            notificationService.sendNotification(jsonEnvelope, courtApplication, sendNotificationForApplication.getIsWelshTranslationRequired(), courtHearingRequest.getCourtCentre(),
+                    courtHearingRequest.getEarliestStartDateTime(), courtHearingRequest.getJurisdictionType(), false,
+                    cvpBookingOf(jsonEnvelope.payloadAsJsonObject(), courtHearingRequest));
         }
+    }
+
+    private static JsonObject withoutBookingTypeDetails(final JsonObject payload) {
+        if (!payload.containsKey(BOOKING_TYPE_DETAILS)) {
+            return payload;
+        }
+        final JsonObjectBuilder builder = createObjectBuilder();
+        payload.forEach((key, value) -> {
+            if (!BOOKING_TYPE_DETAILS.equals(key)) {
+                builder.add(key, value);
+            }
+        });
+        return builder.build();
+    }
+
+    /**
+     * Reads the CVP booking from the private event payload.
+     */
+    private CvpBooking cvpBookingOf(final JsonObject payload, final CourtHearingRequest courtHearingRequest) {
+        if (!payload.containsKey(BOOKING_TYPE_DETAILS) || payload.isNull(BOOKING_TYPE_DETAILS)) {
+            return null;
+        }
+        final BookingTypeDetails bookingTypeDetails = jsonObjectToObjectConverter.convert(payload.getJsonObject(BOOKING_TYPE_DETAILS), BookingTypeDetails.class);
+        return CvpBooking.of(courtHearingRequest.getBookingType(), bookingTypeDetails).orElse(null);
     }
 
     @Handles("progression.event.breach-application-creation-requested")

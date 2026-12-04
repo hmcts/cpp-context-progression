@@ -586,6 +586,91 @@ public class CourtApplicationHandlerTest {
     }
 
     @Test
+    public void shouldKeepCvpBookingTypeDetailsAndAssignTheHearingIdTheyAreRecordedAgainst() throws Exception {
+        // bookingTypeDetails must survive the rebuild
+        final InitiateCourtApplicationProceedings initiateCourtApplicationProceedings =
+                initiateCourtApplicationProceedings()
+                        .withCourtApplication(courtApplication()
+                                .withId(randomUUID())
+                                .withType(courtApplicationType()
+                                        .withCode("MC80527")
+                                        .withProsecutorThirdPartyFlag(false)
+                                        .withSummonsTemplateType(NOT_APPLICABLE)
+                                        .build())
+                                .withApplicant(buildCourtApplicationParty(randomUUID()))
+                                .withSubject(buildCourtApplicationParty(randomUUID()))
+                                .withCourtApplicationCases(singletonList(courtApplicationCase()
+                                        .withIsSJP(false)
+                                        .withProsecutionCaseIdentifier(prosecutionCaseIdentifier().withCaseURN(STRING.next()).build())
+                                        .withCaseStatus("ACTIVE")
+                                        .build()))
+                                .build())
+                        .withCourtHearing(CourtHearingRequest.courtHearingRequest().withBookingType("TELCVP").build())
+                        .withBookingTypeDetails(uk.gov.moj.cpp.progression.common.BookingTypeDetails.bookingTypeDetails()
+                                .withTelephoneNumber("00000 000000")
+                                .withPin("000000")
+                                .build())
+                        .build();
+
+        final Envelope<InitiateCourtApplicationProceedings> envelope = envelopeFrom(Envelope.metadataBuilder()
+                .withName("progression.command.initiate-court-proceedings-for-application")
+                .withId(randomUUID())
+                .build(), initiateCourtApplicationProceedings);
+
+        final ApplicationAggregate applicationAggregate = new ApplicationAggregate();
+        when(eventSource.getStreamById(any())).thenReturn(eventStream);
+        when(aggregateService.get(eventStream, ApplicationAggregate.class)).thenReturn(applicationAggregate);
+
+        courtApplicationHandler.initiateCourtApplicationProceedings(envelope);
+
+        assertThat(verifyAppendAndGetArgumentFrom(eventStream), streamContaining(
+                jsonEnvelope(
+                        metadata().withName("progression.event.court-application-proceedings-initiated"),
+                        payload().isJson(allOf(
+                                withJsonPath("$.courtHearing.id", notNullValue()),
+                                withJsonPath("$.courtHearing.bookingType", is("TELCVP")),
+                                withJsonPath("$.bookingTypeDetails.telephoneNumber", is("00000 000000")),
+                                withJsonPath("$.bookingTypeDetails.pin", is("000000"))))
+                )));
+    }
+
+    @Test
+    public void shouldPassTheConfirmedHearingIdToTheAutoNotification() throws Exception {
+        final UUID hearingId = randomUUID();
+        final CourtApplication application = courtApplication()
+                .withId(randomUUID())
+                .withType(courtApplicationType().withSummonsTemplateType(NOT_APPLICABLE).build())
+                .build();
+        final Envelope<SendNotificationForAutoApplication> envelope = envelopeFrom(Envelope.metadataBuilder()
+                        .withName("progression.command.send-notification-for-auto-application")
+                        .withId(randomUUID())
+                        .build(),
+                sendNotificationForAutoApplication()
+                        .withCourtApplication(application)
+                        .withCourtCentre(CourtCentre.courtCentre().withCode("COURTCENTER").build())
+                        .withJurisdictionType(JurisdictionType.MAGISTRATES)
+                        .withHearingStartDateTime("2026-12-08T10:00Z")
+                        .withHearingId(hearingId)
+                        .build());
+
+        final ApplicationAggregate applicationAggregate = new ApplicationAggregate();
+        applicationAggregate.apply(new CourtApplicationProceedingsInitiated.Builder()
+                .withCourtApplication(application)
+                .withCourtHearing(new CourtHearingRequest.Builder().build())
+                .build());
+        when(eventSource.getStreamById(any())).thenReturn(eventStream);
+        when(aggregateService.get(eventStream, ApplicationAggregate.class)).thenReturn(applicationAggregate);
+
+        courtApplicationHandler.sendNotificationForAutopplication(envelope);
+
+        assertThat(verifyAppendAndGetArgumentFrom(eventStream), streamContaining(
+                jsonEnvelope(
+                        metadata().withName("progression.event.send-notification-for-auto-application-initiated"),
+                        payload().isJson(withJsonPath("$.hearingId", is(hearingId.toString())))
+                )));
+    }
+
+    @Test
     public void shouldProcessInitiateCourtProceedingsForApplicationCommand() throws Exception {
         final InitiateCourtApplicationProceedings initiateCourtApplicationProceedings =
                 initiateCourtApplicationProceedings()

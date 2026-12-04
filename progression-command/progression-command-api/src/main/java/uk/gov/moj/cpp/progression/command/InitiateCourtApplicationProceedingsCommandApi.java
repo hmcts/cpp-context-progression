@@ -40,6 +40,8 @@ public class InitiateCourtApplicationProceedingsCommandApi {
     @Inject
     private Requester requester;
 
+    private final CvpBookingValidator cvpBookingValidator = new CvpBookingValidator();
+
     @Handles("progression.initiate-court-proceedings-for-application")
     public void initiateCourtApplicationProceedings(final JsonEnvelope command) {
 
@@ -50,7 +52,7 @@ public class InitiateCourtApplicationProceedingsCommandApi {
         validateInputsForApplication(command);
 
         this.sender.send(Envelope.envelopeFrom(metadataFrom(command.metadata()).withName("progression.command.initiate-court-proceedings-for-application").build(),
-                command.payloadAsJsonObject()));
+                cvpBookingValidator.validateAndSanitise(command.payloadAsJsonObject())));
     }
 
     private void validateDefaultHearingType(final JsonEnvelope command) {
