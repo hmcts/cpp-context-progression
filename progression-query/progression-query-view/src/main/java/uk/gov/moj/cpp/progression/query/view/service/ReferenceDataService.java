@@ -12,8 +12,10 @@ import uk.gov.moj.cpp.progression.query.view.service.exception.ReferenceDataServ
 import javax.inject.Inject;
 import javax.json.JsonArray;
 import javax.json.JsonObject;
+import java.util.List;
 import java.util.Optional;
 
+import static java.util.Collections.emptyList;
 import static java.util.Objects.isNull;
 import static java.util.Optional.ofNullable;
 import static java.util.UUID.randomUUID;
@@ -30,6 +32,8 @@ public class ReferenceDataService {
     public static final String REFERENCEDATA_QUERY_LANGUAGES = "referencedata.query.languages";
     private static final String REFERENCEDATA_GET_HEARINGTYPES = "referencedata.query.hearing-types";
     static final String REFERENCEDATA_GET_APPLICATION_TYPE_GROUPS = "referencedata.query.application-type-groups";
+    static final String REFERENCEDATA_GET_VERDICT_TYPES = "referencedata.query.verdict-types-jurisdiction";
+    private static final String VERDICT_TYPES = "verdictTypes";
 
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ReferenceDataService.class);
@@ -78,6 +82,25 @@ public class ReferenceDataService {
         final JsonEnvelope jsonEnvelop = requester.request(envelopeFrom(metadata, createObjectBuilder().build()));
 
         return jsonEnvelop.payloadAsJsonObject().getJsonArray("hearingTypes");
+    }
+
+    /**
+     * @return the verdict types of the jurisdiction, for example {@code MAGISTRATES}; empty if reference data has none
+     */
+    public List<JsonObject> getVerdictTypes(final String jurisdiction) {
+        final JsonObject payload = createObjectBuilder().add("jurisdiction", jurisdiction).build();
+        final JsonEnvelope requestEnvelope = envelopeFrom(
+                metadataBuilder().
+                        withId(randomUUID()).
+                        withName(REFERENCEDATA_GET_VERDICT_TYPES),
+                payload);
+
+        final JsonEnvelope jsonResultEnvelope = requester.requestAsAdmin(requestEnvelope);
+        if (isNull(jsonResultEnvelope) || !(jsonResultEnvelope.payload() instanceof JsonObject)
+                || isNull(jsonResultEnvelope.payloadAsJsonObject().getJsonArray(VERDICT_TYPES))) {
+            return emptyList();
+        }
+        return jsonResultEnvelope.payloadAsJsonObject().getJsonArray(VERDICT_TYPES).getValuesAs(JsonObject.class);
     }
 
     public Optional<JsonObject> getApplicationTypeGroups(final String groups) {

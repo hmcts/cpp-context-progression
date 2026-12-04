@@ -47,6 +47,13 @@ public class SjpStub {
      * Stubs {@code sjp.query.case} for a case with the given decisions. Only the fields Case at a Glance reads are set.
      */
     public static void stubSjpCaseWithDecisions(final String caseId, final List<SjpDecision> decisions) {
+        stubSjpCaseWithDecisions(caseId, decisions, List.of());
+    }
+
+    /**
+     * @param offences the offences' current pleas and convictions, as the SJP case page shows them
+     */
+    public static void stubSjpCaseWithDecisions(final String caseId, final List<SjpDecision> decisions, final List<SjpOffence> offences) {
         final JsonArrayBuilder caseDecisions = createArrayBuilder();
         decisions.forEach(decision -> {
             final JsonObjectBuilder caseDecision = createObjectBuilder()
@@ -60,9 +67,19 @@ public class SjpStub {
             }
             caseDecisions.add(caseDecision);
         });
+        final JsonArrayBuilder sjpOffences = createArrayBuilder();
+        offences.forEach(offence -> {
+            final JsonObjectBuilder sjpOffence = createObjectBuilder().add("id", offence.id());
+            addOrNull(sjpOffence, "plea", offence.plea());
+            addOrNull(sjpOffence, "pleaDate", offence.pleaDate());
+            addOrNull(sjpOffence, "conviction", offence.conviction());
+            addOrNull(sjpOffence, "convictionDate", offence.convictionDate());
+            sjpOffences.add(sjpOffence);
+        });
         final String body = createObjectBuilder()
                 .add("id", caseId)
                 .add("caseDecisions", caseDecisions)
+                .add("defendant", createObjectBuilder().add("offences", sjpOffences))
                 .build().toString();
 
         stubFor(get(urlPathEqualTo(SJP_CASES_URL + caseId))
@@ -84,5 +101,16 @@ public class SjpStub {
      * set when the decision is on an application (for example a statutory declaration that sets the earlier decision aside).
      */
     public record SjpDecision(String id, String sessionId, String savedAt, boolean applicationDecision) {
+    }
+
+    public record SjpOffence(String id, String plea, String pleaDate, String conviction, String convictionDate) {
+    }
+
+    private static void addOrNull(final JsonObjectBuilder builder, final String key, final String value) {
+        if (value == null) {
+            builder.addNull(key);
+        } else {
+            builder.add(key, value);
+        }
     }
 }

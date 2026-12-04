@@ -45,6 +45,7 @@ import uk.gov.justice.progression.courts.Offences;
 import uk.gov.justice.progression.courts.ProsecutorDetails;
 import uk.gov.justice.progression.query.RelatedReference;
 import uk.gov.moj.cpp.progression.query.view.service.ReferenceDataService;
+import uk.gov.moj.cpp.progression.query.view.service.SjpPleaAndVerdict;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CivilFeeEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CivilFeeRepository;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.ProsecutionCaseRepository;
@@ -59,6 +60,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -84,14 +86,26 @@ public class CaseAtAGlanceHelper {
     private final CivilFeeRepository civilFeeRepository;
     private final RelatedReferenceRepository relatedReferenceRepository;
     private final ProsecutionCaseRepository prosecutionCaseRepository;
+    private final SjpCaagDecisions sjpCaagDecisions;
 
     public CaseAtAGlanceHelper(final ProsecutionCase prosecutionCase, final List<Hearings> hearingsList, final ReferenceDataService referenceDataService, final CivilFeeRepository civilFeeRepository, final RelatedReferenceRepository relatedReferenceRepository, final ProsecutionCaseRepository prosecutionCaseRepository) {
+        this(prosecutionCase, hearingsList, referenceDataService, civilFeeRepository, relatedReferenceRepository, prosecutionCaseRepository, SjpCaagDecisions.none());
+    }
+
+    /**
+     * @param sjpCaagDecisions which of the {@code hearingsList} hold SJP decisions' results, and the offences' current
+     *                         pleas and verdicts in SJP, which are shown instead of the pleas and verdicts published with
+     *                         those decisions (CHD-3311)
+     */
+    public CaseAtAGlanceHelper(final ProsecutionCase prosecutionCase, final List<Hearings> hearingsList, final ReferenceDataService referenceDataService, final CivilFeeRepository civilFeeRepository, final RelatedReferenceRepository relatedReferenceRepository, final ProsecutionCaseRepository prosecutionCaseRepository,
+                               final SjpCaagDecisions sjpCaagDecisions) {
         this.prosecutionCase = prosecutionCase;
         this.hearingsList = new ArrayList<>(hearingsList);
         this.referenceDataService = referenceDataService;
         this.civilFeeRepository = civilFeeRepository;
         this.relatedReferenceRepository = relatedReferenceRepository;
         this.prosecutionCaseRepository = prosecutionCaseRepository;
+        this.sjpCaagDecisions = sjpCaagDecisions;
     }
 
     static Integer getAge(final LocalDate dateOfBirth) {
@@ -428,17 +442,38 @@ public class CaseAtAGlanceHelper {
                 .collect(toList());
     }
 
+    /**
+     * For an offence SJP has, the latest of SJP's current plea and the pleas from court hearings: the pleas published
+     * with SJP decisions go out of date when SJP grants a reopening or statutory declaration (CHD-3311).
+     */
     private Optional<Plea> getPlea(final UUID defendantId, final Offence offence) {
-        final UUID offenceId = offence.getId();
-        final Optional<Plea> hearingPlea = getResultedHearings()
+        final SjpPleaAndVerdict sjpPleaAndVerdict = sjpCaagDecisions.pleasAndVerdicts().get(offence.getId());
+        if (nonNull(sjpPleaAndVerdict)) {
+            return getLatestPlea(Stream.concat(getHearingPleas(defendantId, offence.getId(), this::isCourtHearing),
+                    Stream.ofNullable(sjpPleaAndVerdict.plea())));
+        }
+        final Optional<Plea> hearingPlea = getLatestPlea(getHearingPleas(defendantId, offence.getId(), hearings -> true));
+        return Optional.ofNullable(hearingPlea.orElse(offence.getPlea()));
+    }
+
+    private Stream<Plea> getHearingPleas(final UUID defendantId, final UUID offenceId, final Predicate<Hearings> hearingFilter) {
+        return getResultedHearings()
+                .filter(hearingFilter)
                 .flatMap(hearings -> hearings.getDefendants().stream())
                 .filter(defendants -> defendantId.equals(defendants.getId()))
                 .flatMap(defendants -> defendants.getOffences().stream())
                 .filter(offences -> offenceId.equals(offences.getId()) && !isEmpty(offences.getPleas()))
-                .flatMap(offences -> offences.getPleas().stream())
+                .flatMap(offences -> offences.getPleas().stream());
+    }
+
+    private static Optional<Plea> getLatestPlea(final Stream<Plea> pleas) {
+        return pleas
                 .filter(plea -> nonNull(plea.getPleaValue()) && nonNull(plea.getPleaDate()))
                 .max(comparing(Plea::getPleaDate));
-        return Optional.ofNullable(hearingPlea.orElse(offence.getPlea()));
+    }
+
+    private boolean isCourtHearing(final Hearings hearings) {
+        return !sjpCaagDecisions.hearingIds().contains(hearings.getId());
     }
 
     private Optional<IndicatedPlea> getIndicatedPlea(final UUID defendantId, final Offence offence) {
@@ -455,18 +490,34 @@ public class CaseAtAGlanceHelper {
     }
 
 
+    /**
+     * For an offence SJP has, the latest of SJP's current verdict and the verdicts from court hearings (see
+     * {@link #getPlea(UUID, Offence)}).
+     */
     private Optional<Verdict> getVerdict(final UUID defendantId, final Offence offence) {
-        final UUID offenceId = offence.getId();
-        final Optional<Verdict> hearingVerdict = getResultedHearings()
+        final SjpPleaAndVerdict sjpPleaAndVerdict = sjpCaagDecisions.pleasAndVerdicts().get(offence.getId());
+        if (nonNull(sjpPleaAndVerdict)) {
+            return getLatestVerdict(Stream.concat(getHearingVerdicts(defendantId, offence.getId(), this::isCourtHearing),
+                    Stream.ofNullable(sjpPleaAndVerdict.verdict())));
+        }
+        final Optional<Verdict> hearingVerdict = getLatestVerdict(getHearingVerdicts(defendantId, offence.getId(), hearings -> true));
+        return Optional.ofNullable(hearingVerdict.orElse(offence.getVerdict()));
+    }
+
+    private Stream<Verdict> getHearingVerdicts(final UUID defendantId, final UUID offenceId, final Predicate<Hearings> hearingFilter) {
+        return getResultedHearings()
+                .filter(hearingFilter)
                 .flatMap(hearings -> hearings.getDefendants().stream())
                 .filter(defendants -> defendantId.equals(defendants.getId()))
                 .flatMap(defendants -> defendants.getOffences().stream())
                 .filter(offences -> offenceId.equals(offences.getId()) && !isEmpty(offences.getVerdicts()))
-                .flatMap(offences -> offences.getVerdicts().stream())
+                .flatMap(offences -> offences.getVerdicts().stream());
+    }
+
+    private static Optional<Verdict> getLatestVerdict(final Stream<Verdict> verdicts) {
+        return verdicts
                 .filter(verdict -> nonNull(verdict.getVerdictType()) && nonNull(verdict.getVerdictDate()))
                 .max(comparing(Verdict::getVerdictDate));
-
-        return Optional.ofNullable(hearingVerdict.orElse(offence.getVerdict()));
     }
 
     private List<JudicialResult> getDefendantLevelJudicialResults(final Defendant defendant) {

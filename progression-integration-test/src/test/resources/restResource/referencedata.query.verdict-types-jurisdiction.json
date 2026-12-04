@@ -1,0 +1,22 @@
+{
+  "verdictTypes": [
+    {
+      "id": "c4ca4238-a0b9-3382-8dcc-509a6f75849b",
+      "sequence": 1,
+      "category": "Guilty",
+      "categoryType": "GUILTY_CONVICTED",
+      "verdictCode": "G",
+      "cjsVerdictCode": "G",
+      "description": "Found guilty"
+    },
+    {
+      "id": "aab8f4c4-5f8b-3a6c-b7a1-9a9f0f7e6f01",
+      "sequence": 2,
+      "category": "Proved SJP",
+      "categoryType": "GUILTY_CONVICTED",
+      "verdictCode": "PSJ",
+      "cjsVerdictCode": "G",
+      "description": "Proved in absence (SJP)"
+    }
+  ]
+}

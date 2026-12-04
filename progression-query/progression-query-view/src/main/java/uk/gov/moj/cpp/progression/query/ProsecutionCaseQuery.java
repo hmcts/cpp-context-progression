@@ -7,6 +7,7 @@ import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.collectingAndThen;
 import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toList;
+import static java.util.stream.Collectors.toSet;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
@@ -52,10 +53,12 @@ import uk.gov.moj.cpp.progression.enums.StatdecApplicationCategory;
 import uk.gov.moj.cpp.progression.query.utils.StatdecApplicationStatusHelper;
 import uk.gov.moj.cpp.progression.query.utils.ResultTextFlagBuilder;
 import uk.gov.moj.cpp.progression.query.view.CaseAtAGlanceHelper;
+import uk.gov.moj.cpp.progression.query.view.SjpCaagDecisions;
 import uk.gov.moj.cpp.progression.query.view.service.CotrQueryService;
 import uk.gov.moj.cpp.progression.query.view.service.HearingAtAGlanceService;
 import uk.gov.moj.cpp.progression.query.view.service.ReferenceDataService;
 import uk.gov.moj.cpp.progression.query.view.service.SjpDecisionService;
+import uk.gov.moj.cpp.progression.query.view.service.SjpDecisions;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CaseCpsProsecutorEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CourtApplicationCaseEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CourtDocumentMaterialEntity;
@@ -88,7 +91,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -480,10 +482,12 @@ public class ProsecutionCaseQuery {
             final List<CourtApplication> linkedApplications = toCourtApplications(courtApplicationCaseEntities);
             final Map<UUID, StatdecApplicationCategory> applicationTypeCategories = getApplicationTypeCategories(caseId.get(), courtApplicationCaseEntities);
             final List<Hearings> hearingsList = new ArrayList<>(hearingAtAGlanceService.getCaseHearings(caseId.get()));
-            final List<Hearings> sjpDecisionHearings = getSjpDecisionHearings(envelope, caseId.get(), prosecutionCase, linkedApplications,
+            final SjpDecisions sjpDecisions = sjpDecisionService.getDecisions(envelope, caseId.get(), prosecutionCase, linkedApplications,
                     applicationTypeCategories.keySet());
+            final List<Hearings> sjpDecisionHearings = toHearingsViews(sjpDecisions, caseId.get());
             hearingsList.addAll(sjpDecisionHearings);
-            final CaseAtAGlanceHelper caseAtAGlanceHelper = new CaseAtAGlanceHelper(prosecutionCase, hearingsList, referenceDataService, civilFeeRepository, relatedReferenceRepository, prosecutionCaseRepository);
+            final CaseAtAGlanceHelper caseAtAGlanceHelper = new CaseAtAGlanceHelper(prosecutionCase, hearingsList, referenceDataService, civilFeeRepository, relatedReferenceRepository, prosecutionCaseRepository,
+                    new SjpCaagDecisions(sjpDecisionHearings.stream().map(Hearings::getId).collect(toSet()), sjpDecisions.pleasAndVerdicts()));
             final JsonObject caseDetailsJson = objectToJsonObjectConverter.convert(caseAtAGlanceHelper.getCaseDetails());
             final JsonObject prosecutorDetailsJson = objectToJsonObjectConverter.convert(caseAtAGlanceHelper.getProsecutorDetails());
             final JsonArray caseDefendantsJsonArray = listToJsonArrayConverter.convert(
@@ -522,11 +526,10 @@ public class ProsecutionCaseQuery {
     /**
      * The SJP decisions to show on CAAG (CHD-3311), each as a resulted hearing. They are passed to
      * {@link CaseAtAGlanceHelper} only, never to the CAAG hearings timeline. Empty unless the case came from SJP and has
-     * an application of one of the {@code inScopeApplicationTypeIds}.
+     * an application of one of the in-scope application types.
      */
-    private List<Hearings> getSjpDecisionHearings(final JsonEnvelope envelope, final UUID caseId, final ProsecutionCase prosecutionCase,
-                                                  final List<CourtApplication> linkedApplications, final Set<UUID> inScopeApplicationTypeIds) {
-        return sjpDecisionService.getDecisionHearings(envelope, caseId, prosecutionCase, linkedApplications, inScopeApplicationTypeIds).stream()
+    private List<Hearings> toHearingsViews(final SjpDecisions sjpDecisions, final UUID caseId) {
+        return sjpDecisions.hearings().stream()
                 .map(decisionHearing -> hearingAtAGlanceService.getSjpDecisionHearing(decisionHearing, caseId))
                 .toList();
     }
