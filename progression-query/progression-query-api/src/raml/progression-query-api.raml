@@ -394,6 +394,15 @@ protocols: [ HTTP, HTTPS ]
                 type: string
                 example: b44fa9bb-dc36-4375-83a9-ff1bc4cd4374
                 required: false
+              documentTypeId:
+                description: |
+                  Optional. Reference-data document type id(s), comma separated.
+                  Applies to progression.query.courtdocuments and progression.query.courtdocuments.for.prosecution.
+                  When present, only court documents of these types are returned.
+                  When absent, all document types are returned (unchanged behaviour).
+                type: string
+                example: 41be14e8-9df5-4b08-80b0-1e670bc80a5b
+                required: false
               sortField:
                 description:  the name of the field that sorting will be applied
                 enum: [date,section]

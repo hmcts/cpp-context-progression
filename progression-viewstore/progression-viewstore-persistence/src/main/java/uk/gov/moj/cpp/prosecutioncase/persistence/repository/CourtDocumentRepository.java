@@ -37,6 +37,18 @@ public interface CourtDocumentRepository extends EntityRepository<CourtDocumentE
     List<CourtDocumentEntity> findByProsecutionCaseIds(
                     @QueryParam("caseIds") final List<UUID> caseIds);
 
+    /**
+     * Same as {@link #findByProsecutionCaseIds(List)}, restricted in SQL to the given document type ids
+     * (payload field {@code documentTypeId}). Uses the same JSON expression as the paginated search's
+     * sectionId filter in {@code CourtDocumentIndexCriteriaRepository}.
+     */
+    @Query("FROM CourtDocumentEntity cde join fetch cde.indices cdi where cdi.prosecutionCaseId in (:caseIds) "
+            + "and function('jsonb_extract_path_text', function('jsonb', cde.payload), 'documentTypeId') in (:documentTypeIds) "
+            + "ORDER BY cde.seqNum ASC")
+    List<CourtDocumentEntity> findByProsecutionCaseIdsAndDocumentTypeIds(
+                    @QueryParam("caseIds") final List<UUID> caseIds,
+                    @QueryParam("documentTypeIds") final List<String> documentTypeIds);
+
     @Query("FROM CourtDocumentEntity cde join fetch cde.indices cdi where cdi.prosecutionCaseId in (:caseIds) and defendant_id is null ORDER BY cde.seqNum ASC")
     List<CourtDocumentEntity> findByProsecutionCaseIdsAndDefendantIsNull(
                     @QueryParam("caseIds") final List<UUID> caseIds);
