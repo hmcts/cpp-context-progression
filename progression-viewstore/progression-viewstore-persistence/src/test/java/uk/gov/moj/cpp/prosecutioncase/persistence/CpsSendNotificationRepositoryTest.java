@@ -2,18 +2,14 @@ package uk.gov.moj.cpp.prosecutioncase.persistence;
 
 import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.empty;
-import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
-import uk.gov.justice.services.test.utils.persistence.HibernateTestEntityManagerProvider;
+import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CpsSendNotificationEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CpsSendNotificationRepository;
 
-import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;

@@ -59,20 +59,22 @@ public class CourtRegisterRequestRepository extends JpaEntityRepository<CourtReg
     }
 
     public List<CourtRegisterRequestEntity> findByCourtCenterIdAndStatusRecorded(final UUID courtCentreId) {
-        return entityManager.createQuery(
-                        SELECT_COURT_REGISTER_SPACED
-                                + "where courtRegister.courtCentreId = :courtCentreId"
-                                + " and courtRegister.status = 'RECORDED' and courtRegister.processedOn is null"
-                                + " and (courtRegister.registerTime, courtRegister.hearingId) IN "
-                                + "(select max(cr.registerTime), cr.hearingId from CourtRegisterRequestEntity cr "
-                                + "where cr.courtCentreId = :courtCentreId "
-                                + "and cr.status = 'RECORDED' and cr.processedOn is null"
-                                + " group by cr.hearingId, cr.status)",
-                        CourtRegisterRequestEntity.class)
-                .setParameter(COURT_CENTRE_ID, courtCentreId)
-                .getResultList();
-    }
-
+    return entityManager.createQuery(
+                    SELECT_COURT_REGISTER_SPACED
+                            + "where courtRegister.courtCentreId = :courtCentreId "
+                            + "and courtRegister.status = 'RECORDED' "
+                            + "and courtRegister.processedOn is null "
+                            + "and courtRegister.registerTime = "
+                            + "(select max(cr.registerTime) "
+                            + "from CourtRegisterRequestEntity cr "
+                            + "where cr.courtCentreId = :courtCentreId "
+                            + "and cr.status = 'RECORDED' "
+                            + "and cr.processedOn is null "
+                            + "and cr.hearingId = courtRegister.hearingId)",
+                    CourtRegisterRequestEntity.class)
+            .setParameter(COURT_CENTRE_ID, courtCentreId)
+            .getResultList();
+}
     public List<CourtRegisterRequestEntity> findByRequestDate(final LocalDate requestDate) {
         return entityManager.createQuery(
                         SELECT_COURT_REGISTER_SPACED
@@ -134,15 +136,18 @@ public class CourtRegisterRequestRepository extends JpaEntityRepository<CourtReg
                 .getResultList();
     }
 
-    public List<CourtRegisterRequestEntity> findByStatusRecorded() {
-        return entityManager.createQuery(
-                        SELECT_COURT_REGISTER_SPACED
-                                + "where courtRegister.status = 'RECORDED' and courtRegister.processedOn is null"
-                                + " and (courtRegister.registerTime, courtRegister.hearingId) IN "
-                                + "(select max(cr.registerTime), cr.hearingId from CourtRegisterRequestEntity cr"
-                                + " where cr.status = 'RECORDED' AND cr.processedOn is null"
-                                + " group by cr.hearingId, cr.status)",
-                        CourtRegisterRequestEntity.class)
-                .getResultList();
-    }
+public List<CourtRegisterRequestEntity> findByStatusRecorded() {
+    return entityManager.createQuery(
+                    SELECT_COURT_REGISTER_SPACED
+                            + "where courtRegister.status = 'RECORDED' "
+                            + "and courtRegister.processedOn is null "
+                            + "and courtRegister.registerTime = "
+                            + "(select max(cr.registerTime) "
+                            + "from CourtRegisterRequestEntity cr "
+                            + "where cr.status = 'RECORDED' "
+                            + "and cr.processedOn is null "
+                            + "and cr.hearingId = courtRegister.hearingId)",
+                    CourtRegisterRequestEntity.class)
+            .getResultList();
+}
 }

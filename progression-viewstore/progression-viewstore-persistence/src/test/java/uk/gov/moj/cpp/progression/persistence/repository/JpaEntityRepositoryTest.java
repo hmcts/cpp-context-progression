@@ -8,7 +8,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 
-import uk.gov.justice.services.test.utils.persistence.HibernateTestEntityManagerProvider;
+import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.progression.persistence.entity.CaseProgressionDetail;
 
 import java.util.Optional;
