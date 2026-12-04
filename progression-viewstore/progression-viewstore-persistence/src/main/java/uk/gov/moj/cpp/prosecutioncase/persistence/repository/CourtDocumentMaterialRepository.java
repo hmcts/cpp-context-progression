@@ -33,4 +33,16 @@ public class CourtDocumentMaterialRepository extends JpaEntityRepository<CourtDo
                 .findFirst()
                 .orElse(null);
     }
+
+    public CourtDocumentMaterialEntity findByIdWithUserGroups(final UUID materialId) {
+        return entityManager.createQuery(
+                        "select m from CourtDocumentMaterialEntity m " +
+                                "left join fetch m.userGroups " +
+                                "where m.id = :id",
+                        CourtDocumentMaterialEntity.class)
+                .setParameter("id", materialId)
+                .getResultStream()
+                .findFirst()
+                .orElse(null);
+    }
 }

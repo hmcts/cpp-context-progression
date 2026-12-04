@@ -59,6 +59,18 @@ public class ProsecutionCaseRepository extends JpaEntityRepository<ProsecutionCa
                 .getResultList();
     }
 
+    public Integer countActiveGroupMembers(final UUID groupId) {
+        final Number count = (Number) entityManager.createNativeQuery("""
+                    SELECT count(*)
+                      FROM prosecution_case p
+                     WHERE p.group_id = :groupId
+                       AND CAST(p.payload AS jsonb) ->> 'isGroupMember' = 'true'
+                    """)
+                .setParameter("groupId", groupId)
+                .getSingleResult();
+        return count.intValue();
+    }
+
     /**
      * Native PostgreSQL, kept verbatim: it builds a JSON summary with jsonb_build_object and
      * LATERAL jsonb_array_elements, neither of which has a JPQL equivalent. Returns the summaries as
