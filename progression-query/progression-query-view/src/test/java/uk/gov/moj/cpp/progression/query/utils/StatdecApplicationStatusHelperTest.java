@@ -112,6 +112,36 @@ class StatdecApplicationStatusHelperTest {
         assertThat(resolveStatus(APPEAL, application(randomUUID(), APPEAL_TYPE_ID, List.of(result(ASV)))), is(StatdecApplicationLabelStatus.PENDING));
     }
 
+    static Stream<Arguments> appealSentenceVariedResults() {
+        return Stream.of(
+                Arguments.of(APA, StatdecApplicationLabelStatus.APPEAL_ABANDONED_SENTENCE_VARIED),
+                Arguments.of(AW, StatdecApplicationLabelStatus.APPEAL_WITHDRAWN_SENTENCE_VARIED),
+                Arguments.of(WDRN, StatdecApplicationLabelStatus.APPEAL_WITHDRAWN_SENTENCE_VARIED),
+                Arguments.of(DISM, StatdecApplicationLabelStatus.APPEAL_DISMISSED_SENTENCE_VARIED),
+                Arguments.of(AACD, StatdecApplicationLabelStatus.APPEAL_DISMISSED_SENTENCE_VARIED),
+                Arguments.of(AASD, StatdecApplicationLabelStatus.APPEAL_DISMISSED_SENTENCE_VARIED),
+                Arguments.of(ACSD, StatdecApplicationLabelStatus.APPEAL_DISMISSED_SENTENCE_VARIED));
+    }
+
+    @ParameterizedTest
+    @MethodSource("appealSentenceVariedResults")
+    void shouldMapAppealResultWithSentenceVariedToCombinedStatus(final UUID resultId, final StatdecApplicationLabelStatus expectedStatus) {
+        assertThat(resolveStatus(APPEAL, application(randomUUID(), APPEAL_TYPE_ID, List.of(result(resultId), result(ASV)))), is(expectedStatus));
+        assertThat(resolveStatus(APPEAL, application(randomUUID(), APPEAL_TYPE_ID, List.of(result(ASV), result(resultId)))), is(expectedStatus));
+    }
+
+    @Test
+    void shouldNotUseSentenceVariedStatusWhenAsvResultIsDeleted() {
+        final CourtApplication application = application(randomUUID(), APPEAL_TYPE_ID, List.of(result(APA), deletedResult(ASV)));
+        assertThat(resolveStatus(APPEAL, application), is(StatdecApplicationLabelStatus.APPEAL_WITHDRAWN));
+    }
+
+    @Test
+    void shouldIgnoreSentenceVariedForNonAppealApplications() {
+        final CourtApplication application = application(randomUUID(), STAT_DEC_TYPE_ID, List.of(result(WDRN), result(ASV)));
+        assertThat(resolveStatus(STAT_DEC, application), is(StatdecApplicationLabelStatus.STATUTORY_DECLARATION_WITHDRAWN));
+    }
+
     @Test
     void shouldBePendingWhenResultIsMappedOnlyForAnotherCategory() {
         assertThat(resolveStatus(APPEAL, application(randomUUID(), APPEAL_TYPE_ID, List.of(result(STDEC)))), is(StatdecApplicationLabelStatus.PENDING));
