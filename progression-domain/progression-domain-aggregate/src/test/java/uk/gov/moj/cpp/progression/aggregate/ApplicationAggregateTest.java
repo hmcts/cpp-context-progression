@@ -105,6 +105,7 @@ import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
 import uk.gov.justice.services.common.converter.StringToJsonObjectConverter;
 import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.moj.cpp.platform.test.utils.reflection.ReflectionUtil;
+import uk.gov.moj.cpp.progression.common.BookingTypeDetails;
 import uk.gov.moj.cpp.progression.application.ApplicationCaseDefendantOrganisation;
 import uk.gov.moj.cpp.progression.enums.ApplicationSource;
 import uk.gov.moj.cpp.progression.domain.Notification;
@@ -133,13 +134,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 public class ApplicationAggregateTest {
+    private static final BookingTypeDetails TELEPHONE_DETAILS = BookingTypeDetails.bookingTypeDetails()
+            .withTelephoneNumber("00000 000000").withPin("000000").build();
+    private static final BookingTypeDetails VIDEO_DETAILS = BookingTypeDetails.bookingTypeDetails()
+            .withJoiningLink("https://example.invalid/cvp/room-1").withPin("000000").build();
+
+    private enum NoticeHearing { CREATION, OTHER, UNKNOWN }
 
     private static final HearingListingNeeds hearingListingNeeds = HearingListingNeeds.hearingListingNeeds().build();
     @InjectMocks
@@ -1649,8 +1658,9 @@ public class ApplicationAggregateTest {
         assertThat(eventStream.get(0).getClass().getName(), is("uk.gov.justice.core.courts.SendNotificationForApplicationIgnored"));
     }
 
-    @Test
-    public void shouldRaiseNotificationEvent() {
+    @ParameterizedTest
+    @MethodSource("creationNoticeBookings")
+    public void shouldRaiseNotificationEvent(final String bookingType, final BookingTypeDetails bookingTypeDetails, final BookingTypeDetails expectedDetails) {
         final InitiateCourtApplicationProceedings initiateCourtApplicationProceedings = InitiateCourtApplicationProceedings
                 .initiateCourtApplicationProceedings()
                 .withCourtApplication(courtApplication()
@@ -1658,7 +1668,8 @@ public class ApplicationAggregateTest {
                         .withType(courtApplicationType().withLinkType(LINKED).build())
                         .withCourtApplicationCases(singletonList(courtApplicationCase().withProsecutionCaseIdentifier(ProsecutionCaseIdentifier.prosecutionCaseIdentifier().withCaseURN(STRING.next()).build()).withIsSJP(true).build()))
                         .build())
-                .withCourtHearing(CourtHearingRequest.courtHearingRequest().build())
+                .withCourtHearing(CourtHearingRequest.courtHearingRequest().withId(randomUUID()).withBookingType(bookingType).build())
+                .withBookingTypeDetails(bookingTypeDetails)
                 .withSummonsApprovalRequired(false)
                 .build();
 
@@ -1672,13 +1683,23 @@ public class ApplicationAggregateTest {
         assertThat(eventStream.get(0).getClass().getName(), is("uk.gov.justice.core.courts.SendNotificationForApplicationInitiated"));
         final SendNotificationForApplicationInitiated event = (SendNotificationForApplicationInitiated) eventStream.get(0);
         assertThat(event.getCourtApplication().getId(), is(initiateCourtApplicationProceedings.getCourtApplication().getId()));
-
+        assertThat(event.getBookingTypeDetails(), is(expectedDetails));
     }
 
-    @Test
-    public void shouldRaiseAutoNotificationEvent() {
+    private static Stream<Arguments> creationNoticeBookings() {
+        return Stream.of(
+                Arguments.of(null, null, null),
+                Arguments.of("VIDCVP", VIDEO_DETAILS, VIDEO_DETAILS),
+                Arguments.of("Video", VIDEO_DETAILS, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("autoNoticeBookings")
+    public void shouldRaiseAutoNotificationEvent(final String bookingType, final BookingTypeDetails bookingTypeDetails,
+                                                 final NoticeHearing noticeHearing, final boolean expectBooking) {
 
         final UUID applicationId = randomUUID();
+        final UUID creationHearingId = randomUUID();
         final InitiateCourtApplicationProceedings initiateCourtApplicationProceedings = InitiateCourtApplicationProceedings
                 .initiateCourtApplicationProceedings()
                 .withCourtApplication(courtApplication()
@@ -1686,9 +1707,11 @@ public class ApplicationAggregateTest {
                         .withCourtApplicationCases(singletonList(courtApplicationCase().withProsecutionCaseIdentifier(ProsecutionCaseIdentifier.prosecutionCaseIdentifier().withCaseURN(STRING.next()).build()).withIsSJP(true).build()))
                         .withType(courtApplicationType().withLinkType(LINKED).build())
                         .build())
-                .withCourtHearing(CourtHearingRequest.courtHearingRequest().build())
+                .withCourtHearing(CourtHearingRequest.courtHearingRequest().withId(creationHearingId).withBookingType(bookingType).build())
+                .withBookingTypeDetails(bookingTypeDetails)
                 .withSummonsApprovalRequired(false)
                 .build();
+        final UUID noticeHearingId = noticeHearing == NoticeHearing.CREATION ? creationHearingId : noticeHearing == NoticeHearing.OTHER ? randomUUID() : null;
 
         aggregate.initiateCourtApplicationProceedings(initiateCourtApplicationProceedings, true, false);
 
@@ -1713,11 +1736,25 @@ public class ApplicationAggregateTest {
 
         final List<Object> eventStream = aggregate.sendNotificationForAutoApplication(sendNotificationForAutoApplicationInitiated.getCourtApplication(),
                 sendNotificationForAutoApplicationInitiated.getCourtCentre(), sendNotificationForAutoApplicationInitiated.getJurisdictionType()
-                , sendNotificationForAutoApplicationInitiated.getHearingStartDateTime()).collect(toList());
+                , sendNotificationForAutoApplicationInitiated.getHearingStartDateTime(), noticeHearingId).collect(toList());
         assertThat(eventStream.size(), is(1));
         assertThat(eventStream.get(0).getClass().getName(), is("uk.gov.justice.core.courts.SendNotificationForAutoApplicationInitiated"));
         final SendNotificationForAutoApplicationInitiated event = (SendNotificationForAutoApplicationInitiated) eventStream.get(0);
         assertThat(event.getCourtApplication().getId(), is(initiateCourtApplicationProceedings.getCourtApplication().getId()));
+        assertThat(event.getHearingId(), is(noticeHearingId));
+        assertThat(event.getBookingType(), is(expectBooking ? bookingType : null));
+        assertThat(event.getBookingTypeDetails(), is(expectBooking ? bookingTypeDetails : null));
+    }
+
+    private static Stream<Arguments> autoNoticeBookings() {
+        return Stream.of(
+                Arguments.of(null, null, NoticeHearing.CREATION, false),
+                Arguments.of("TELCVP", TELEPHONE_DETAILS, NoticeHearing.CREATION, true),
+                Arguments.of("VIDCVP", VIDEO_DETAILS, NoticeHearing.CREATION, true),
+                Arguments.of("TELCVP", TELEPHONE_DETAILS, NoticeHearing.OTHER, false),
+                Arguments.of("TELCVP", TELEPHONE_DETAILS, NoticeHearing.UNKNOWN, false),
+                Arguments.of("Video", VIDEO_DETAILS, NoticeHearing.CREATION, false),
+                Arguments.of("TELCVP", null, NoticeHearing.CREATION, false));
     }
 
     @Test
@@ -1762,7 +1799,7 @@ public class ApplicationAggregateTest {
 
         final List<Object> eventStream = aggregate.sendNotificationForAutoApplication(sendNotificationForAutoApplicationInitiated.getCourtApplication(),
                 sendNotificationForAutoApplicationInitiated.getCourtCentre(), sendNotificationForAutoApplicationInitiated.getJurisdictionType()
-                , sendNotificationForAutoApplicationInitiated.getHearingStartDateTime()).collect(toList());
+                , sendNotificationForAutoApplicationInitiated.getHearingStartDateTime(), null).collect(toList());
         assertThat(eventStream.size(), is(1));
         assertThat(eventStream.get(0).getClass().getName(), is("uk.gov.justice.core.courts.SendNotificationForAutoApplicationInitiated"));
         final SendNotificationForAutoApplicationInitiated event = (SendNotificationForAutoApplicationInitiated) eventStream.get(0);

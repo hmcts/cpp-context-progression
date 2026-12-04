@@ -177,7 +177,8 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
     @Handles("progression.command.initiate-court-proceedings-for-application")
     public void initiateCourtApplicationProceedings(final Envelope<InitiateCourtApplicationProceedings> initiateCourtApplicationProceedingsEnv) throws EventStreamException {
         if (LOGGER.isDebugEnabled()) {
-            LOGGER.debug("progression.command.initiate-court-proceedings-for-application {}", initiateCourtApplicationProceedingsEnv.payload());
+            // never log bookingTypeDetails (CVP credentials)
+            LOGGER.debug("progression.command.initiate-court-proceedings-for-application {}", withoutBookingTypeDetails(initiateCourtApplicationProceedingsEnv.payload()));
         }
 
         final boolean applicationReferredToNewHearing = isApplicationReferredToNewHearing(initiateCourtApplicationProceedingsEnv.payload());
@@ -237,15 +238,17 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
 
     @Handles("progression.command.send-notification-for-auto-application")
     public void sendNotificationForAutopplication(final Envelope<SendNotificationForAutoApplication> sendNotificationForAutoApplicationEnvelope) throws EventStreamException {
+        final SendNotificationForAutoApplication sendNotificationForAutoApplication = sendNotificationForAutoApplicationEnvelope.payload();
         if (LOGGER.isDebugEnabled()) {
-            LOGGER.debug("progression.command.send-notification-for-auto-application {}", sendNotificationForAutoApplicationEnvelope.payload());
+            LOGGER.debug("progression.command.send-notification-for-auto-application {}", sendNotificationForAutoApplication);
         }
 
-        final EventStream eventStream = eventSource.getStreamById(sendNotificationForAutoApplicationEnvelope.payload().getCourtApplication().getId());
+        final EventStream eventStream = eventSource.getStreamById(sendNotificationForAutoApplication.getCourtApplication().getId());
         final ApplicationAggregate applicationAggregate = aggregateService.get(eventStream, ApplicationAggregate.class);
 
-        final Stream<Object> events = applicationAggregate.sendNotificationForAutoApplication(sendNotificationForAutoApplicationEnvelope.payload().getCourtApplication(), sendNotificationForAutoApplicationEnvelope.payload().getCourtCentre(),
-                sendNotificationForAutoApplicationEnvelope.payload().getJurisdictionType(), sendNotificationForAutoApplicationEnvelope.payload().getHearingStartDateTime());
+        final Stream<Object> events = applicationAggregate.sendNotificationForAutoApplication(sendNotificationForAutoApplication.getCourtApplication(), sendNotificationForAutoApplication.getCourtCentre(),
+                sendNotificationForAutoApplication.getJurisdictionType(), sendNotificationForAutoApplication.getHearingStartDateTime(),
+                sendNotificationForAutoApplication.getHearingId());
         appendEventsToStream(sendNotificationForAutoApplicationEnvelope, eventStream, events);
 
     }
@@ -350,6 +353,16 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
         appendEventsToStream(updateApplicationDefendantEnvelope, eventStream, events);
     }
 
+    private static InitiateCourtApplicationProceedings withoutBookingTypeDetails(final InitiateCourtApplicationProceedings payload) {
+        if (isNull(payload.getBookingTypeDetails())) {
+            return payload;
+        }
+        return InitiateCourtApplicationProceedings.initiateCourtApplicationProceedings()
+                .withValuesFrom(payload)
+                .withBookingTypeDetails(null)
+                .build();
+    }
+
     private InitiateCourtApplicationProceedings rebuildInitiateCourtApplicationProceedings(final InitiateCourtApplicationProceedings initiateCourtProceedingsForApplication,
                                                                                            final boolean applicationReferredToNewHearing, final Envelope<InitiateCourtApplicationProceedings> envelope) {
         final boolean summonsApprovalRequired = isSummonsApprovalRequired(initiateCourtProceedingsForApplication.getBoxHearing(), initiateCourtProceedingsForApplication.getCourtApplication());
@@ -360,7 +373,8 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
                 .withIsAmended(initiateCourtProceedingsForApplication.getIsAmended())
                 .withOldApplicationId(initiateCourtProceedingsForApplication.getOldApplicationId())
                 .withIsWelshTranslationRequired(initiateCourtProceedingsForApplication.getIsWelshTranslationRequired())
-                .withIssueDate(initiateCourtProceedingsForApplication.getIssueDate());
+                .withIssueDate(initiateCourtProceedingsForApplication.getIssueDate())
+                .withBookingTypeDetails(initiateCourtProceedingsForApplication.getBookingTypeDetails());
 
         if (nonNull(initiateCourtProceedingsForApplication.getBoxHearing())) {
             initiateCourtProceedingsForApplicationBuilder

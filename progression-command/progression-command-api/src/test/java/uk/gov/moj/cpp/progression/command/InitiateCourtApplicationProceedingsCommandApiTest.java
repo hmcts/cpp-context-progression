@@ -5,10 +5,13 @@ import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,6 +32,8 @@ import javax.json.JsonObjectBuilder;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -37,6 +42,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 public class InitiateCourtApplicationProceedingsCommandApiTest {
+
+    private static final String CVP_LINK = "https://example.invalid/cvp/room-1";
+    private static final String CVP_NUMBER = "00000 000000";
+    private static final String CVP_PIN = "000000";
 
     @Mock
     private Sender sender;
@@ -319,6 +328,126 @@ public class InitiateCourtApplicationProceedingsCommandApiTest {
 
         verify(sender, times(1)).send(envelopeCaptor.capture());
         assertThat(envelopeCaptor.getValue().metadata().name(), is("progression.command.initiate-court-proceedings-for-application"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "VIDCVP, NULL, NULL, 000000",                     // video: link missing
+            "VIDCVP, https://example.invalid/cvp/room-1, NULL, NULL", // video: pin missing
+            "VIDCVP, '  ', NULL, 000000",                     // video: blank link counts as missing
+            "TELCVP, NULL, NULL, 000000",                     // telephone: number missing
+            "TELCVP, NULL, 00000 000000, NULL",               // telephone: pin missing
+            "TELCVP, NULL, 00000 000000, ' '",                // telephone: blank pin counts as missing
+            "TELCVP, https://example.invalid/cvp/room-1, NULL, 000000" // telephone: link is not a number
+    }, nullValues = "NULL")
+    public void shouldThrowBadRequestWhenMandatoryCvpDetailsAreMissing(final String bookingType, final String joiningLink,
+                                                                      final String telephoneNumber, final String pin) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("MC80527", bookingType, details(joiningLink, telephoneNumber, pin));
+        stubHasPermission(true);
+
+        final BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope));
+
+        assertCredentialsNotIn(exception.getMessage());
+        verify(sender, never()).send(any());
+    }
+
+    @Test
+    public void shouldThrowBadRequestWhenCvpDetailsAreAbsentAltogether() {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("MC80528", "TELCVP", null);
+        stubHasPermission(true);
+
+        assertThrows(BadRequestException.class,
+                () -> initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope));
+        verify(sender, never()).send(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"VIDCVP", "TELCVP", "NULL"}, nullValues = "NULL")
+    public void shouldThrowBadRequestWhenCvpBookingTypeOrDetailsAreUsedOnAnotherApplicationType(final String bookingType) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope("AP00503", bookingType,
+                details(CVP_LINK, CVP_NUMBER, CVP_PIN));
+        stubHasPermission(true);
+
+        final BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope));
+
+        assertCredentialsNotIn(exception.getMessage());
+        verify(sender, never()).send(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"MC80527, TELCVP", "MC80527, VIDCVP", "MC80528, TELCVP", "MC80528, VIDCVP", "MC80524, TELCVP", "MC80524, VIDCVP"})
+    public void shouldForwardValidCvpRequestAsSent(final String applicationTypeCode, final String bookingType) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope(applicationTypeCode, bookingType, "VIDCVP".equals(bookingType)
+                ? details(CVP_LINK, null, CVP_PIN)
+                : details(null, CVP_NUMBER, CVP_PIN));
+        stubHasPermission(true);
+
+        initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope);
+
+        assertThat(forwardedPayload(), equalTo(commandEnvelope.payloadAsJsonObject()));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"MC80527, NULL", "MC80527, Video", "AP00503, NULL", "AP00503, Video"}, nullValues = "NULL")
+    public void shouldForwardPayloadUnchangedWhenNoCvpBookingTypeAndNoDetails(final String applicationTypeCode, final String bookingType) {
+        final JsonEnvelope commandEnvelope = buildCvpEnvelope(applicationTypeCode, bookingType, null);
+        stubHasPermission(true);
+
+        initiateCourtApplicationProceedingsCommandApi.initiateCourtApplicationProceedings(commandEnvelope);
+
+        assertThat(forwardedPayload(), equalTo(commandEnvelope.payloadAsJsonObject()));
+    }
+
+    private JsonObject forwardedPayload() {
+        verify(sender, times(1)).send(envelopeCaptor.capture());
+        final DefaultEnvelope forwarded = envelopeCaptor.getValue();
+        assertThat(forwarded.metadata().name(), is("progression.command.initiate-court-proceedings-for-application"));
+        return (JsonObject) forwarded.payload();
+    }
+
+    private static void assertCredentialsNotIn(final String text) {
+        assertThat(text, not(containsString(CVP_LINK)));
+        assertThat(text, not(containsString(CVP_NUMBER)));
+        assertThat(text, not(containsString(CVP_PIN)));
+    }
+
+    private static JsonObject details(final String joiningLink, final String telephoneNumber, final String pin) {
+        final JsonObjectBuilder builder = createObjectBuilder();
+        if (joiningLink != null) {
+            builder.add("joiningLink", joiningLink);
+        }
+        if (telephoneNumber != null) {
+            builder.add("telephoneNumber", telephoneNumber);
+        }
+        if (pin != null) {
+            builder.add("pin", pin);
+        }
+        return builder.build();
+    }
+
+    /**
+     * A LINKED (case-linked) application, so the standalone hearing-type permission check does not apply.
+     */
+    private JsonEnvelope buildCvpEnvelope(final String applicationTypeCode, final String bookingType, final JsonObject bookingTypeDetails) {
+        final JsonObjectBuilder courtHearing = createObjectBuilder()
+                .add("hearingType", createObjectBuilder().add("id", randomUUID().toString()));
+        if (bookingType != null) {
+            courtHearing.add("bookingType", bookingType);
+        }
+        final JsonObjectBuilder payload = createObjectBuilder()
+                .add("courtApplication", createObjectBuilder()
+                        .add("id", randomUUID().toString())
+                        .add("type", createObjectBuilder()
+                                .add("id", randomUUID().toString())
+                                .add("code", applicationTypeCode)
+                                .add("linkType", "LINKED")))
+                .add("courtHearing", courtHearing);
+        if (bookingTypeDetails != null) {
+            payload.add("bookingTypeDetails", bookingTypeDetails);
+        }
+        return buildEnvelope(payload.build());
     }
 
     private JsonEnvelope buildStandaloneEnvelope(final String applicationTypeId, final String hearingTypeId) {
