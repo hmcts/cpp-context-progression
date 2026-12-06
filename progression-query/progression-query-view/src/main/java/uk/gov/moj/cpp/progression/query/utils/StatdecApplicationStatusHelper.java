@@ -11,6 +11,7 @@ import static uk.gov.moj.cpp.progression.domain.constant.ResultConstants.AASA;
 import static uk.gov.moj.cpp.progression.domain.constant.ResultConstants.AASD;
 import static uk.gov.moj.cpp.progression.domain.constant.ResultConstants.ACSD;
 import static uk.gov.moj.cpp.progression.domain.constant.ResultConstants.APA;
+import static uk.gov.moj.cpp.progression.domain.constant.ResultConstants.ASV;
 import static uk.gov.moj.cpp.progression.domain.constant.ResultConstants.AW;
 import static uk.gov.moj.cpp.progression.domain.constant.ResultConstants.DISM;
 import static uk.gov.moj.cpp.progression.domain.constant.ResultConstants.G;
@@ -98,6 +99,16 @@ public class StatdecApplicationStatusHelper {
                     AASD, StatdecApplicationLabelStatus.APPEAL_DISMISSED,
                     ACSD, StatdecApplicationLabelStatus.APPEAL_DISMISSED));
 
+    // an appeal resulted with ASV (sentence varied) alongside APA, AW/WDRN or DISM/AACD/AASD/ACSD gets a combined label.
+    private static final Map<UUID, StatdecApplicationLabelStatus> APPEAL_SENTENCE_VARIED_STATUS_MAP = Map.of(
+            DISM, StatdecApplicationLabelStatus.APPEAL_DISMISSED_SENTENCE_VARIED,
+            APA, StatdecApplicationLabelStatus.APPEAL_ABANDONED_SENTENCE_VARIED,
+            AW, StatdecApplicationLabelStatus.APPEAL_WITHDRAWN_SENTENCE_VARIED,
+            WDRN, StatdecApplicationLabelStatus.APPEAL_WITHDRAWN_SENTENCE_VARIED,
+            AACD, StatdecApplicationLabelStatus.APPEAL_DISMISSED_SENTENCE_VARIED,
+            AASD, StatdecApplicationLabelStatus.APPEAL_DISMISSED_SENTENCE_VARIED,
+            ACSD, StatdecApplicationLabelStatus.APPEAL_DISMISSED_SENTENCE_VARIED);
+
     private StatdecApplicationStatusHelper() {
     }
 
@@ -132,10 +143,21 @@ public class StatdecApplicationStatusHelper {
         if (applicationResults.isEmpty()) {
             return StatdecApplicationLabelStatus.LODGED;
         }
-        final Map<UUID, StatdecApplicationLabelStatus> resultStatuses = RESULT_STATUS_MAP.get(category);
-        return applicationResults.stream()
+        final List<UUID> resultTypeIds = applicationResults.stream()
                 .map(JudicialResult::getJudicialResultTypeId)
                 .filter(Objects::nonNull)
+                .toList();
+        return firstMappedStatus(resultTypeIds, statusMapFor(category, resultTypeIds));
+    }
+
+    private static Map<UUID, StatdecApplicationLabelStatus> statusMapFor(final StatdecApplicationCategory category, final List<UUID> resultTypeIds) {
+        final boolean appealSentenceVaried = category == StatdecApplicationCategory.APPEAL && resultTypeIds.contains(ASV)
+                && resultTypeIds.stream().anyMatch(APPEAL_SENTENCE_VARIED_STATUS_MAP::containsKey);
+        return appealSentenceVaried ? APPEAL_SENTENCE_VARIED_STATUS_MAP : RESULT_STATUS_MAP.get(category);
+    }
+
+    private static StatdecApplicationLabelStatus firstMappedStatus(final List<UUID> resultTypeIds, final Map<UUID, StatdecApplicationLabelStatus> resultStatuses) {
+        return resultTypeIds.stream()
                 .map(resultStatuses::get)
                 .filter(Objects::nonNull)
                 .findFirst()
