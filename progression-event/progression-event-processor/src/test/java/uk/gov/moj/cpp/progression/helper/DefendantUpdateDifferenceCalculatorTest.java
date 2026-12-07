@@ -1,14 +1,23 @@
 package uk.gov.moj.cpp.progression.helper;
 
+import static java.time.ZoneOffset.UTC;
+import static java.util.UUID.nameUUIDFromBytes;
+import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static uk.gov.justice.core.courts.CustodialEstablishment.custodialEstablishment;
+import static uk.gov.justice.core.courts.DefendantUpdate.defendantUpdate;
+import static uk.gov.justice.core.courts.Person.person;
+import static uk.gov.justice.core.courts.PersonDefendant.personDefendant;
 
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.AssociatedPerson;
+import uk.gov.justice.core.courts.CustodialEstablishment;
 import uk.gov.justice.core.courts.DefendantUpdate;
 import uk.gov.justice.core.courts.Gender;
 import uk.gov.justice.core.courts.Person;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -158,4 +167,60 @@ class DefendantUpdateDifferenceCalculatorTest {
         assertThat(associatedPersons.size(), is(0));
     }
 
+    @Test
+    public void shouldCarryCustodialEstablishmentLastUpdatedToMatchedDefendantWhenThePrisonChanges() {
+        final ZonedDateTime previousLastUpdated = ZonedDateTime.of(2026, 1, 15, 10, 30, 0, 0, UTC);
+        final ZonedDateTime nextLastUpdated = ZonedDateTime.of(2026, 3, 1, 9, 0, 0, 0, UTC);
+        final ZonedDateTime matchedLastUpdated = ZonedDateTime.of(2025, 11, 20, 16, 45, 0, 0, UTC);
+        final CustodialEstablishment prisonB = prison("Prison B", nextLastUpdated);
+
+        final DefendantUpdate matchedDefendantUpdate = new DefendantUpdateDifferenceCalculator(
+                defendantUpdateWith(prison("Prison A", previousLastUpdated)),
+                defendantUpdateWith(prisonB),
+                defendantUpdateWith(prison("Prison A", matchedLastUpdated))
+        ).calculateDefendantUpdate();
+
+        final CustodialEstablishment custodialEstablishment = matchedDefendantUpdate.getPersonDefendant().getCustodialEstablishment();
+        assertThat(custodialEstablishment.getId(), is(prisonB.getId()));
+        assertThat(custodialEstablishment.getName(), is("Prison B"));
+        assertThat(custodialEstablishment.getLastUpdated(), is(nextLastUpdated));
+    }
+
+    @Test
+    public void shouldKeepMatchedDefendantCustodialEstablishmentLastUpdatedWhenThePrisonIsUnchanged() {
+        final ZonedDateTime originalLastUpdated = ZonedDateTime.of(2026, 1, 15, 10, 30, 0, 0, UTC);
+        final ZonedDateTime matchedLastUpdated = ZonedDateTime.of(2025, 11, 20, 16, 45, 0, 0, UTC);
+        final CustodialEstablishment prisonA = prison("Prison A", originalLastUpdated);
+        final CustodialEstablishment matchedPrison = prison("Prison C", matchedLastUpdated);
+
+        final DefendantUpdate matchedDefendantUpdate = new DefendantUpdateDifferenceCalculator(
+                defendantUpdateWith(prisonA),
+                defendantUpdateWith(prisonA),
+                defendantUpdateWith(matchedPrison)
+        ).calculateDefendantUpdate();
+
+        final CustodialEstablishment custodialEstablishment = matchedDefendantUpdate.getPersonDefendant().getCustodialEstablishment();
+        assertThat(custodialEstablishment.getId(), is(matchedPrison.getId()));
+        assertThat(custodialEstablishment.getLastUpdated(), is(matchedLastUpdated));
+    }
+
+    private static DefendantUpdate defendantUpdateWith(final CustodialEstablishment custodialEstablishment) {
+        return defendantUpdate()
+                .withId(randomUUID())
+                .withProsecutionCaseId(randomUUID())
+                .withPersonDefendant(personDefendant()
+                        .withPersonDetails(person().build())
+                        .withCustodialEstablishment(custodialEstablishment)
+                        .build())
+                .build();
+    }
+
+    private static CustodialEstablishment prison(final String name, final ZonedDateTime lastUpdated) {
+        return custodialEstablishment()
+                .withId(nameUUIDFromBytes(name.getBytes()))
+                .withName(name)
+                .withCustody("Prison")
+                .withLastUpdated(lastUpdated)
+                .build();
+    }
 }

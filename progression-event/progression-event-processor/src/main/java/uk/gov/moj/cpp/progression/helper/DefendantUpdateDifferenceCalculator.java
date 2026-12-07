@@ -305,6 +305,7 @@ public class DefendantUpdateDifferenceCalculator {
                 .withCustody(newValue(custodialEstablishmentFunction.andThen(CustodialEstablishment::getCustody)))
                 .withId(newValue(custodialEstablishmentFunction.andThen(CustodialEstablishment::getId)))
                 .withName(newValue(custodialEstablishmentFunction.andThen(CustodialEstablishment::getName)))
+                .withLastUpdated(newValue(custodialEstablishmentFunction.andThen(CustodialEstablishment::getLastUpdated)))
                 .build();
     }
 

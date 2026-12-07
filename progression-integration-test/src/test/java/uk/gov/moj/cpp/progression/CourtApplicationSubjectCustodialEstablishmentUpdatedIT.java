@@ -5,6 +5,7 @@ import uk.gov.moj.cpp.progression.util.ProsecutionCaseUpdateDefendantHelper;
 
 import java.util.UUID;
 
+import static com.jayway.jsonpath.JsonPath.read;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.withJsonPath;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.withoutJsonPath;
 import static java.util.Collections.emptyList;
@@ -14,6 +15,7 @@ import static org.hamcrest.CoreMatchers.allOf;
 import static org.hamcrest.CoreMatchers.anyOf;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
+import static org.hamcrest.CoreMatchers.notNullValue;
 import org.hamcrest.Matcher;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
@@ -70,6 +72,7 @@ public class CourtApplicationSubjectCustodialEstablishmentUpdatedIT extends Abst
 
 
     private static final String PUBLIC_HEARING_RESULTED = "public.hearing.resulted";
+    private static final String CASE_CUSTODIAL_ESTABLISHMENT_LAST_UPDATED = "$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.lastUpdated";
     private static final JmsMessageProducerClient messageProducerClientPublic = newPublicJmsMessageProducerClientProvider().getMessageProducerClient();
     private String hearingId;
     private String defendantId;
@@ -109,14 +112,17 @@ public class CourtApplicationSubjectCustodialEstablishmentUpdatedIT extends Abst
                 withoutJsonPath("$.prosecutionCase.defendants[0].isYouth"),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.name", is("HMP Croydon Category A")),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.custody", is("Prison")),
+                withJsonPath(CASE_CUSTODIAL_ESTABLISHMENT_LAST_UPDATED, notNullValue()),
         };
 
-        pollProsecutionCasesProgressionFor(caseId, defendantWithCustodialEstablishmentMatchers);
+        final String caseLastUpdated = read(pollProsecutionCasesProgressionFor(caseId, defendantWithCustodialEstablishmentMatchers), CASE_CUSTODIAL_ESTABLISHMENT_LAST_UPDATED);
 
+        // the application subject carries the same lastUpdated as the case defendant
         final Matcher[] custodyEstablishmentDefendantUpdatedMatchersForApplication = {
                 withJsonPath("$.courtApplication.id", is(courtApplicationId)),
                 withJsonPath("$.courtApplication.subject.masterDefendant.personDefendant.custodialEstablishment.name", is("HMP Croydon Category A")),
                 withJsonPath("$.courtApplication.subject.masterDefendant.personDefendant.custodialEstablishment.custody", is("Prison")),
+                withJsonPath("$.courtApplication.subject.masterDefendant.personDefendant.custodialEstablishment.lastUpdated", is(caseLastUpdated)),
         };
 
         pollForApplication(courtApplicationId, custodyEstablishmentDefendantUpdatedMatchersForApplication);

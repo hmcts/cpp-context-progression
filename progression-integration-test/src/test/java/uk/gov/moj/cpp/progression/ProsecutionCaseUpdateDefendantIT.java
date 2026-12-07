@@ -11,6 +11,7 @@ import java.time.LocalDate;
 
 import javax.json.JsonObject;
 
+import static com.jayway.jsonpath.JsonPath.read;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.withJsonPath;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.withoutJsonPath;
 import static java.lang.String.format;
@@ -21,6 +22,7 @@ import static org.hamcrest.CoreMatchers.anyOf;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
+import static org.hamcrest.CoreMatchers.notNullValue;
 import org.hamcrest.Matcher;
 import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +49,7 @@ public class ProsecutionCaseUpdateDefendantIT extends AbstractIT {
 
     private static final String PUBLIC_LISTING_HEARING_CONFIRMED = "public.listing.hearing-confirmed";
     private static final String PROGRESSION_QUERY_CASE_LSM_INFO = "application/vnd.progression.query.case-lsm-info+json";
+    private static final String CUSTODIAL_ESTABLISHMENT_LAST_UPDATED = "$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.lastUpdated";
     ProsecutionCaseUpdateDefendantHelper helper;
     private String caseId;
     private String defendantId;
@@ -109,15 +112,17 @@ public class ProsecutionCaseUpdateDefendantIT extends AbstractIT {
                 withoutJsonPath("$.prosecutionCase.defendants[0].isYouth"),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.policeBailConditions", is(policeBailConditions)),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.policeBailStatus.id", is("2593cf09-ace0-4b7d-a746-0703a29f33b5")),
-                withJsonPath("$.prosecutionCase.defendants[0].personDefendant.policeBailStatus.description", is("Remanded into Custody"))
+                withJsonPath("$.prosecutionCase.defendants[0].personDefendant.policeBailStatus.description", is("Remanded into Custody")),
+                withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.name", is("HMP Belmarsh")),
+                withJsonPath(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED, notNullValue())
         };
 
-        pollProsecutionCasesProgressionFor(caseId, defendantUpdatedMatchers);
+        final String belmarshLastUpdated = read(pollProsecutionCasesProgressionFor(caseId, defendantUpdatedMatchers), CUSTODIAL_ESTABLISHMENT_LAST_UPDATED);
 
         // when
         helper.updateDefendantWithCustody();
 
-        // then
+        // then: the prison changed, so lastUpdated is stamped again
         defendantUpdatedMatchers = new Matcher[]{
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.personDetails.firstName", is("updatedName")),
                 withJsonPath("$.prosecutionCase.defendants[0].pncId", is("1234567")),
@@ -125,6 +130,7 @@ public class ProsecutionCaseUpdateDefendantIT extends AbstractIT {
                 withoutJsonPath("$.prosecutionCase.defendants[0].isYouth"),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.name", is("HMP Croydon Category A")),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.custody", is("Prison")),
+                withJsonPath(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED, allOf(notNullValue(), not(belmarshLastUpdated))),
         };
         pollProsecutionCasesProgressionFor(caseId, defendantUpdatedMatchers);
 
@@ -134,8 +140,21 @@ public class ProsecutionCaseUpdateDefendantIT extends AbstractIT {
 
         helper.updateDefendantWithHearingLanguageNeeds("ENGLISH");
 
-        final Matcher[] matchers = {withJsonPath("$.prosecutionCase.defendants[0].personDefendant.personDetails.hearingLanguageNeeds", is("ENGLISH"))};
-        pollProsecutionCasesProgressionFor(caseId, matchers);
+        final Matcher[] matchers = {
+                withJsonPath("$.prosecutionCase.defendants[0].personDefendant.personDetails.hearingLanguageNeeds", is("ENGLISH")),
+                withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.name", is("HMP Belmarsh")),
+                withJsonPath(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED, notNullValue())
+        };
+        final String lastUpdatedBeforeAddressChange = read(pollProsecutionCasesProgressionFor(caseId, matchers), CUSTODIAL_ESTABLISHMENT_LAST_UPDATED);
+
+        // when: a save that leaves the prison unchanged
+        helper.updateDefendantWithAddressInfo("NN7 7NN");
+
+        // then: the stored lastUpdated is kept
+        pollProsecutionCasesProgressionFor(caseId,
+                withJsonPath("$.prosecutionCase.defendants[0].personDefendant.personDetails.address.postcode", is("NN7 7NN")),
+                withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.name", is("HMP Belmarsh")),
+                withJsonPath(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED, is(lastUpdatedBeforeAddressChange)));
     }
 
     @Test
@@ -195,14 +214,18 @@ public class ProsecutionCaseUpdateDefendantIT extends AbstractIT {
                 withoutJsonPath("$.prosecutionCase.defendants[0].isYouth"),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.name", is("HMP Croydon Category A")),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.custody", is("Prison")),
+                withJsonPath(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED, notNullValue()),
         };
 
+        final String sourceLastUpdated = read(pollProsecutionCasesProgressionFor(prosecutionCaseId_1, defendantUpdatedMatchers), CUSTODIAL_ESTABLISHMENT_LAST_UPDATED);
+
+        // the matched case gets the source case's lastUpdated, not a new one
         final Matcher[] custodyEstablishmentDefendantUpdatedMatchers = new Matcher[]{
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.name", is("HMP Croydon Category A")),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.custody", is("Prison")),
+                withJsonPath(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED, is(sourceLastUpdated)),
         };
 
-        pollProsecutionCasesProgressionFor(prosecutionCaseId_1, defendantUpdatedMatchers);
         pollProsecutionCasesProgressionFor(prosecutionCaseId_2, custodyEstablishmentDefendantUpdatedMatchers);
     }
 
@@ -268,14 +291,18 @@ public class ProsecutionCaseUpdateDefendantIT extends AbstractIT {
                 withoutJsonPath("$.prosecutionCase.defendants[0].isYouth"),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.name", is("HMP Croydon Category A")),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.custody", is("Prison")),
+                withJsonPath(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED, notNullValue()),
         };
 
+        final String sourceLastUpdated = read(pollProsecutionCasesProgressionFor(matchedCaseId_1, defendantUpdatedMatchers), CUSTODIAL_ESTABLISHMENT_LAST_UPDATED);
+
+        // every matched case gets the source case's lastUpdated, not a new one
         final Matcher[] custodyEstablishmentDefendantUpdatedMatchers = new Matcher[]{
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.name", is("HMP Croydon Category A")),
                 withJsonPath("$.prosecutionCase.defendants[0].personDefendant.custodialEstablishment.custody", is("Prison")),
+                withJsonPath(CUSTODIAL_ESTABLISHMENT_LAST_UPDATED, is(sourceLastUpdated)),
         };
 
-        pollProsecutionCasesProgressionFor(matchedCaseId_1, defendantUpdatedMatchers);
         pollProsecutionCasesProgressionFor(matchedCaseId_2, custodyEstablishmentDefendantUpdatedMatchers);
         pollProsecutionCasesProgressionFor(matchedCaseId_3, custodyEstablishmentDefendantUpdatedMatchers);
     }

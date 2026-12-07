@@ -1,6 +1,7 @@
 package uk.gov.moj.cpp.progression.domain.aggregate.utils;
 
 import static java.lang.Boolean.TRUE;
+import static java.time.ZoneOffset.UTC;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static java.util.UUID.randomUUID;
@@ -12,10 +13,16 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.gov.justice.core.courts.BailStatus.bailStatus;
+import static uk.gov.justice.core.courts.Defendant.defendant;
+import static uk.gov.justice.core.courts.Person.person;
+import static uk.gov.justice.core.courts.PersonDefendant.personDefendant;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
+import static uk.gov.moj.cpp.progression.domain.aggregate.utils.DefendantHelper.getDefendant;
+import static uk.gov.moj.cpp.progression.events.CustodialEstablishment.custodialEstablishment;
 
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.ContactNumber;
+import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.DefendantJudicialResult;
 import uk.gov.justice.core.courts.Ethnicity;
 import uk.gov.justice.core.courts.Gender;
@@ -30,8 +37,10 @@ import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
 import uk.gov.justice.core.courts.ReportingRestriction;
 import uk.gov.justice.progression.courts.OffencesForDefendantChanged;
+import uk.gov.moj.cpp.progression.events.CustodialEstablishment;
 
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -631,5 +640,27 @@ public class DefendantHelperTest {
                 .build();
     }
 
+    @Test
+    public void shouldKeepCustodialEstablishmentLastUpdatedWhenOverridingFromTheStoredEstablishment() {
+        final ZonedDateTime lastUpdated = ZonedDateTime.of(2026, 2, 10, 14, 0, 0, 0, UTC);
+        final UUID prisonId = randomUUID();
+        final Defendant defendant = defendant()
+                .withId(randomUUID())
+                .withPersonDefendant(personDefendant()
+                        .withPersonDetails(person().build())
+                        .build())
+                .build();
+        final CustodialEstablishment storedCustodialEstablishment = custodialEstablishment()
+                .withId(prisonId)
+                .withName("Prison A")
+                .withCustody("Prison")
+                .withLastUpdated(lastUpdated)
+                .build();
 
+        final Defendant result = getDefendant(defendant, emptyList(), false, storedCustodialEstablishment);
+
+        final uk.gov.justice.core.courts.CustodialEstablishment custodialEstablishment = result.getPersonDefendant().getCustodialEstablishment();
+        assertThat(custodialEstablishment.getId(), is(prisonId));
+        assertThat(custodialEstablishment.getLastUpdated(), is(lastUpdated));
+    }
 }
