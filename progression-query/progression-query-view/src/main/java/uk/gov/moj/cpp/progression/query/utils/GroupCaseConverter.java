@@ -6,6 +6,7 @@ import static uk.gov.moj.cpp.progression.query.view.service.HearingAtAGlanceServ
 
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.Defendant;
+import uk.gov.justice.core.courts.Organisation;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.ProsecutionCaseIdentifier;
@@ -95,6 +96,11 @@ public class GroupCaseConverter {
             }
             if (personDetails.getAddress() != null) {
                 builder.add(ADDRESS, toAddressJson(personDetails.getAddress()));
+            }
+        } else if (defendant.getLegalEntityDefendant() != null) {
+            final Organisation organisation = defendant.getLegalEntityDefendant().getOrganisation();
+            if (organisation != null && organisation.getAddress() != null) {
+                builder.add(ADDRESS, toAddressJson(organisation.getAddress()));
             }
         }
     }
