@@ -13,19 +13,19 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.repository.ApplicationNoteRepo
 import java.util.List;
 import java.util.UUID;
 
-import javax.inject.Inject;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.apache.deltaspike.testcontrol.api.junit.CdiTestRunner;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-
-@RunWith(CdiTestRunner.class)
-public class ApplicationNoteRepositoryTest {
+public class ApplicationNoteRepositoryTest extends BaseJpaRepositoryTest {
 
     private static final UUID APPLICATION_ID = randomUUID();
-    @Inject
     private ApplicationNoteRepository applicationNoteRepository;
 
+    @BeforeEach
+    void createRepositoriesWithATestEntityManager() {
+        applicationNoteRepository = new ApplicationNoteRepository();
+        hibernateTestEntityManagerProvider.injectEntityManagerInto(applicationNoteRepository);
+    }
 
     @Test
     public void shouldSaveAndReadApplicationNoteAndOrderByCreatedDateDesc() {

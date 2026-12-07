@@ -13,17 +13,18 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
-import javax.inject.Inject;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.apache.deltaspike.testcontrol.api.junit.CdiTestRunner;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+public class COTRDefendantRepositoryTest extends BaseJpaRepositoryTest {
 
-@RunWith(CdiTestRunner.class)
-public class COTRDefendantRepositoryTest {
-
-    @Inject
     private COTRDefendantRepository cotrDefendantRepository;
+
+    @BeforeEach
+    void createRepositoriesWithATestEntityManager() {
+        cotrDefendantRepository = new COTRDefendantRepository();
+        hibernateTestEntityManagerProvider.injectEntityManagerInto(cotrDefendantRepository);
+    }
 
     @Test
     public void shouldSaveAndReadCOTRDefendant() {

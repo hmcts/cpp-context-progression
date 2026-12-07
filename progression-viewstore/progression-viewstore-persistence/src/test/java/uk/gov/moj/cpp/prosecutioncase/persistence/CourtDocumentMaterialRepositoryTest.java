@@ -1,6 +1,5 @@
 package uk.gov.moj.cpp.prosecutioncase.persistence;
 
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -10,18 +9,18 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CourtDocumentMateri
 import java.util.ArrayList;
 import java.util.UUID;
 
-import javax.inject.Inject;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.apache.deltaspike.testcontrol.api.junit.CdiTestRunner;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+public class CourtDocumentMaterialRepositoryTest extends BaseJpaRepositoryTest {
 
-@RunWith(CdiTestRunner.class)
-public class CourtDocumentMaterialRepositoryTest {
-
-    @Inject
     private CourtDocumentMaterialRepository repository;
 
+    @BeforeEach
+    void createRepositoriesWithATestEntityManager() {
+        repository = new CourtDocumentMaterialRepository();
+        hibernateTestEntityManagerProvider.injectEntityManagerInto(repository);
+    }
 
     @Test
     public void shouldFindByCourtDocumentId() {

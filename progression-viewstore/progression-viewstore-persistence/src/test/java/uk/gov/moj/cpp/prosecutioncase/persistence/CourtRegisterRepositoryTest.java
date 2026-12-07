@@ -13,32 +13,31 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
-import javax.inject.Inject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.apache.deltaspike.testcontrol.api.junit.CdiTestRunner;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+public class CourtRegisterRepositoryTest extends BaseJpaRepositoryTest {
 
-@RunWith(CdiTestRunner.class)
-public class CourtRegisterRepositoryTest {
     private static final UUID COURT_CENTRE_ID = randomUUID();
     private static final UUID HEARING_ID = randomUUID();
     private static final ZonedDateTime REGISTER_TIME_1 = ZonedDateTime.now();
     private static final ZonedDateTime REGISTER_TIME_2 = ZonedDateTime.now().plusHours(1);
 
-    @Inject
     private CourtRegisterRequestRepository courtRegisterRequestRepository;
 
+    @BeforeEach
+    void createRepositoriesWithATestEntityManager() {
+        courtRegisterRequestRepository = new CourtRegisterRequestRepository();
+        hibernateTestEntityManagerProvider.injectEntityManagerInto(courtRegisterRequestRepository);
+    }
 
-    @Before
+    @BeforeEach
     public void setUp() {
         courtRegisterRequestRepository.save(createCourtRegister(REGISTER_TIME_1));
         courtRegisterRequestRepository.save(createCourtRegister(REGISTER_TIME_2));
     }
-
-    @After
+    @AfterEach
     public void tearDown() {
         List<CourtRegisterRequestEntity> courtRegisterRequestEntities = courtRegisterRequestRepository.findAll();
         courtRegisterRequestEntities.forEach(cr -> courtRegisterRequestRepository.remove(cr));

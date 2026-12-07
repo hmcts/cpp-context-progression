@@ -11,19 +11,19 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CaseNoteRepository;
 import java.util.List;
 import java.util.UUID;
 
-import javax.inject.Inject;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.apache.deltaspike.testcontrol.api.junit.CdiTestRunner;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-
-@RunWith(CdiTestRunner.class)
-public class CaseNoteRepositoryTest {
+public class CaseNoteRepositoryTest extends BaseJpaRepositoryTest  {
 
     private static final UUID CASE_ID = randomUUID();
-    @Inject
     private CaseNoteRepository caseNoteRepository;
 
+    @BeforeEach
+    void createRepositoriesWithATestEntityManager() {
+        caseNoteRepository = new CaseNoteRepository();
+        hibernateTestEntityManagerProvider.injectEntityManagerInto(caseNoteRepository);
+    }
 
     @Test
     public void shouldSaveAndReadACaseNoteAndOrderByCreatedDateDesc() {
