@@ -7,6 +7,7 @@ import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
+import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -61,6 +62,7 @@ import uk.gov.justice.services.test.utils.core.enveloper.EnveloperFactory;
 import uk.gov.moj.cpp.progression.common.CourtApplicationPartyType;
 import uk.gov.moj.cpp.progression.domain.PostalAddress;
 import uk.gov.moj.cpp.progression.domain.PostalAddressee;
+import uk.gov.moj.cpp.progression.domain.PostalHearingCourtDetails;
 import uk.gov.moj.cpp.progression.domain.PostalDefendant;
 import uk.gov.moj.cpp.progression.domain.PostalNotification;
 import uk.gov.moj.cpp.progression.service.dto.PostalNotificationDetails;
@@ -85,6 +87,8 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.powermock.reflect.Whitebox;
+import uk.gov.moj.cpp.progression.common.BookingTypeDetails;
+import uk.gov.moj.cpp.progression.service.dto.CvpBooking;
 
 @ExtendWith(MockitoExtension.class)
 public class PostalServiceTest {
@@ -94,6 +98,9 @@ public class PostalServiceTest {
     private final ZonedDateTime hearingDateTime = ZonedDateTime.now(ZoneId.of("UTC"));
     public static final UUID APPLICATION_DOCUMENT_TYPE_ID = UUID.fromString("460fa7ce-c002-11e8-a355-529269fb1459");
     private final String PROGRESSION_CREATE_DOCUMENT = "progression.command.create-court-document";
+    private static final String CVP_NUMBER = "00000 000000";
+    private static final String CVP_LINK = "https://example.invalid/cvp/room-1";
+    private static final String CVP_PIN = "000000";
 
     @Spy
     private final ObjectToJsonObjectConverter objectToJsonObjectConverter = new ObjectToJsonObjectConverter(new ObjectMapperProducer().objectMapper());
@@ -162,7 +169,7 @@ public class PostalServiceTest {
                 null,
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
         postalService.sendPostalNotification(envelope, courtApplication.getId(), postalNotification, caseId, null);
 
         verify(sender).send(argThat(jsonEnvelope(
@@ -218,7 +225,7 @@ public class PostalServiceTest {
                 null,
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
 
         assertThat(postalNotification.getIssueDate(), is(LocalDate.now()));
 
@@ -274,7 +281,7 @@ public class PostalServiceTest {
                 null,
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
         postalService.sendPostalNotificationAaag(envelope, courtApplication.getId(), null, materialId, null);
 
         verify(sender).send(argThat(jsonEnvelope(
@@ -329,7 +336,7 @@ public class PostalServiceTest {
                 null,
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                true, false, orderedDate);
+                true, false, orderedDate, null);
 
         assertThat(postalNotification.getAmendmentDate(), notNullValue());
 
@@ -386,7 +393,7 @@ public class PostalServiceTest {
                 null,
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
         postalService.sendPostalNotification(envelope, courtApplication.getId(), postalNotification, caseId, null);
 
         verify(sender).send(argThat(jsonEnvelope(
@@ -464,9 +471,15 @@ public class PostalServiceTest {
                 localJusticeArea,
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, applicationParticulars, courtApplication, applicant, EMPTY,
-                PostalAddressee.builder().build(), null, orderedDate);
+                PostalAddressee.builder().build(), null, orderedDate,
+                CvpBooking.of("TELCVP", BookingTypeDetails.bookingTypeDetails().withTelephoneNumber(CVP_NUMBER).withPin(CVP_PIN).build()).orElseThrow());
 
         verifyMagistratesCourt(postalNotification.getLjaCode(), postalNotification.getLjaName());
+        final PostalHearingCourtDetails hearingCourtDetails = postalNotification.getHearingCourtDetails();
+        assertThat(hearingCourtDetails.getBookingType(), is("TELCVP"));
+        assertThat(hearingCourtDetails.getTelephoneNumber(), is(CVP_NUMBER));
+        assertThat(hearingCourtDetails.getPin(), is(CVP_PIN));
+        assertThat(hearingCourtDetails.getJoiningLink(), is(nullValue()));
     }
 
     @Test
@@ -532,9 +545,11 @@ public class PostalServiceTest {
                 localJusticeArea,
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, applicationParticulars, courtApplication, applicant, EMPTY,
-                PostalAddressee.builder().build(), true, orderedDate);
+                PostalAddressee.builder().build(), true, orderedDate, null);
 
         verifyMagistratesCourtAmended(postalNotification.getLjaCode(), postalNotification.getLjaName(), postalNotification.getAmendmentDate());
+        assertThat(postalNotification.getHearingCourtDetails().getBookingType(), is(nullValue()));
+        assertThat(postalNotification.getHearingCourtDetails().getPin(), is(nullValue()));
     }
 
     @Test
@@ -600,7 +615,7 @@ public class PostalServiceTest {
                 localJusticeArea,
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, applicationParticulars, courtApplication, applicant, EMPTY
-                , PostalAddressee.builder().build(), false, orderedDate);
+                , PostalAddressee.builder().build(), false, orderedDate, null);
 
         assertNull(postalNotification.getAmendmentDate());
         assertThat(postalNotification.getIssueDate(), is(orderedDate));
@@ -670,9 +685,15 @@ public class PostalServiceTest {
                 localJusticeArea,
                 courtApplication.getApplicant(),
                 JurisdictionType.CROWN, applicationParticulars, courtApplication, applicant, EMPTY,
-                PostalAddressee.builder().build(), null, orderedDate);
+                PostalAddressee.builder().build(), null, orderedDate,
+                CvpBooking.of("VIDCVP", BookingTypeDetails.bookingTypeDetails().withJoiningLink(CVP_LINK).withPin(CVP_PIN).build()).orElseThrow());
 
         verifyCrownCourt(postalNotification.getLjaCode(), postalNotification.getLjaName());
+        final PostalHearingCourtDetails hearingCourtDetails = postalNotification.getHearingCourtDetails();
+        assertThat(hearingCourtDetails.getBookingType(), is("VIDCVP"));
+        assertThat(hearingCourtDetails.getJoiningLink(), is(CVP_LINK));
+        assertThat(hearingCourtDetails.getPin(), is(CVP_PIN));
+        assertThat(hearingCourtDetails.getTelephoneNumber(), is(nullValue()));
 
     }
 
@@ -739,7 +760,7 @@ public class PostalServiceTest {
                 localJusticeArea,
                 courtApplication.getApplicant(),
                 JurisdictionType.CROWN, applicationParticulars, courtApplication, applicant, EMPTY,
-                PostalAddressee.builder().build(), true, orderedDate);
+                PostalAddressee.builder().build(), true, orderedDate, null);
 
         verifyCrownCourtAmended(postalNotification.getLjaCode(), postalNotification.getLjaName(), postalNotification.getAmendmentDate());
     }
@@ -807,7 +828,7 @@ public class PostalServiceTest {
                 localJusticeArea,
                 courtApplication.getApplicant(),
                 JurisdictionType.CROWN, applicationParticulars, courtApplication, applicant, EMPTY,
-                PostalAddressee.builder().build(), false, orderedDate);
+                PostalAddressee.builder().build(), false, orderedDate, null);
 
         assertNull(postalNotification.getAmendmentDate());
         assertThat(postalNotification.getIssueDate(), is(orderedDate));
@@ -872,7 +893,7 @@ public class PostalServiceTest {
                         .build(),
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
 
         assertThat(postalNotification.getIsWelsh(), is(false));
         assertThat(postalNotification.getIssueDate(), is(orderedDate));
@@ -954,7 +975,7 @@ public class PostalServiceTest {
                         .build(),
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
         postalService.sendPostalNotification(envelope, courtApplication.getId(), postalNotification, caseId, null);
 
         verify(sender).send(argThat(jsonEnvelope(
@@ -1033,7 +1054,7 @@ public class PostalServiceTest {
                         .build(),
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, true, orderedDate);
+                false, true, orderedDate, null);
 
         assertThat(postalNotification.getIsWelsh(), is(true));
         assertThat(postalNotification.getIssueDate(), is(orderedDate));
@@ -1116,7 +1137,7 @@ public class PostalServiceTest {
                         .build(),
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
         postalService.sendPostalNotification(envelope, courtApplication.getId(), postalNotification, caseId, null);
 
         verify(sender).send(argThat(jsonEnvelope(
@@ -1195,7 +1216,7 @@ public class PostalServiceTest {
                         .build(),
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
         postalService.sendPostalNotification(envelope, courtApplication.getId(), postalNotification, caseId, null);
 
         verify(sender).send(argThat(jsonEnvelope(
@@ -1273,7 +1294,7 @@ public class PostalServiceTest {
                         .build(),
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
         postalService.sendPostalNotification(envelope, courtApplication.getId(), postalNotification, caseId, null);
 
         verify(sender).send(argThat(jsonEnvelope(
@@ -1351,7 +1372,7 @@ public class PostalServiceTest {
                         .build(),
                 courtApplication.getApplicant(),
                 JurisdictionType.MAGISTRATES, courtApplication.getApplicationParticulars(), courtApplication, EMPTY,
-                false, false, orderedDate);
+                false, false, orderedDate, null);
         postalService.sendPostalNotification(envelope, courtApplication.getId(), postalNotification, caseId, null);
 
         verify(sender).send(argThat(jsonEnvelope(

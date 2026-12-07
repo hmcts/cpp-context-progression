@@ -1,5 +1,8 @@
 package uk.gov.moj.cpp.progression.processor;
 
+import uk.gov.moj.cpp.progression.service.dto.CvpBooking;
+import uk.gov.moj.cpp.progression.common.BookingTypeDetails;
+import static org.mockito.ArgumentMatchers.isNull;
 import static com.google.common.io.Resources.getResource;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.*;
 import static java.nio.charset.Charset.defaultCharset;
@@ -14,10 +17,13 @@ import static org.codehaus.groovy.runtime.InvokerHelper.asList;
 import static org.hamcrest.CoreMatchers.allOf;
 import static org.hamcrest.CoreMatchers.anyOf;
 import static org.hamcrest.CoreMatchers.equalTo;
+import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -52,7 +58,7 @@ import static uk.gov.justice.core.courts.InitiateCourtHearingAfterSummonsApprove
 import static uk.gov.justice.core.courts.MasterDefendant.masterDefendant;
 import static uk.gov.justice.core.courts.ProsecutionCase.prosecutionCase;
 import static uk.gov.justice.core.courts.ProsecutionCaseIdentifier.prosecutionCaseIdentifier;
-import static uk.gov.justice.core.courts.SendNotificationForApplication.sendNotificationForApplication;
+import static uk.gov.justice.core.courts.SendNotificationForApplicationInitiated.sendNotificationForApplicationInitiated;
 import static uk.gov.justice.core.courts.SummonsApprovedOutcome.summonsApprovedOutcome;
 import static uk.gov.justice.core.courts.SummonsRejectedOutcome.summonsRejectedOutcome;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
@@ -103,7 +109,7 @@ import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
 import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.PublicProgressionCourtApplicationSummonsRejected;
-import uk.gov.justice.core.courts.SendNotificationForApplication;
+import uk.gov.justice.core.courts.SendNotificationForApplicationInitiated;
 import uk.gov.justice.core.courts.SummonsRejectedOutcome;
 import uk.gov.justice.core.courts.SummonsTemplateType;
 import uk.gov.justice.core.courts.SummonsType;
@@ -153,6 +159,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -491,7 +498,7 @@ public class CourtApplicationProcessorTest {
     public void processSendNotificationForApplicationShouldNotThrowException() {
         //Given
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.send-notification-for-application-initiated");
-        SendNotificationForApplication sendNotificationForApplication = sendNotificationForApplication()
+        SendNotificationForApplicationInitiated sendNotificationForApplication = sendNotificationForApplicationInitiated()
                 .withCourtApplication(courtApplication()
                         .withApplicationReference(STRING.next())
                         .withId(randomUUID())
@@ -508,14 +515,14 @@ public class CourtApplicationProcessorTest {
 
         final JsonEnvelope event = envelopeFrom(metadataBuilder, payload);
 
-        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplication.class)).thenReturn(sendNotificationForApplication);
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplicationInitiated.class)).thenReturn(sendNotificationForApplication);
 
 
         courtApplicationProcessor.sendNotificationForApplication(event);
         ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
-        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
-        SendNotificationForApplication sendNotificationForApplicationWelshRequired = sendNotificationForApplication()
+        SendNotificationForApplicationInitiated sendNotificationForApplicationWelshRequired = sendNotificationForApplicationInitiated()
                 .withCourtApplication(courtApplication()
                         .withApplicationReference(STRING.next())
                         .withId(randomUUID())
@@ -528,15 +535,47 @@ public class CourtApplicationProcessorTest {
                         .build())
                 .build();
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"TELCVP, true, true", "INTER, true, false", "TELCVP, false, false"})
+    public void processSendNotificationForApplicationShouldPassOnlyACvpBookingToTheNotice(final String bookingType, final boolean withDetails, final boolean expectBooking) {
+        final MetadataBuilder metadataBuilder = getMetadata("progression.event.send-notification-for-application-initiated");
+        final SendNotificationForApplicationInitiated sendNotificationForApplication = sendNotificationForApplicationInitiated()
+                .withCourtApplication(courtApplication()
+                        .withApplicationReference(STRING.next())
+                        .withId(randomUUID())
+                        .build())
+                .withIsWelshTranslationRequired(false)
+                .withCourtHearing(courtHearingRequest()
+                        .withId(randomUUID())
+                        .withBookingType(bookingType)
+                        .withCourtCentre(CourtCentre.courtCentre().build())
+                        .withEarliestStartDateTime(ZonedDateTime.now())
+                        .build())
+                .withBookingTypeDetails(withDetails ? BookingTypeDetails.bookingTypeDetails().withTelephoneNumber("00000 000000").withPin("000000").build() : null)
+                .build();
+        final JsonEnvelope event = envelopeFrom(metadataBuilder, objectToJsonObjectConverter.convert(sendNotificationForApplication));
+        courtApplicationProcessor.sendNotificationForApplication(event);
+
+        final ArgumentCaptor<CvpBooking> cvpBookingCaptor = forClass(CvpBooking.class);
+        verify(notificationService).sendNotification(any(), any(), anyBoolean(), any(), any(), any(), any(), cvpBookingCaptor.capture());
+        if (expectBooking) {
+            assertThat(cvpBookingCaptor.getValue().getBookingType(), is("TELCVP"));
+            assertThat(cvpBookingCaptor.getValue().getTelephoneNumber(), is("00000 000000"));
+            assertThat(cvpBookingCaptor.getValue().getPin(), is("000000"));
+        } else {
+            assertThat(cvpBookingCaptor.getValue(), is(nullValue()));
+        }
     }
 
     @Test
     public void processSendNotificationForApplicationShouldNotSendNotificationWhenCourtRoomIsSet() {
         //Given
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.send-notification-for-application-initiated");
-        SendNotificationForApplication sendNotificationForApplication = sendNotificationForApplication()
+        SendNotificationForApplicationInitiated sendNotificationForApplication = sendNotificationForApplicationInitiated()
                 .withCourtApplication(courtApplication()
                         .withApplicationReference(STRING.next())
                         .withId(randomUUID())
@@ -553,14 +592,14 @@ public class CourtApplicationProcessorTest {
 
         final JsonEnvelope event = envelopeFrom(metadataBuilder, payload);
 
-        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplication.class)).thenReturn(sendNotificationForApplication);
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplicationInitiated.class)).thenReturn(sendNotificationForApplication);
 
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), any());
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), any());
 
     }
 
@@ -568,7 +607,7 @@ public class CourtApplicationProcessorTest {
     public void processSendNotificationForApplicationShouldSendNotificationWhenCourtRoomIsSetAndWeekCommencingDateIsSet() {
         //Given
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.send-notification-for-application-initiated");
-        SendNotificationForApplication sendNotificationForApplication = sendNotificationForApplication()
+        SendNotificationForApplicationInitiated sendNotificationForApplication = sendNotificationForApplicationInitiated()
                 .withCourtApplication(courtApplication()
                         .withApplicationReference(STRING.next())
                         .withId(randomUUID())
@@ -586,14 +625,14 @@ public class CourtApplicationProcessorTest {
 
         final JsonEnvelope event = envelopeFrom(metadataBuilder, payload);
 
-        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplication.class)).thenReturn(sendNotificationForApplication);
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplicationInitiated.class)).thenReturn(sendNotificationForApplication);
 
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
     }
 
@@ -601,7 +640,7 @@ public class CourtApplicationProcessorTest {
     public void processSendNotificationForApplicationShouldSendNotificationWhenCourtRoomIsNotSetAndWeekCommencingDateIsSet() {
         //Given
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.send-notification-for-application-initiated");
-        SendNotificationForApplication sendNotificationForApplication = sendNotificationForApplication()
+        SendNotificationForApplicationInitiated sendNotificationForApplication = sendNotificationForApplicationInitiated()
                 .withCourtApplication(courtApplication()
                         .withApplicationReference(STRING.next())
                         .withId(randomUUID())
@@ -619,14 +658,14 @@ public class CourtApplicationProcessorTest {
 
         final JsonEnvelope event = envelopeFrom(metadataBuilder, payload);
 
-        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplication.class)).thenReturn(sendNotificationForApplication);
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplicationInitiated.class)).thenReturn(sendNotificationForApplication);
 
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(1)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, times(2)).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), isNull());
 
     }
 
@@ -634,7 +673,7 @@ public class CourtApplicationProcessorTest {
     public void processDoNotSendNotificationForApplicationWhenCourtHearingRequestIsEmpty() {
         //Given
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.send-notification-for-application-initiated");
-        SendNotificationForApplication sendNotificationForApplication = sendNotificationForApplication()
+        SendNotificationForApplicationInitiated sendNotificationForApplication = sendNotificationForApplicationInitiated()
                 .withCourtApplication(courtApplication()
                         .withApplicationReference(STRING.next())
                         .withId(randomUUID())
@@ -647,10 +686,10 @@ public class CourtApplicationProcessorTest {
 
         final JsonEnvelope event = envelopeFrom(metadataBuilder, payload);
 
-        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplication.class)).thenReturn(sendNotificationForApplication);
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplicationInitiated.class)).thenReturn(sendNotificationForApplication);
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), any());
 
     }
 
@@ -660,7 +699,7 @@ public class CourtApplicationProcessorTest {
         final String applicationReference = STRING.next();
         //Given
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.send-notification-for-application-initiated");
-        SendNotificationForApplication sendNotificationForApplication = sendNotificationForApplication()
+        SendNotificationForApplicationInitiated sendNotificationForApplication = sendNotificationForApplicationInitiated()
                 .withCourtApplication(courtApplication()
                         .withApplicationReference(applicationReference)
                         .withApplicant(courtApplicationParty().withId(masterDefendantId).build())
@@ -674,10 +713,10 @@ public class CourtApplicationProcessorTest {
 
         final JsonEnvelope event = envelopeFrom(metadataBuilder, payload);
 
-        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplication.class)).thenReturn(sendNotificationForApplication);
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), SendNotificationForApplicationInitiated.class)).thenReturn(sendNotificationForApplication);
 
         courtApplicationProcessor.sendNotificationForApplication(event);
-        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any());
+        verify(notificationService, never()).sendNotification(any(), any(), anyBoolean(), any(),any(), any(), any(), any());
 
         verify(sender).send(envelopeCaptor.capture());
 
@@ -1586,6 +1625,31 @@ public class CourtApplicationProcessorTest {
     }
 
     @Test
+    public void shouldSendTheBookingTypeButNoCvpJoiningDetailsToListingWhenApplicationReferredToCourtHearing() throws IOException {
+        final String caseId = randomUUID().toString();
+        final String inputPayload = Resources.toString(getResource("progression.event.application-referred-to-court-hearing.json"), defaultCharset())
+                .replaceAll("RANDOM_APP_ID", randomUUID().toString())
+                .replaceAll("RANDOM_ARN", STRING.next())
+                .replace("CASE_ID_1", caseId)
+                .replace("MASTER_DEFENDANT_ID", randomUUID().toString())
+                .replace("\"courtHearing\": {", "\"courtHearing\": { \"bookingType\": \"TELCVP\",");
+        final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.application-referred-to-court-hearing"), stringToJsonObjectConverter.convert(inputPayload));
+        when(progressionService.getProsecutionCaseDetailById(any(JsonEnvelope.class), eq(caseId)))
+                .thenReturn(Optional.of(createObjectBuilder().add("prosecutionCase", createObjectBuilder().add("id", caseId)
+                        .add("defendants", createArrayBuilder())).build()));
+
+        courtApplicationProcessor.processCourtApplicationReferredToCourtHearing(event);
+
+        final ArgumentCaptor<ListCourtHearing> captor = forClass(ListCourtHearing.class);
+        verify(listingService).listCourtHearing(any(), captor.capture());
+        final JsonObject listingRequest = objectToJsonObjectConverter.convert(captor.getValue());
+        final JsonObject hearingNeeds = listingRequest.getJsonArray("hearings").getJsonObject(0);
+        assertThat(hearingNeeds.getString("bookingType"), is("TELCVP"));
+        assertThat(hearingNeeds.containsKey("bookingTypeDetails"), is(false));
+        assertThat(listingRequest.toString(), not(containsString("bookingTypeDetails")));
+    }
+
+    @Test
     public void shouldNotInitiateHearingUntilListingConfirmsWhenApplicationReferredToCourtHearing() throws IOException {
         final UUID applicationId = randomUUID();
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.application-referred-to-court-hearing");
@@ -1812,6 +1876,33 @@ public class CourtApplicationProcessorTest {
         assertThat(command.getJsonObject("defendant").getString("id"), is(notNullValue()));
         assertThat(command.getJsonObject("defendant").getString("masterDefendantId"), is(notNullValue()));
         assertThat(currentEvents.get(2).metadata().name(), is("public.progression.court-application-proceedings-initiated"));
+    }
+
+    @Test
+    public void shouldKeepTheCvpJoiningDetailsOffThePublicCourtApplicationProceedingsInitiatedEvent() {
+        final String telephoneNumber = "00000 000000";
+        final String pin = "000000-pin";
+        final CourtApplicationProceedingsInitiated courtApplicationProceedingsInitiated = courtApplicationProceedingsInitiated()
+                .withCourtApplication(courtApplication().withId(randomUUID()).build())
+                .withCourtHearing(courtHearingRequest().withId(randomUUID()).withBookingType("TELCVP").build())
+                .withBookingTypeDetails(BookingTypeDetails.bookingTypeDetails().withTelephoneNumber(telephoneNumber).withPin(pin).build())
+                .withIsSJP(false)
+                .build();
+        final JsonObject payload = objectToJsonObjectConverter.convert(courtApplicationProceedingsInitiated);
+        assertThat("the private event carries the details, or this test proves nothing", payload.containsKey("bookingTypeDetails"), is(true));
+
+        courtApplicationProcessor.processCourtApplicationInitiated(envelopeFrom(getMetadata("progression.event.court-application-proceedings-initiated"), payload));
+
+        final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
+        verify(sender, atLeastOnce()).send(captor.capture());
+        final JsonObject publicEvent = captor.getAllValues().stream()
+                .filter(envelope -> "public.progression.court-application-proceedings-initiated".equals(envelope.metadata().name()))
+                .map(envelope -> (JsonObject) envelope.payload())
+                .findFirst().orElseThrow();
+        assertThat(publicEvent.getJsonObject("courtHearing").getString("bookingType"), is("TELCVP"));
+        assertThat(publicEvent.containsKey("bookingTypeDetails"), is(false));
+        assertThat(publicEvent.toString(), not(containsString(telephoneNumber)));
+        assertThat(publicEvent.toString(), not(containsString(pin)));
     }
 
     @Test

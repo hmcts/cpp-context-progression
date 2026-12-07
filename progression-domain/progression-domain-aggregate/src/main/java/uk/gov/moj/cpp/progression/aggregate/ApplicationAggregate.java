@@ -627,6 +627,7 @@ public class ApplicationAggregate implements Aggregate {
                             .withOldApplicationId(initiateCourtApplicationProceedings.getOldApplicationId())
                             .withIsWelshTranslationRequired(initiateCourtApplicationProceedings.getIsWelshTranslationRequired())
                             .withIssueDate(initiateCourtApplicationProceedings.getIssueDate())
+                            .withBookingTypeDetails(initiateCourtApplicationProceedings.getBookingTypeDetails())
                             .build()));
         } else {
             LOGGER.debug("Initiated Court Application Event not raised as it is a duplicate request");
@@ -1044,11 +1045,21 @@ public class ApplicationAggregate implements Aggregate {
                         .withIsBoxWorkRequest(sendNotificationForApplicationInitiated.getIsBoxWorkRequest())
                         .withApplicationReferredToNewHearing(this.applicationReferredToNewHearing)
                         .withIsWelshTranslationRequired(sendNotificationForApplicationInitiated.getIsWelshTranslationRequired())
+                        .withBookingTypeDetails(isCvpHearing(creationHearingId()) ? this.initiateCourtApplicationProceedings.getBookingTypeDetails() : null)
                         .build()));
     }
 
+    private UUID creationHearingId() {
+        final CourtHearingRequest courtHearing = this.initiateCourtApplicationProceedings.getCourtHearing();
+        return isNull(courtHearing) ? null : courtHearing.getId();
+    }
 
-    public Stream<Object> sendNotificationForAutoApplication(final CourtApplication courtApplication, final CourtCentre courtCentre, final JurisdictionType jurisdictionType, final String hearingStartDateTime) {
+    /**
+     * @param hearingId id of the hearing this notice is for (null on older commands)
+     */
+    public Stream<Object> sendNotificationForAutoApplication(final CourtApplication courtApplication, final CourtCentre courtCentre, final JurisdictionType jurisdictionType,
+                                                             final String hearingStartDateTime, final UUID hearingId) {
+        final boolean cvpHearing = isCvpHearing(hearingId);
         return apply(
                 Stream.of(SendNotificationForAutoApplicationInitiated.sendNotificationForAutoApplicationInitiated()
                         .withCourtApplication(courtApplication)
@@ -1058,6 +1069,9 @@ public class ApplicationAggregate implements Aggregate {
                         .withIsAmended(this.initiateCourtApplicationProceedings.getIsAmended())
                         .withIsWelshTranslationRequired(this.initiateCourtApplicationProceedings.getIsWelshTranslationRequired())
                         .withIssueDate(this.initiateCourtApplicationProceedings.getIssueDate())
+                        .withHearingId(hearingId)
+                        .withBookingType(cvpHearing ? this.initiateCourtApplicationProceedings.getCourtHearing().getBookingType() : null)
+                        .withBookingTypeDetails(cvpHearing ? this.initiateCourtApplicationProceedings.getBookingTypeDetails() : null)
                         .build()));
     }
 
@@ -1207,7 +1221,23 @@ public class ApplicationAggregate implements Aggregate {
                 .withIsAmended(courtApplicationProceedingsInitiated.getIsAmended())
                 .withIsWelshTranslationRequired(courtApplicationProceedingsInitiated.getIsWelshTranslationRequired())
                 .withIssueDate(courtApplicationProceedingsInitiated.getIssueDate())
+                .withBookingTypeDetails(courtApplicationProceedingsInitiated.getBookingTypeDetails())
                 .build();
+    }
+
+    /**
+     * True when the hearing is the creation hearing and it was booked as CVP with joining details.
+     */
+    private boolean isCvpHearing(final UUID hearingId) {
+        if (isNull(hearingId) || isNull(this.initiateCourtApplicationProceedings) || isNull(this.initiateCourtApplicationProceedings.getBookingTypeDetails())) {
+            return false;
+        }
+        final CourtHearingRequest courtHearing = this.initiateCourtApplicationProceedings.getCourtHearing();
+        return nonNull(courtHearing) && hearingId.equals(courtHearing.getId()) && isCvpBookingType(courtHearing.getBookingType());
+    }
+
+    private static boolean isCvpBookingType(final String bookingType) {
+        return "VIDCVP".equals(bookingType) || "TELCVP".equals(bookingType);
     }
 
     public Stream<Object> updateDefendantAddressOnApplication(final UUID applicationId, final DefendantUpdate defendantUpdate, final List<UUID> hearingIds) {
