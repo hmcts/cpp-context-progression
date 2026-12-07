@@ -42,7 +42,6 @@ import static uk.gov.moj.cpp.progression.query.view.CaseAtAGlanceHelper.YOUTH_MA
 
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.Verdict;
-import uk.gov.moj.cpp.progression.query.view.service.SjpPleaAndVerdict;
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.BailStatus;
 import uk.gov.justice.core.courts.CivilFees;
@@ -68,6 +67,8 @@ import uk.gov.justice.progression.courts.CaagResults;
 import uk.gov.justice.progression.courts.CaseDetails;
 import uk.gov.justice.progression.courts.Hearings;
 import uk.gov.justice.progression.courts.ProsecutorDetails;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpCaagDecisions;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpPleaAndVerdict;
 import uk.gov.moj.cpp.progression.query.view.service.ReferenceDataService;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CivilFeeEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CivilFeeRepository;

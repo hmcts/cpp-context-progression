@@ -9,6 +9,9 @@ import static uk.gov.justice.services.core.annotation.Component.QUERY_VIEW;
 import static uk.gov.justice.services.messaging.Envelope.metadataFrom;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpCase;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpCaseDecision;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpOffence;
 import uk.gov.justice.services.core.annotation.ServiceComponent;
 import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;

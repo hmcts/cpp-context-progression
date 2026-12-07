@@ -6,6 +6,8 @@ import static java.util.Objects.nonNull;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toMap;
 
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpOffence;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpPleaAndVerdict;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.Verdict;
 import uk.gov.justice.core.courts.VerdictType;

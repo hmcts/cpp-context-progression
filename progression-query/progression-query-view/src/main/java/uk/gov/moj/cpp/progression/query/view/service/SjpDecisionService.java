@@ -3,6 +3,10 @@ package uk.gov.moj.cpp.progression.query.view.service;
 import static java.util.Collections.emptyList;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpCase;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpCaseDecision;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpDecisionHearing;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpDecisions;
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.ProsecutionCase;

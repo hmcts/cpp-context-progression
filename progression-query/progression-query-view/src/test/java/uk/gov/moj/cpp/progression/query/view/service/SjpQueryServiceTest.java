@@ -11,6 +11,9 @@ import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithRandomUUIDAndName;
 import static uk.gov.moj.cpp.progression.query.view.service.SjpQueryService.SJP_QUERY_CASE;
 
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpCase;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpCaseDecision;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpOffence;
 import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 

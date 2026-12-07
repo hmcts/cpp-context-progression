@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.moj.cpp.progression.query.view.service.SjpPleaAndVerdictMapper.MAGISTRATES;
 
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpOffence;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpPleaAndVerdict;
 import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.Verdict;
 import uk.gov.justice.core.courts.VerdictType;
