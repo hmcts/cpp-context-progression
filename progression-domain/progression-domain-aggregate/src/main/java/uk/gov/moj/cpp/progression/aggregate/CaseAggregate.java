@@ -3,6 +3,7 @@ package uk.gov.moj.cpp.progression.aggregate;
 import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
 import static java.lang.String.format;
+import static java.time.ZoneOffset.UTC;
 import static java.time.ZonedDateTime.now;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
@@ -294,6 +295,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -686,7 +688,8 @@ public class CaseAggregate implements Aggregate {
                     final uk.gov.justice.core.courts.CustodialEstablishment.Builder custodialEstablishmentBuilder = uk.gov.justice.core.courts.CustodialEstablishment.custodialEstablishment();
                     custodialEstablishmentBuilder.withCustody(custodialEstablishment.getCustody())
                             .withId(custodialEstablishment.getId())
-                            .withName(custodialEstablishment.getName());
+                            .withName(custodialEstablishment.getName())
+                            .withLastUpdated(custodialEstablishment.getLastUpdated());
                     final PersonDefendant basePersonDefendant = nonNull(latestDefendant.getPersonDefendant())
                             ? latestDefendant.getPersonDefendant()
                             : defendant.getPersonDefendant();
@@ -1108,11 +1111,12 @@ public class CaseAggregate implements Aggregate {
             defendantList.stream().forEach(x -> DefendantHelper.getUpdatedDefendantWithMasterDefendantId(prosecutionCase, x, transformToExactMatchedDefendants(exactMatchedDefendants.get(x.getId()))));
         }
 
-        if(nonNull(prosecutionCase.getIsCivil()) && prosecutionCase.getIsCivil() && isNotEmpty(effectiveCivilFeesForTheCase)) {
-            return updateProsecutionCaseWithCivilFeesIdAndFeeTypeOnly(prosecutionCase, effectiveCivilFeesForTheCase);
+        final ProsecutionCase datedProsecutionCase = withCustodialEstablishmentsDated(prosecutionCase);
+        if(nonNull(datedProsecutionCase.getIsCivil()) && datedProsecutionCase.getIsCivil() && isNotEmpty(effectiveCivilFeesForTheCase)) {
+            return updateProsecutionCaseWithCivilFeesIdAndFeeTypeOnly(datedProsecutionCase, effectiveCivilFeesForTheCase);
         } else {
             return apply(Stream.of(ProsecutionCaseCreated.prosecutionCaseCreated()
-                    .withProsecutionCase(markMigratedCaseInActive(prosecutionCase))
+                    .withProsecutionCase(markMigratedCaseInActive(datedProsecutionCase))
                     .build()));
         }
 
@@ -1196,7 +1200,10 @@ public class CaseAggregate implements Aggregate {
                     .build())
             );
         }
-        final List<Defendant> defendantList = getDefendants(listHearingRequests, offencesJsonObjectOptional, newDefendantsList);
+        final ZonedDateTime custodialEstablishmentLastUpdated = now(UTC);
+        final List<Defendant> defendantList = getDefendants(listHearingRequests, offencesJsonObjectOptional, newDefendantsList).stream()
+                .map(defendant -> withCustodialEstablishmentDated(defendant, custodialEstablishmentLastUpdated))
+                .collect(toList());
         final List<HearingRequestDetail> hearingRequestDetails = buildHearingRequestDetails(listHearingRequests);
         final boolean hasUnconfirmedHearings = hearingRequestDetails.stream().anyMatch(e -> e.getHearingRequestStatus().equals(SENT));
 
@@ -1419,14 +1426,14 @@ public class CaseAggregate implements Aggregate {
                 .map(PersonDefendant::getPersonDetails)
                 .map(uk.gov.justice.core.courts.Person::getTitle);
 
-        final DefendantUpdate newDefendant;
+        final DefendantUpdate titledDefendant;
         if (newTitle.isPresent() || !orgTitle.isPresent() || updatedDefendant.getPersonDefendant() == null) {
-            newDefendant = DefendantUpdate.defendantUpdate()
+            titledDefendant = DefendantUpdate.defendantUpdate()
                     .withValuesFrom(updatedDefendant)
                     .withAssociatedDefenceOrganisation(getAssociatedDefenceOrganisation(updatedDefendant, orgDefendant))
                     .build();
         } else {
-            newDefendant = DefendantUpdate.defendantUpdate().withValuesFrom(updatedDefendant)
+            titledDefendant = DefendantUpdate.defendantUpdate().withValuesFrom(updatedDefendant)
                     .withPersonDefendant(PersonDefendant.personDefendant().withValuesFrom(updatedDefendant.getPersonDefendant())
                             .withPersonDetails(uk.gov.justice.core.courts.Person.person().withValuesFrom(updatedDefendant.getPersonDefendant().getPersonDetails())
                                     .withTitle(orgTitle.orElse(null))
@@ -1435,6 +1442,7 @@ public class CaseAggregate implements Aggregate {
                     .withAssociatedDefenceOrganisation(getAssociatedDefenceOrganisation(updatedDefendant, orgDefendant))
                     .build();
         }
+        final DefendantUpdate newDefendant = withCustodialEstablishmentLastUpdated(titledDefendant, orgDefendant);
 
         final List<UUID> filteredApplicationHearingIds = allHearingIdsForCase.stream()
                 .filter(id -> !hearingIds.contains(id))
@@ -1466,7 +1474,8 @@ public class CaseAggregate implements Aggregate {
                 defendantCustodialInformationUpdateRequestedBuilder.withCustodialEstablishment(uk.gov.moj.cpp.progression.events.CustodialEstablishment.custodialEstablishment()
                         .withName(newDefendant.getPersonDefendant().getCustodialEstablishment().getName())
                         .withId(newDefendant.getPersonDefendant().getCustodialEstablishment().getId())
-                        .withCustody(newDefendant.getPersonDefendant().getCustodialEstablishment().getCustody()).build());
+                        .withCustody(newDefendant.getPersonDefendant().getCustodialEstablishment().getCustody())
+                        .withLastUpdated(newDefendant.getPersonDefendant().getCustodialEstablishment().getLastUpdated()).build());
             }
 
             builder.add(defendantCustodialInformationUpdateRequestedBuilder.build());
@@ -1485,6 +1494,8 @@ public class CaseAggregate implements Aggregate {
         final Stream.Builder<Object> builder = builder();
 
         final uk.gov.justice.core.courts.Defendant defendant = defendantsMap.get(defendantId);
+        final ZonedDateTime lastUpdated = custodialEstablishmentLastUpdated(custodialEstablishment,
+                defendant.getPersonDefendant().getCustodialEstablishment());
 
         final PersonDefendant personDefendant = personDefendant().withValuesFrom(defendant.getPersonDefendant())
                 .withPersonDetails(uk.gov.justice.core.courts.Person.person().withValuesFrom(defendant.getPersonDefendant().getPersonDetails())
@@ -1493,6 +1504,7 @@ public class CaseAggregate implements Aggregate {
                         .withId(custodialEstablishment.getId())
                         .withCustody(custodialEstablishment.getCustody())
                         .withName(custodialEstablishment.getName())
+                        .withLastUpdated(lastUpdated)
                         .build())
                 .build();
 
@@ -1512,6 +1524,7 @@ public class CaseAggregate implements Aggregate {
                         .withId(custodialEstablishment.getId())
                         .withCustody(custodialEstablishment.getCustody())
                         .withName(custodialEstablishment.getName())
+                        .withLastUpdated(lastUpdated)
                         .build())
                 .build();
 
@@ -4086,7 +4099,7 @@ public class CaseAggregate implements Aggregate {
             return false;
         } else if (nonNull(originalCustodialEstablishment) && isNull(updatedCustodialEstablishment)) {
             return true;
-        } else if (!updatedCustodialEstablishment.equals(originalCustodialEstablishment)) {
+        } else if (!isSameCustodialEstablishment(updatedCustodialEstablishment, originalCustodialEstablishment)) {
             return true;
         } else {
             LOGGER.info("CaseAggregateInfo: shouldUpdateCustodialEstablishment defendant {} : updatedCustodialEstablishment.equals(originalCustodialEstablishment) is same", defendantId);
@@ -4099,6 +4112,95 @@ public class CaseAggregate implements Aggregate {
                 .withName(custodialEstablishment.getName())
                 .withId(custodialEstablishment.getId())
                 .withCustody(custodialEstablishment.getCustody())
+                .withLastUpdated(custodialEstablishment.getLastUpdated())
+                .build();
+    }
+
+    /**
+     * Custodial establishments are compared on id, name and custody only; lastUpdated records when
+     * the establishment was set or changed and is not part of its value.
+     */
+    private static boolean isSameCustodialEstablishment(final CustodialEstablishment updated, final CustodialEstablishment original) {
+        if (isNull(updated) || isNull(original)) {
+            return isNull(updated) && isNull(original);
+        }
+        return Objects.equals(updated.getId(), original.getId())
+                && Objects.equals(updated.getName(), original.getName())
+                && Objects.equals(updated.getCustody(), original.getCustody());
+    }
+
+    /**
+     * The stored lastUpdated when the establishment is unchanged, otherwise the current time.
+     */
+    private static ZonedDateTime custodialEstablishmentLastUpdated(final CustodialEstablishment updated, final CustodialEstablishment original) {
+        if (!isSameCustodialEstablishment(updated, original)) {
+            return now(UTC);
+        }
+        return ofNullable(original).map(CustodialEstablishment::getLastUpdated).orElse(null);
+    }
+
+    /**
+     * Sets lastUpdated on the incoming custodial establishment: kept from the stored defendant when the
+     * establishment is unchanged, stamped with the current time when it is set or changed.
+     */
+    private static DefendantUpdate withCustodialEstablishmentLastUpdated(final DefendantUpdate defendantUpdate, final Defendant originalDefendant) {
+        final PersonDefendant personDefendant = defendantUpdate.getPersonDefendant();
+        if (isNull(personDefendant) || isNull(personDefendant.getCustodialEstablishment())) {
+            return defendantUpdate;
+        }
+        final CustodialEstablishment custodialEstablishment = personDefendant.getCustodialEstablishment();
+        final CustodialEstablishment originalCustodialEstablishment = ofNullable(originalDefendant)
+                .map(Defendant::getPersonDefendant)
+                .map(PersonDefendant::getCustodialEstablishment)
+                .orElse(null);
+        final ZonedDateTime lastUpdated = custodialEstablishmentLastUpdated(custodialEstablishment, originalCustodialEstablishment);
+        if (Objects.equals(lastUpdated, custodialEstablishment.getLastUpdated())) {
+            return defendantUpdate;
+        }
+        return DefendantUpdate.defendantUpdate()
+                .withValuesFrom(defendantUpdate)
+                .withPersonDefendant(PersonDefendant.personDefendant()
+                        .withValuesFrom(personDefendant)
+                        .withCustodialEstablishment(CustodialEstablishment.custodialEstablishment()
+                                .withValuesFrom(custodialEstablishment)
+                                .withLastUpdated(lastUpdated)
+                                .build())
+                        .build())
+                .build();
+    }
+
+    private static ProsecutionCase withCustodialEstablishmentsDated(final ProsecutionCase prosecutionCase) {
+        if (isEmpty(prosecutionCase.getDefendants())) {
+            return prosecutionCase;
+        }
+        final ZonedDateTime lastUpdated = now(UTC);
+        return ProsecutionCase.prosecutionCase()
+                .withValuesFrom(prosecutionCase)
+                .withDefendants(prosecutionCase.getDefendants().stream()
+                        .map(defendant -> withCustodialEstablishmentDated(defendant, lastUpdated))
+                        .collect(toList()))
+                .build();
+    }
+
+    /**
+     * A defendant created with a custodial establishment and no lastUpdated gets the given time.
+     */
+    private static Defendant withCustodialEstablishmentDated(final Defendant defendant, final ZonedDateTime lastUpdated) {
+        final CustodialEstablishment custodialEstablishment = ofNullable(defendant.getPersonDefendant())
+                .map(PersonDefendant::getCustodialEstablishment)
+                .orElse(null);
+        if (isNull(custodialEstablishment) || nonNull(custodialEstablishment.getLastUpdated())) {
+            return defendant;
+        }
+        return Defendant.defendant()
+                .withValuesFrom(defendant)
+                .withPersonDefendant(PersonDefendant.personDefendant()
+                        .withValuesFrom(defendant.getPersonDefendant())
+                        .withCustodialEstablishment(CustodialEstablishment.custodialEstablishment()
+                                .withValuesFrom(custodialEstablishment)
+                                .withLastUpdated(lastUpdated)
+                                .build())
+                        .build())
                 .build();
     }
 

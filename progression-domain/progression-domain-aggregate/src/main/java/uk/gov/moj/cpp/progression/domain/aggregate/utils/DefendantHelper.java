@@ -323,7 +323,8 @@ public class DefendantHelper {
             final uk.gov.justice.core.courts.CustodialEstablishment.Builder custodialEstablishmentBuilder = uk.gov.justice.core.courts.CustodialEstablishment.custodialEstablishment();
             custodialEstablishmentBuilder.withCustody(custodialEstablishmentFromMap.getCustody())
                     .withId(custodialEstablishmentFromMap.getId())
-                    .withName(custodialEstablishmentFromMap.getName());
+                    .withName(custodialEstablishmentFromMap.getName())
+                    .withLastUpdated(custodialEstablishmentFromMap.getLastUpdated());
             final PersonDefendant.Builder updatedPersonDefendant = PersonDefendant.personDefendant();
             updatedPersonDefendant.withValuesFrom(defendant.getPersonDefendant())
                     .withCustodialEstablishment(custodialEstablishmentBuilder.build());
