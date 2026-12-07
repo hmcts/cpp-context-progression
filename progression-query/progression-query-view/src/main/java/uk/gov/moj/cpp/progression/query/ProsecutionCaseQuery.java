@@ -87,7 +87,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import javax.inject.Inject;
 import javax.json.JsonArray;
@@ -731,8 +730,9 @@ public class ProsecutionCaseQuery {
 
     /**
      * Returns the subset of the requested (comma separated) case URNs that are already used in Common Platform,
-     * either by an existing prosecution case or by an existing court application linked to that case reference
-     * (for example a civil group summons application, pending or rejected).
+     * i.e. held by an existing prosecution case (or standalone application) in search_prosecution_case.
+     * court_application_case is deliberately not consulted: it is never written for civil group summons
+     * applications (FIRST_HEARING), whose reuse is detected by prosecutioncasefile instead.
      */
     @Handles("progression.query.case-exist-by-caseurn-list")
     public JsonEnvelope caseExistsByCaseUrnList(final JsonEnvelope envelope) {
@@ -747,7 +747,7 @@ public class ProsecutionCaseQuery {
         final Set<String> usedCaseUrns = new LinkedHashSet<>();
         for (int from = 0; from < requestedCaseUrns.size(); from += CASE_URN_LOOKUP_CHUNK_SIZE) {
             final List<String> chunk = requestedCaseUrns.subList(from, Math.min(from + CASE_URN_LOOKUP_CHUNK_SIZE, requestedCaseUrns.size()));
-            Stream.concat(searchCaseRepository.findReferencesIn(chunk).stream(), courtApplicationCaseRepository.findCaseReferencesIn(chunk).stream())
+            searchCaseRepository.findReferencesIn(chunk).stream()
                     .filter(Objects::nonNull)
                     .map(caseUrn -> caseUrn.toUpperCase(Locale.ROOT))
                     .forEach(usedCaseUrns::add);

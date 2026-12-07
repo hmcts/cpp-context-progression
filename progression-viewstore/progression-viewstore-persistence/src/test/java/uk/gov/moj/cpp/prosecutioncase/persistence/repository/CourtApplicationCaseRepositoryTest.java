@@ -1,11 +1,7 @@
 package uk.gov.moj.cpp.prosecutioncase.persistence.repository;
 
-import static java.util.Arrays.asList;
-import static java.util.Collections.singletonList;
 import static java.util.UUID.randomUUID;
 import static org.hamcrest.CoreMatchers.notNullValue;
-import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.Is.is;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
@@ -92,39 +88,5 @@ public class CourtApplicationCaseRepositoryTest {
         CourtApplicationCaseEntity byApplicationIdAndCaseId = courtApplicationCaseRepository.findByApplicationIdAndCaseId(APPLICATION_ID, CASE_ID);
         assertThat(byApplicationIdAndCaseId.getCourtApplication(), is(notNullValue()));
         assertThat(byApplicationIdAndCaseId.getCourtApplication().getApplicationId(), is(APPLICATION_ID));
-    }
-
-    @Test
-    public void shouldFindCaseReferencesInIgnoringCaseAndReturningDistinctUpperCasedValues() {
-        // two applications linked to the same reference, stored in lower case
-        saveApplicationLinkedToCaseReference("par-401");
-        saveApplicationLinkedToCaseReference("par-401");
-        saveApplicationLinkedToCaseReference("PAR-402");
-
-        final List<String> actual = courtApplicationCaseRepository.findCaseReferencesIn(asList("PAR-401", "PAR-999"));
-
-        assertThat(actual, contains("PAR-401"));
-    }
-
-    @Test
-    public void shouldFindCaseReferencesInReturningEmptyWhenNoReferenceMatches() {
-        saveApplicationLinkedToCaseReference("PAR-501");
-
-        final List<String> actual = courtApplicationCaseRepository.findCaseReferencesIn(singletonList("PAR-999"));
-
-        assertThat(actual, is(empty()));
-    }
-
-    private void saveApplicationLinkedToCaseReference(final String caseReference) {
-        final UUID applicationId = randomUUID();
-        final CourtApplicationEntity application = new CourtApplicationEntity();
-        application.setPayload(createObjectBuilder().build().toString());
-        application.setApplicationId(applicationId);
-
-        final CourtApplicationCaseEntity applicationCase = new CourtApplicationCaseEntity();
-        applicationCase.setId(new CourtApplicationCaseKey(randomUUID(), applicationId, randomUUID()));
-        applicationCase.setCourtApplication(application);
-        applicationCase.setCaseReference(caseReference);
-        courtApplicationCaseRepository.save(applicationCase);
     }
 }

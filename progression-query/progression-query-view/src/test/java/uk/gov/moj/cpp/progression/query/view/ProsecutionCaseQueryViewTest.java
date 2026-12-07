@@ -12,7 +12,6 @@ import static java.util.UUID.randomUUID;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
@@ -1334,27 +1333,17 @@ public class ProsecutionCaseQueryViewTest {
         final JsonEnvelope response = prosecutionCaseQuery.caseExistsByCaseUrnList(caseExistByCaseUrnListQuery("par-601, PAR-602,,PAR-601"));
 
         assertThat(caseUrnsIn(response), contains("PAR-601"));
-        verify(courtApplicationCaseRepository).findCaseReferencesIn(expectedLookup);
     }
 
     @Test
-    public void caseExistsByCaseUrnList_returnsReferenceUsedOnlyByAnExistingCourtApplication() {
-        when(courtApplicationCaseRepository.findCaseReferencesIn(singletonList("PAR-701"))).thenReturn(singletonList("PAR-701"));
+    public void caseExistsByCaseUrnList_doesNotLookUpCourtApplicationCaseReferences() {
+        // court_application_case is never written for civil group summons applications (FIRST_HEARING), so it is not a source
+        when(searchCaseRepository.findReferencesIn(singletonList("PAR-701"))).thenReturn(emptyList());
 
         final JsonEnvelope response = prosecutionCaseQuery.caseExistsByCaseUrnList(caseExistByCaseUrnListQuery("PAR-701"));
 
-        assertThat(caseUrnsIn(response), contains("PAR-701"));
-    }
-
-    @Test
-    public void caseExistsByCaseUrnList_returnsDistinctUnionOfCaseAndApplicationReferences() {
-        final List<String> expectedLookup = asList("PAR-801", "PAR-802", "PAR-803");
-        when(searchCaseRepository.findReferencesIn(expectedLookup)).thenReturn(singletonList("PAR-801"));
-        when(courtApplicationCaseRepository.findCaseReferencesIn(expectedLookup)).thenReturn(asList("PAR-802", "PAR-801"));
-
-        final JsonEnvelope response = prosecutionCaseQuery.caseExistsByCaseUrnList(caseExistByCaseUrnListQuery("PAR-801,PAR-802,PAR-803"));
-
-        assertThat(caseUrnsIn(response), containsInAnyOrder("PAR-801", "PAR-802"));
+        assertThat(caseUrnsIn(response), is(empty()));
+        verifyNoInteractions(courtApplicationCaseRepository);
     }
 
     @Test
@@ -1387,7 +1376,7 @@ public class ProsecutionCaseQueryViewTest {
 
         assertThat(caseUrnsIn(response), contains("PAR-1"));
         verify(searchCaseRepository, times(3)).findReferencesIn(anyList());
-        verify(courtApplicationCaseRepository, times(3)).findCaseReferencesIn(anyList());
+        verifyNoInteractions(courtApplicationCaseRepository);
     }
 
     private static JsonEnvelope caseExistByCaseUrnListQuery(final String caseUrns) {
