@@ -6,7 +6,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static java.util.UUID.randomUUID;
 import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
@@ -14,31 +13,40 @@ import static org.apache.http.HttpStatus.SC_OK;
 import static uk.gov.justice.services.common.http.HeaderConstants.ID;
 import static uk.gov.moj.cpp.progression.util.FileUtil.getPayload;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import org.apache.http.HttpHeaders;
 
 /**
  * Stubs cpp-context-results queries.
+ *
+ * <p>CAAG asks Results for all the SJP decision ids and session ids of a case in one call
+ * ({@code results.get-hearings-details-internal}, {@code ?hearingIds=<id>,<id>,...}). A call that includes any of a
+ * case's stubbed ids gets all the hearings stubbed for that case; progression keeps only the ids it asked for.
  */
 public class ResultsStub {
 
-    private static final String HEARING_DETAILS_INTERNAL_URL = "/results-service/query/api/rest/results/hearingDetails/internal/";
-    private static final String HEARING_DETAILS_INTERNAL_MEDIA_TYPE = "results.hearing-details-internal+json";
+    private static final String HEARINGS_DETAILS_INTERNAL_URL = "/results-service/query/api/rest/results/hearingsDetails/internal";
+    private static final String HEARINGS_DETAILS_INTERNAL_MEDIA_TYPE = "results.hearings-details-internal+json";
+    private static final String HEARING_IDS = "hearingIds";
     private static final String SJP_DECISION_PAYLOAD = "stub-data/results.get-hearing-details-internal.sjp-decision.json";
     private static final String SJP_APPLICATION_FLOW_PAYLOAD = "stub-data/results.get-hearing-details-internal.sjp-application-flow.json";
     private static final int FALLBACK_PRIORITY = 10;
 
+    /** The hearings stubbed for each case: case id to hearing id to stored payload. */
+    private static final Map<String, Map<String, String>> HEARINGS_BY_CASE = new ConcurrentHashMap<>();
+
     /**
-     * Stubs Results' answer for a hearing it has no stored results for: an empty payload. CAAG asks Results for every
-     * SJP decision id and session id of a case, and most session ids have no stored results.
+     * Stubs Results' answer when it has no stored results for any of the ids asked for: no hearings.
      */
     public static void stubNoStoredResults() {
-        stubFor(get(urlPathMatching(HEARING_DETAILS_INTERNAL_URL + ".*"))
-                .withHeader(HttpHeaders.ACCEPT, containing(HEARING_DETAILS_INTERNAL_MEDIA_TYPE))
+        stubFor(get(urlPathEqualTo(HEARINGS_DETAILS_INTERNAL_URL))
+                .withHeader(HttpHeaders.ACCEPT, containing(HEARINGS_DETAILS_INTERNAL_MEDIA_TYPE))
                 .atPriority(FALLBACK_PRIORITY)
-                .willReturn(aResponse().withStatus(SC_OK)
-                        .withHeader(ID, randomUUID().toString())
-                        .withHeader(HttpHeaders.CONTENT_TYPE, APPLICATION_JSON)
-                        .withBody("{}")));
+                .willReturn(ok("{\"hearings\":[]}")));
     }
 
     /**
@@ -55,7 +63,7 @@ public class ResultsStub {
                 .replace("SHARED_TIME", sharedTime)
                 .replace("FINE_AMOUNT", fineAmount);
 
-        stubHearing(decisionId, body);
+        stubHearing(caseId, decisionId, body);
     }
 
     /**
@@ -73,19 +81,35 @@ public class ResultsStub {
                 .replace("SHARED_TIME", sharedTime)
                 .replace("FINE_AMOUNT", fineAmount);
 
-        stubHearing(sessionId, body);
+        stubHearing(caseId, sessionId, body);
     }
 
-    private static void stubHearing(final String hearingId, final String body) {
-        stubFor(get(urlPathEqualTo(HEARING_DETAILS_INTERNAL_URL + hearingId))
-                .withHeader(HttpHeaders.ACCEPT, containing(HEARING_DETAILS_INTERNAL_MEDIA_TYPE))
-                .willReturn(aResponse().withStatus(SC_OK)
-                        .withHeader(ID, randomUUID().toString())
-                        .withHeader(HttpHeaders.CONTENT_TYPE, APPLICATION_JSON)
-                        .withBody(body)));
-    }
-
+    /**
+     * Results was never asked for the hearing: no call to Results included its id.
+     */
     public static void verifySjpDecisionResultsNotQueried(final String decisionId) {
-        verify(0, getRequestedFor(urlPathEqualTo(HEARING_DETAILS_INTERNAL_URL + decisionId)));
+        verify(0, getRequestedFor(urlPathEqualTo(HEARINGS_DETAILS_INTERNAL_URL))
+                .withQueryParam(HEARING_IDS, containing(decisionId)));
+    }
+
+    /**
+     * Adds the hearing to the case's stubbed hearings, and stubs every id of the case to answer with all of them. The
+     * stubs added last win, so each id answers with the case's latest list.
+     */
+    private static void stubHearing(final String caseId, final String hearingId, final String body) {
+        final Map<String, String> caseHearings = HEARINGS_BY_CASE.computeIfAbsent(caseId, id -> new LinkedHashMap<>());
+        caseHearings.put(hearingId, body);
+        final String response = "{\"hearings\":[" + String.join(",", caseHearings.values()) + "]}";
+        caseHearings.keySet().forEach(caseHearingId -> stubFor(get(urlPathEqualTo(HEARINGS_DETAILS_INTERNAL_URL))
+                .withQueryParam(HEARING_IDS, containing(caseHearingId))
+                .withHeader(HttpHeaders.ACCEPT, containing(HEARINGS_DETAILS_INTERNAL_MEDIA_TYPE))
+                .willReturn(ok(response))));
+    }
+
+    private static ResponseDefinitionBuilder ok(final String body) {
+        return aResponse().withStatus(SC_OK)
+                .withHeader(ID, randomUUID().toString())
+                .withHeader(HttpHeaders.CONTENT_TYPE, APPLICATION_JSON)
+                .withBody(body);
     }
 }

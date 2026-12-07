@@ -15,7 +15,6 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -29,8 +28,8 @@ import org.slf4j.LoggerFactory;
  * results of all the case's SJP decisions, except decisions on an application (for example a set-aside).
  *
  * <p>SJP publishes a case decision under its decision id, or under the session id when the decision was made in the
- * session that granted a reopening or statutory declaration. Results is asked for every decision id and session id of
- * the case, and the hearings it has stored are returned.
+ * session that granted a reopening or statutory declaration. Results is asked once for all the decision ids and
+ * session ids of the case (in batches if there are many), and the hearings it has stored are returned.
  *
  * <p>The pleas and verdicts published with the decisions go out of date: SJP clears every offence's plea and conviction
  * when it grants a reopening or statutory declaration, and the decision made in that session is published without them.
@@ -87,9 +86,7 @@ public class SjpDecisionService {
             LOGGER.info("No SJP decision to show on CAAG for case {}", caseId);
             return emptyList();
         }
-        return hearingIds.stream()
-                .map(hearingId -> sjpDecisionResultsSource.getDecisionHearing(envelope, hearingId))
-                .flatMap(Optional::stream)
+        return sjpDecisionResultsSource.getDecisionHearings(envelope, List.copyOf(hearingIds)).stream()
                 .map(decisionHearing -> new SjpDecisionHearing(
                         SjpApplicationFlowHearing.toCaseHearing(decisionHearing.hearing(), caseId, prosecutionCase.getDefendants()),
                         decisionHearing.sharedTime()))

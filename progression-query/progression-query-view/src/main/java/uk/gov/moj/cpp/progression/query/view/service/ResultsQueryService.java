@@ -1,6 +1,8 @@
 package uk.gov.moj.cpp.progression.query.view.service;
 
+import static java.util.Collections.emptyList;
 import static java.util.Objects.isNull;
+import static java.util.stream.Collectors.joining;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.justice.services.core.annotation.Component.QUERY_VIEW;
@@ -15,7 +17,10 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 
 import java.time.ZonedDateTime;
-import java.util.Optional;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import javax.inject.Inject;
@@ -30,14 +35,33 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Reads the SJP decision payloads that cpp-context-results stored from {@code public.events.hearing.hearing-resulted}
- * ({@code results.get-hearing-details-internal}), by hearing id: an SJP decision id or session id. Results returns an
- * empty payload for an id it has no hearing for.
+ * ({@code results.get-hearings-details-internal}), by hearing id: an SJP decision id or session id. Results leaves out
+ * the ids it has no hearing for.
+ *
+ * <p>The ids go in the URL of a GET ({@code ?hearingIds=<id>,<id>,...}), so they are sent in batches of at most
+ * {@link #MAX_HEARING_IDS_PER_REQUEST} to keep the URL well within what servers, proxies and gateways accept.
  */
 public class ResultsQueryService implements SjpDecisionResultsSource {
 
-    static final String RESULTS_GET_HEARING_DETAILS_INTERNAL = "results.get-hearing-details-internal";
+    static final String RESULTS_GET_HEARINGS_DETAILS_INTERNAL = "results.get-hearings-details-internal";
+
+    /**
+     * The longest {@code hearingIds} value sent in one request. URLs longer than 2,048 characters are commonly refused;
+     * this leaves over 500 characters for the scheme, host, path and parameter name.
+     */
+    static final int MAX_HEARING_IDS_PARAMETER_LENGTH = 1_500;
+
+    /**
+     * A hearing id and the comma after it, with the comma percent-encoded ({@code %2C}), as the longest it can be sent.
+     */
+    private static final int HEARING_ID_AND_SEPARATOR_LENGTH = 36 + 3;
+
+    /** 38 ids: 38 x 39 = 1,482 characters. */
+    static final int MAX_HEARING_IDS_PER_REQUEST = MAX_HEARING_IDS_PARAMETER_LENGTH / HEARING_ID_AND_SEPARATOR_LENGTH;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ResultsQueryService.class);
+    private static final String HEARING_IDS = "hearingIds";
+    private static final String HEARINGS = "hearings";
     private static final String HEARING = "hearing";
     private static final String SHARED_TIME = "sharedTime";
     private static final String JUDICIAL_RESULT_ID = "judicialResultId";
@@ -51,21 +75,41 @@ public class ResultsQueryService implements SjpDecisionResultsSource {
     private JsonObjectToObjectConverter jsonObjectToObjectConverter;
 
     @Override
-    public Optional<SjpDecisionHearing> getDecisionHearing(final JsonEnvelope envelope, final UUID hearingId) {
-        final JsonEnvelope request = envelopeFrom(metadataFrom(envelope.metadata()).withName(RESULTS_GET_HEARING_DETAILS_INTERNAL),
-                createObjectBuilder().add("hearingId", hearingId.toString()).build());
-        final JsonEnvelope response = requester.requestAsAdmin(request);
-        if (isNull(response) || !(response.payload() instanceof JsonObject) || !response.payloadAsJsonObject().containsKey(HEARING)) {
-            LOGGER.debug("No stored results in Results for SJP hearing {}", hearingId);
-            return Optional.empty();
+    public List<SjpDecisionHearing> getDecisionHearings(final JsonEnvelope envelope, final List<UUID> hearingIds) {
+        final List<UUID> distinctHearingIds = hearingIds.stream().distinct().toList();
+        final Map<UUID, SjpDecisionHearing> hearingsById = new HashMap<>();
+        for (int from = 0; from < distinctHearingIds.size(); from += MAX_HEARING_IDS_PER_REQUEST) {
+            final List<UUID> batch = distinctHearingIds.subList(from, Math.min(from + MAX_HEARING_IDS_PER_REQUEST, distinctHearingIds.size()));
+            getStoredHearings(envelope, batch).forEach(decisionHearing -> hearingsById.putIfAbsent(decisionHearing.hearing().getId(), decisionHearing));
         }
-        final JsonObject payload = response.payloadAsJsonObject();
+        return distinctHearingIds.stream()
+                .map(hearingsById::get)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private List<SjpDecisionHearing> getStoredHearings(final JsonEnvelope envelope, final List<UUID> hearingIds) {
+        final String ids = hearingIds.stream().map(UUID::toString).collect(joining(","));
+        final JsonEnvelope request = envelopeFrom(metadataFrom(envelope.metadata()).withName(RESULTS_GET_HEARINGS_DETAILS_INTERNAL),
+                createObjectBuilder().add(HEARING_IDS, ids).build());
+        final JsonEnvelope response = requester.requestAsAdmin(request);
+        if (isNull(response) || !(response.payload() instanceof JsonObject) || !response.payloadAsJsonObject().containsKey(HEARINGS)) {
+            LOGGER.debug("No stored results in Results for SJP hearings {}", ids);
+            return emptyList();
+        }
+        return response.payloadAsJsonObject().getJsonArray(HEARINGS).getValuesAs(JsonObject.class).stream()
+                .filter(payload -> payload.containsKey(HEARING))
+                .map(this::toDecisionHearing)
+                .toList();
+    }
+
+    private SjpDecisionHearing toDecisionHearing(final JsonObject payload) {
         final JsonObject hearingJson = payload.containsKey(SHARED_TIME)
                 ? (JsonObject) withLastSharedDateTime(payload.getJsonObject(HEARING), payload.get(SHARED_TIME))
                 : payload.getJsonObject(HEARING);
         final Hearing hearing = jsonObjectToObjectConverter.convert(hearingJson, Hearing.class);
         final ZonedDateTime sharedTime = payload.containsKey(SHARED_TIME) ? ZonedDateTime.parse(payload.getString(SHARED_TIME)) : null;
-        return Optional.of(new SjpDecisionHearing(hearing, sharedTime));
+        return new SjpDecisionHearing(hearing, sharedTime);
     }
 
     /**
