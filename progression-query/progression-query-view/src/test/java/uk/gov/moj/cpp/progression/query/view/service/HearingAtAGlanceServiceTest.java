@@ -51,6 +51,7 @@ import uk.gov.justice.services.common.converter.StringToJsonObjectConverter;
 import uk.gov.justice.services.common.converter.ZonedDateTimes;
 import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.justice.services.test.utils.core.random.RandomGenerator;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpDecisionHearing;
 import uk.gov.moj.cpp.progression.query.view.utils.FileUtil;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CaseDefendantHearingEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CaseDefendantHearingKey;
@@ -1642,7 +1643,7 @@ public class HearingAtAGlanceServiceTest {
     }
 
     @Test
-    public void shouldBuildHearingsViewFromCoreDomainHearingWithGivenListingStatus() {
+    void shouldBuildHearingsViewFromCoreDomainHearingWithGivenListingStatus() {
         final Hearing hearing = jsonObjectToObjectConverter.convert(stringToJsonObjectConverter.convert(HEARING_PAYLOAD), Hearing.class);
 
         final Hearings hearingsView = hearingAtAGlanceService.toHearingsView(hearing, HEARING_RESULTED, CASE_ID);
@@ -1659,12 +1660,12 @@ public class HearingAtAGlanceServiceTest {
     }
 
     @Test
-    public void shouldBuildSameHearingsViewFromEntityPathAndCoreDomainHearingPath() {
+    void shouldBuildSameHearingsViewFromEntityPathAndCoreDomainHearingPath() {
         final Hearing hearing = jsonObjectToObjectConverter.convert(stringToJsonObjectConverter.convert(HEARING_PAYLOAD), Hearing.class);
-        final HearingEntity hearingEntity = createHearingEntity(hearing, hearing.getId(), HEARING_RESULTED);
-        final CaseDefendantHearingEntity caseDefendantHearingEntity = new CaseDefendantHearingEntity();
-        caseDefendantHearingEntity.setHearing(hearingEntity);
-        when(caseDefendantHearingRepository.findByCaseId(CASE_ID)).thenReturn(singletonList(caseDefendantHearingEntity));
+        final HearingEntity hearingEntityResulted = createHearingEntity(hearing, hearing.getId(), HEARING_RESULTED);
+        final CaseDefendantHearingEntity caseDefHearingEntity = new CaseDefendantHearingEntity();
+        caseDefHearingEntity.setHearing(hearingEntityResulted);
+        when(caseDefendantHearingRepository.findByCaseId(CASE_ID)).thenReturn(singletonList(caseDefHearingEntity));
 
         final List<Hearings> fromEntity = hearingAtAGlanceService.getCaseHearings(CASE_ID);
         final Hearings fromHearing = hearingAtAGlanceService.toHearingsView(hearing, HEARING_RESULTED, CASE_ID);
@@ -1674,7 +1675,7 @@ public class HearingAtAGlanceServiceTest {
     }
 
     @Test
-    public void shouldMapSjpDecisionHearingAsResultedHearing() {
+    void shouldMapSjpDecisionHearingAsResultedHearing() {
         final Hearing hearing = jsonObjectToObjectConverter.convert(stringToJsonObjectConverter.convert(HEARING_PAYLOAD), Hearing.class);
 
         final Hearings hearings = hearingAtAGlanceService.getSjpDecisionHearing(

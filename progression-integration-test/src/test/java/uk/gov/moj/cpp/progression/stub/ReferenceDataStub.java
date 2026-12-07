@@ -205,6 +205,19 @@ public class ReferenceDataStub {
                         .withBody(applicationTypeGroupsResponse.toString())));
     }
 
+    public static void stubQueryVerdictTypes(final String resourceName) {
+        final JsonObject verdictTypesResponse = createReader(ReferenceDataStub.class
+                        .getResourceAsStream(resourceName))
+                .readObject();
+        final String urlPath = "/referencedata-service/query/api/rest/referencedata/verdict-types-jurisdiction";
+
+        stubFor(get(urlPathEqualTo(urlPath))
+                .willReturn(aResponse().withStatus(SC_OK)
+                        .withHeader("CPPID", UUID.randomUUID().toString())
+                        .withHeader("Content-Type", APPLICATION_JSON)
+                        .withBody(verdictTypesResponse.toString())));
+    }
+
     public static void stubCourtApplicationTypes(final String resourceName) {
         final JsonObject applicationTypesResponse = createReader(ReferenceDataStub.class
                         .getResourceAsStream(resourceName))

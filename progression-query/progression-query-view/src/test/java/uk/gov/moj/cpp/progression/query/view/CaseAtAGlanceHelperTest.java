@@ -40,6 +40,8 @@ import static uk.gov.moj.cpp.progression.query.view.CaseAtAGlanceHelper.ADDRESS_
 import static uk.gov.moj.cpp.progression.query.view.CaseAtAGlanceHelper.POSTCODE;
 import static uk.gov.moj.cpp.progression.query.view.CaseAtAGlanceHelper.YOUTH_MARKER_TYPE;
 
+import uk.gov.justice.core.courts.Plea;
+import uk.gov.justice.core.courts.Verdict;
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.BailStatus;
 import uk.gov.justice.core.courts.CivilFees;
@@ -65,6 +67,8 @@ import uk.gov.justice.progression.courts.CaagResults;
 import uk.gov.justice.progression.courts.CaseDetails;
 import uk.gov.justice.progression.courts.Hearings;
 import uk.gov.justice.progression.courts.ProsecutorDetails;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpCaagDecisions;
+import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpPleaAndVerdict;
 import uk.gov.moj.cpp.progression.query.view.service.ReferenceDataService;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CivilFeeEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CivilFeeRepository;
@@ -78,6 +82,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
 
 import javax.json.JsonObject;
 
@@ -355,6 +360,77 @@ public class CaseAtAGlanceHelperTest {
         assertThat(defendantRambo.getCaagDefendantOffences().get(0).getOffenceLegislation(), nullValue());
         assertThat(defendantRambo.getCaagDefendantOffences().get(0).getStartDate(), nullValue());
         assertThat(defendantRambo.getCaagDefendantOffences().get(0).getEndDate(), nullValue());
+    }
+
+    @Test
+    void shouldShowNoPleaOrVerdictWhenSjpHasNoneForAnOffenceDecidedInSjp() {
+        final UUID sjpHearingId = randomUUID();
+        caseAtAGlanceHelper = sjpCaseAtAGlanceHelper(withId(getCaseHearings(), sjpHearingId),
+                new SjpCaagDecisions(Set.of(sjpHearingId), Map.of(OFFENCE_ID, new SjpPleaAndVerdict(null, null))));
+
+        final CaagDefendantOffences offence = caseAtAGlanceHelper.getCaagDefendantsList(new HashMap<>()).get(0).getCaagDefendantOffences().get(0);
+
+        assertThat(offence.getPlea(), nullValue());
+        assertThat(offence.getVerdict(), nullValue());
+        assertThat(offence.getCaagResults().get(0).getLabel(), is(OFFENCE_RESULT_LABEL_1));
+    }
+
+    @Test
+    void shouldShowSjpsCurrentPleaAndVerdictRatherThanThosePublishedWithTheSjpDecision() {
+        final UUID sjpHearingId = randomUUID();
+        final Plea sjpPlea = plea().withOffenceId(OFFENCE_ID).withPleaValue(PLEA_NOT_GUILTY).withPleaDate(PLEA_DATE.minusDays(5)).build();
+        final Verdict sjpVerdict = verdict().withOffenceId(OFFENCE_ID).withVerdictDate(VERDICT_DATE.minusDays(5))
+                .withVerdictType(VerdictType.verdictType().withCategory(NOT_GUILTY).build()).build();
+        caseAtAGlanceHelper = sjpCaseAtAGlanceHelper(withId(getCaseHearings(), sjpHearingId),
+                new SjpCaagDecisions(Set.of(sjpHearingId), Map.of(OFFENCE_ID, new SjpPleaAndVerdict(sjpPlea, sjpVerdict))));
+
+        final CaagDefendantOffences offence = caseAtAGlanceHelper.getCaagDefendantsList(new HashMap<>()).get(0).getCaagDefendantOffences().get(0);
+
+        assertThat(offence.getPlea(), is(sjpPlea));
+        assertThat(offence.getVerdict(), is(sjpVerdict));
+    }
+
+    @Test
+    void shouldShowACourtHearingsPleaAndVerdictWhenTheyAreLaterThanSjps() {
+        final Plea sjpPlea = plea().withOffenceId(OFFENCE_ID).withPleaValue(PLEA_NOT_GUILTY).withPleaDate(PLEA_DATE.minusDays(5)).build();
+        final Verdict sjpVerdict = verdict().withOffenceId(OFFENCE_ID).withVerdictDate(VERDICT_DATE.minusDays(5))
+                .withVerdictType(VerdictType.verdictType().withCategory(NOT_GUILTY).build()).build();
+        caseAtAGlanceHelper = sjpCaseAtAGlanceHelper(withId(getCaseHearings(), randomUUID()),
+                new SjpCaagDecisions(Set.of(randomUUID()), Map.of(OFFENCE_ID, new SjpPleaAndVerdict(sjpPlea, sjpVerdict))));
+
+        final CaagDefendantOffences offence = caseAtAGlanceHelper.getCaagDefendantsList(new HashMap<>()).get(0).getCaagDefendantOffences().get(0);
+
+        assertThat(offence.getPlea().getPleaValue(), is(PLEA_GUILTY));
+        assertThat(offence.getPlea().getPleaDate(), is(PLEA_DATE));
+        assertThat(offence.getVerdict().getVerdictType().getCategory(), is(GUILTY));
+    }
+
+    @Test
+    void shouldShowSjpsPleaAndVerdictWhenTheyAreLaterThanACourtHearings() {
+        final Plea sjpPlea = plea().withOffenceId(OFFENCE_ID).withPleaValue(PLEA_NOT_GUILTY).withPleaDate(PLEA_DATE.plusDays(5)).build();
+        final Verdict sjpVerdict = verdict().withOffenceId(OFFENCE_ID).withVerdictDate(VERDICT_DATE.plusDays(5))
+                .withVerdictType(VerdictType.verdictType().withCategory(NOT_GUILTY).build()).build();
+        caseAtAGlanceHelper = sjpCaseAtAGlanceHelper(withId(getCaseHearings(), randomUUID()),
+                new SjpCaagDecisions(Set.of(randomUUID()), Map.of(OFFENCE_ID, new SjpPleaAndVerdict(sjpPlea, sjpVerdict))));
+
+        final CaagDefendantOffences offence = caseAtAGlanceHelper.getCaagDefendantsList(new HashMap<>()).get(0).getCaagDefendantOffences().get(0);
+
+        assertThat(offence.getPlea(), is(sjpPlea));
+        assertThat(offence.getVerdict(), is(sjpVerdict));
+    }
+
+    private CaseAtAGlanceHelper sjpCaseAtAGlanceHelper(final List<Hearings> hearings, final SjpCaagDecisions sjpCaagDecisions) {
+        return new CaseAtAGlanceHelper(getProsecutionCaseWithCaseDetails(), hearings, referenceDataService, civilFeeRepository,
+                relatedReferenceRepository, prosecutionCaseRepository, sjpCaagDecisions);
+    }
+
+    /**
+     * Gives the first (resulted) hearing the id; the other hearings are not resulted.
+     */
+    private static List<Hearings> withId(final List<Hearings> hearings, final UUID firstHearingId) {
+        final List<Hearings> withId = new ArrayList<>(hearings);
+        withId.set(0, hearings().withValuesFrom(hearings.get(0)).withId(firstHearingId).build());
+        return withId;
     }
 
     @Test
