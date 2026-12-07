@@ -9,6 +9,8 @@ import static org.hamcrest.Matchers.is;
 
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.Defendant;
+import uk.gov.justice.core.courts.LegalEntityDefendant;
+import uk.gov.justice.core.courts.Organisation;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
 import uk.gov.justice.core.courts.ProsecutionCase;
@@ -52,6 +54,30 @@ class GroupCaseConverterTest {
         assertThat(summary.getString("caseId"), is(caseId.toString()));
         assertThat(summary.getString("defendantName"), is("John Smith"));
         assertThat(summary.getString("defendantDoB"), is("1990-01-01"));
+        assertThat(summary.getJsonObject("address").getString("address1"), is("1 Example Street"));
+        assertThat(summary.getJsonObject("address").getString("postcode"), is("KE8 1PG"));
+    }
+
+    @Test
+    void shouldReturnAddressWhenDefendantIsAnOrganisation() {
+        final UUID caseId = randomUUID();
+        final Organisation organisation = Organisation.organisation()
+                .withName("Acme Ltd")
+                .withAddress(Address.address().withAddress1("1 Example Street").withPostcode("KE8 1PG").build())
+                .build();
+        final Defendant defendant = Defendant.defendant()
+                .withId(randomUUID())
+                .withLegalEntityDefendant(LegalEntityDefendant.legalEntityDefendant().withOrganisation(organisation).build())
+                .build();
+        final ProsecutionCase prosecutionCase = ProsecutionCase.prosecutionCase()
+                .withId(caseId)
+                .withDefendants(singletonList(defendant))
+                .build();
+
+        final JsonArray summaries = groupCaseConverter.toCaseSummaries(singletonList(prosecutionCase)).build();
+        final JsonObject summary = summaries.getJsonObject(0);
+
+        assertThat(summary.getString("defendantName"), is("Acme Ltd"));
         assertThat(summary.getJsonObject("address").getString("address1"), is("1 Example Street"));
         assertThat(summary.getJsonObject("address").getString("postcode"), is("KE8 1PG"));
     }
