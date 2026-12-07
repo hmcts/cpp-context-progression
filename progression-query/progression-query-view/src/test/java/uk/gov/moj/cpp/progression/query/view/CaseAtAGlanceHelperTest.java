@@ -363,7 +363,7 @@ public class CaseAtAGlanceHelperTest {
     }
 
     @Test
-    public void shouldShowNoPleaOrVerdictWhenSjpHasNoneForAnOffenceDecidedInSjp() {
+    void shouldShowNoPleaOrVerdictWhenSjpHasNoneForAnOffenceDecidedInSjp() {
         final UUID sjpHearingId = randomUUID();
         caseAtAGlanceHelper = sjpCaseAtAGlanceHelper(withId(getCaseHearings(), sjpHearingId),
                 new SjpCaagDecisions(Set.of(sjpHearingId), Map.of(OFFENCE_ID, new SjpPleaAndVerdict(null, null))));
@@ -376,7 +376,7 @@ public class CaseAtAGlanceHelperTest {
     }
 
     @Test
-    public void shouldShowSjpsCurrentPleaAndVerdictRatherThanThosePublishedWithTheSjpDecision() {
+    void shouldShowSjpsCurrentPleaAndVerdictRatherThanThosePublishedWithTheSjpDecision() {
         final UUID sjpHearingId = randomUUID();
         final Plea sjpPlea = plea().withOffenceId(OFFENCE_ID).withPleaValue(PLEA_NOT_GUILTY).withPleaDate(PLEA_DATE.minusDays(5)).build();
         final Verdict sjpVerdict = verdict().withOffenceId(OFFENCE_ID).withVerdictDate(VERDICT_DATE.minusDays(5))
@@ -391,7 +391,7 @@ public class CaseAtAGlanceHelperTest {
     }
 
     @Test
-    public void shouldShowACourtHearingsPleaAndVerdictWhenTheyAreLaterThanSjps() {
+    void shouldShowACourtHearingsPleaAndVerdictWhenTheyAreLaterThanSjps() {
         final Plea sjpPlea = plea().withOffenceId(OFFENCE_ID).withPleaValue(PLEA_NOT_GUILTY).withPleaDate(PLEA_DATE.minusDays(5)).build();
         final Verdict sjpVerdict = verdict().withOffenceId(OFFENCE_ID).withVerdictDate(VERDICT_DATE.minusDays(5))
                 .withVerdictType(VerdictType.verdictType().withCategory(NOT_GUILTY).build()).build();
@@ -406,7 +406,7 @@ public class CaseAtAGlanceHelperTest {
     }
 
     @Test
-    public void shouldShowSjpsPleaAndVerdictWhenTheyAreLaterThanACourtHearings() {
+    void shouldShowSjpsPleaAndVerdictWhenTheyAreLaterThanACourtHearings() {
         final Plea sjpPlea = plea().withOffenceId(OFFENCE_ID).withPleaValue(PLEA_NOT_GUILTY).withPleaDate(PLEA_DATE.plusDays(5)).build();
         final Verdict sjpVerdict = verdict().withOffenceId(OFFENCE_ID).withVerdictDate(VERDICT_DATE.plusDays(5))
                 .withVerdictType(VerdictType.verdictType().withCategory(NOT_GUILTY).build()).build();
