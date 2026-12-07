@@ -3,7 +3,7 @@
     <parent>
         <artifactId>progression-domain</artifactId>
         <groupId>uk.gov.moj.cpp.progression</groupId>
-        <version>17.104.323-SNAPSHOT</version>
+        <version>17.104.323-CHD-2208-SNAPSHOT</version>
     </parent>
     <modelVersion>4.0.0</modelVersion>
 
