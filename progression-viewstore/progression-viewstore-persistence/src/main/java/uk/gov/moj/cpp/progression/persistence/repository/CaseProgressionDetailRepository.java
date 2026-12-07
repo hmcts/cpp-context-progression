@@ -59,11 +59,6 @@ public class CaseProgressionDetailRepository extends JpaEntityRepository<CasePro
     }
 
     public List<Defendant> findCaseDefendants(final UUID caseId) {
-//        return entityManager.createQuery(
-//                        "SELECT cd.defendants FROM CaseProgressionDetail cd where cd.caseId = :caseId",
-//                        Defendant.class)
-//                .setParameter(CASE_ID, caseId)
-//                .getResultList();
         return entityManager.createQuery(
                         "SELECT d FROM CaseProgressionDetail cd JOIN cd.defendants d WHERE cd.caseId = :caseId",
                         Defendant.class)

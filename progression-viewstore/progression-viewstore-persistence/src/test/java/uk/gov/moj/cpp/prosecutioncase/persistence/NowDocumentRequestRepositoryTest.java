@@ -20,11 +20,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
  * Runs NowDocumentRequestRepository's queries against in-memory H2, so the JPQL the DeltaSpike migration
  * produced is executed rather than mocked.
  */
-public class NowDocumentRequestRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class NowDocumentRequestRepositoryTest extends BaseJpaRepositoryTest {
 
     private NowDocumentRequestRepository nowDocumentRequestRepository;
 

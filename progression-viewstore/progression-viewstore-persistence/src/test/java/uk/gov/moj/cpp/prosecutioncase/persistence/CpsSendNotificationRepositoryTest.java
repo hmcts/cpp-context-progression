@@ -6,7 +6,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CpsSendNotificationEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CpsSendNotificationRepository;
 
@@ -14,17 +13,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Runs CpsSendNotificationRepository's queries against in-memory H2 so the JPQL produced by the
  * DeltaSpike migration is actually executed rather than mocked.
  */
-public class CpsSendNotificationRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class CpsSendNotificationRepositoryTest extends BaseJpaRepositoryTest {
 
     private CpsSendNotificationRepository cpsSendNotificationRepository;
 

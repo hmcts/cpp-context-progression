@@ -5,7 +5,6 @@ import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CaseNoteEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CaseNoteRepository;
 
@@ -14,13 +13,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
-public class CaseNoteRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class CaseNoteRepositoryTest extends BaseJpaRepositoryTest  {
 
     private static final UUID CASE_ID = randomUUID();
     private CaseNoteRepository caseNoteRepository;

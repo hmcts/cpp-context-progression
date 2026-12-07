@@ -6,7 +6,7 @@ import static org.hamcrest.core.Is.is;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
+import uk.gov.moj.cpp.prosecutioncase.persistence.BaseJpaRepositoryTest;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CourtApplicationEntity;
 
 import java.util.List;
@@ -16,12 +16,8 @@ import javax.persistence.NoResultException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-public class CourtApplicationRepositoryTest {
 
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class CourtApplicationRepositoryTest extends BaseJpaRepositoryTest {
 
     private CourtApplicationEntity courtApplicationEntity;
 

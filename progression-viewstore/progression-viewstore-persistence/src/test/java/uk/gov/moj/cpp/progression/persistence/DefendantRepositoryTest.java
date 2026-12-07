@@ -9,6 +9,7 @@ import uk.gov.moj.cpp.progression.persistence.entity.CaseProgressionDetail;
 import uk.gov.moj.cpp.progression.persistence.entity.Defendant;
 import uk.gov.moj.cpp.progression.persistence.repository.CaseProgressionDetailRepository;
 import uk.gov.moj.cpp.progression.persistence.repository.DefendantRepository;
+import uk.gov.moj.cpp.prosecutioncase.persistence.BaseJpaRepositoryTest;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -26,11 +27,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
  * @deprecated This is deprecated for Release 2.4
  */
 @Deprecated
-public class DefendantRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class DefendantRepositoryTest extends BaseJpaRepositoryTest {
 
     private static final String COURT_CENTER = "Liverpool";
     private static final String ID_ONE = "CASEURN";

@@ -6,7 +6,6 @@ import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.CoreMatchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.DefendantPartialMatchEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.DefendantPartialMatchRepository;
 
@@ -16,13 +15,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
-public class DefendantPartialMatchRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class DefendantPartialMatchRepositoryTest extends BaseJpaRepositoryTest {
 
     private static final UUID PROSECUTION_CASE_ID = UUID.randomUUID();
     private static final UUID DEFENDANT_ID = UUID.randomUUID();

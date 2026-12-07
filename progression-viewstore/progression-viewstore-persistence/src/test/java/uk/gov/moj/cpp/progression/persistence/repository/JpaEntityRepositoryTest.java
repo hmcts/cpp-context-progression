@@ -8,15 +8,14 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.progression.persistence.entity.CaseProgressionDetail;
+import uk.gov.moj.cpp.prosecutioncase.persistence.BaseJpaRepositoryTest;
 
 import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * The base class every repository gained when DeltaSpike Data was dropped for the Java 25 stack.
@@ -28,11 +27,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
  * This test lives in the repository package so it can reach the protected entityManager() accessor
  * that subclasses use.
  */
-public class JpaEntityRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class JpaEntityRepositoryTest extends BaseJpaRepositoryTest {
 
     private CaseProgressionDetailRepository caseProgressionDetailRepository;
 

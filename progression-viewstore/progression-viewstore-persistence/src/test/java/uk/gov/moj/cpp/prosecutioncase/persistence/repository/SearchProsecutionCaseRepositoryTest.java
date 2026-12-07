@@ -3,7 +3,7 @@ package uk.gov.moj.cpp.prosecutioncase.persistence.repository;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
+import uk.gov.moj.cpp.prosecutioncase.persistence.BaseJpaRepositoryTest;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.SearchProsecutionCaseEntity;
 
 import java.util.List;
@@ -11,17 +11,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * DB integration tests for {@link SearchProsecutionCaseEntity} class
  */
 
-public class SearchProsecutionCaseRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class SearchProsecutionCaseRepositoryTest extends BaseJpaRepositoryTest {
 
     private final String searchTarget = "TEST12345 | John S Smith | 1977-01-01";
 

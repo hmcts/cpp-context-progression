@@ -6,8 +6,8 @@ import static java.util.UUID.randomUUID;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.progression.domain.pojo.SearchCriteria;
+import uk.gov.moj.cpp.prosecutioncase.persistence.BaseJpaRepositoryTest;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CourtDocumentEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CourtDocumentIndexEntity;
 
@@ -19,13 +19,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
-public class CourtDocumentIndexCriteriaRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class CourtDocumentIndexCriteriaRepositoryTest extends BaseJpaRepositoryTest {
 
     final static UUID courtDocumentId1 = randomUUID();
     final static UUID courtDocumentId2 = randomUUID();

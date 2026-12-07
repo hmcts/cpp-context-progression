@@ -6,7 +6,6 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.RelatedReference;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.RelatedReferenceRepository;
 
@@ -15,17 +14,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Runs RelatedReferenceRepository's queries against in-memory H2, so the JPQL the DeltaSpike migration
  * produced is executed rather than mocked.
  */
-public class RelatedReferenceRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class RelatedReferenceRepositoryTest extends BaseJpaRepositoryTest {
 
     private RelatedReferenceRepository relatedReferenceRepository;
 

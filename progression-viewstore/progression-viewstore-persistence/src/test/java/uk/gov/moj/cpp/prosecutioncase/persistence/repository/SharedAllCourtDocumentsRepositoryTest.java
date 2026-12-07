@@ -5,7 +5,7 @@ import static java.util.UUID.randomUUID;
 import static org.hamcrest.core.Is.is;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
+import uk.gov.moj.cpp.prosecutioncase.persistence.BaseJpaRepositoryTest;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.SharedAllCourtDocumentsEntity;
 
 import java.time.ZonedDateTime;
@@ -15,17 +15,13 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * DB integration tests for {@link SharedAllCourtDocumentsRepository} class
  */
 
-public class SharedAllCourtDocumentsRepositoryTest {
+public class SharedAllCourtDocumentsRepositoryTest extends BaseJpaRepositoryTest {
 
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
     private SharedAllCourtDocumentsRepository sharedAllCourtDocumentsRepository;
 
     @BeforeEach

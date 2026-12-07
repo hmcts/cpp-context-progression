@@ -15,7 +15,6 @@ import static uk.gov.moj.cpp.progression.domain.constant.NotificationType.PRINT;
 import static uk.gov.moj.cpp.prosecutioncase.persistence.builder.NotificationStatusBuilder.notificationStatusBuilder;
 
 import uk.gov.justice.services.common.converter.ObjectToJsonObjectConverter;
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.NotificationStatusEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CourtDocumentIndexRepository;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.NotificationStatusRepository;
@@ -24,14 +23,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.Spy;
 
-public class NotificationStatusRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class NotificationStatusRepositoryTest extends BaseJpaRepositoryTest {
 
     private NotificationStatusRepository notificationStatusRepository;
 

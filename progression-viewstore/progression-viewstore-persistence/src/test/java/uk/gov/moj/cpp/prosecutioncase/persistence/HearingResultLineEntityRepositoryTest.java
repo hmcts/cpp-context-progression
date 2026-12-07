@@ -6,7 +6,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.HearingResultLineEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.HearingResultLineEntityRepository;
 
@@ -14,18 +13,13 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * The repository adds no queries of its own, so what is worth testing is that the identity it hands
  * the base class is the one the entity is stored under - get that wrong and save() takes the
  * persist path for an entity that already exists.
  */
-public class HearingResultLineEntityRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class HearingResultLineEntityRepositoryTest extends BaseJpaRepositoryTest {
 
     private HearingResultLineEntityRepository hearingResultLineEntityRepository;
 

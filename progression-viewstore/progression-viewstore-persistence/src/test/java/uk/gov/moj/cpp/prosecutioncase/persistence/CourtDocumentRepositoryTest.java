@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 /**
  * DB integration tests for {@link CourtDocumentEntity} class
  */
-public class CourtDocumentRepositoryTest {
+public class CourtDocumentRepositoryTest extends BaseJpaRepositoryTest {
 
     /**
      * These queries use aliased fetch joins, an HQL extension that the shared

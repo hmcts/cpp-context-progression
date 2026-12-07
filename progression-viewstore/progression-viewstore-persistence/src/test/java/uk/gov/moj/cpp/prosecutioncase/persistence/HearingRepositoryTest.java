@@ -5,7 +5,6 @@ import static org.hamcrest.CoreMatchers.is;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 
 import uk.gov.justice.core.courts.HearingListingStatus;
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CaseDefendantHearingEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CaseDefendantHearingKey;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.HearingEntity;
@@ -20,17 +19,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * DB integration tests for {@link CaseDefendantHearingRepository} class
  */
 
-public class HearingRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class HearingRepositoryTest extends BaseJpaRepositoryTest {
 
     private static final UUID CASE_ID = UUID.randomUUID();
     private static final UUID DEFENDANT_ID = UUID.randomUUID();

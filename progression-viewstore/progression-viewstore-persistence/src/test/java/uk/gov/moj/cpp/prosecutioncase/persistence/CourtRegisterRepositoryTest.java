@@ -4,7 +4,6 @@ import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.progression.domain.constant.RegisterStatus;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CourtRegisterRequestEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CourtRegisterRequestRepository;
@@ -17,13 +16,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
-public class CourtRegisterRepositoryTest {
+public class CourtRegisterRepositoryTest extends BaseJpaRepositoryTest {
 
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
     private static final UUID COURT_CENTRE_ID = randomUUID();
     private static final UUID HEARING_ID = randomUUID();
     private static final ZonedDateTime REGISTER_TIME_1 = ZonedDateTime.now();

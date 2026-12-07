@@ -9,7 +9,6 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.progression.domain.constant.FeeStatus;
 import uk.gov.moj.cpp.progression.domain.constant.FeeType;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CivilFeeEntity;
@@ -20,17 +19,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Runs CivilFeeRepository's queries against in-memory H2, so the JPQL the DeltaSpike migration
  * produced is executed rather than mocked.
  */
-public class CivilFeeRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class CivilFeeRepositoryTest extends BaseJpaRepositoryTest {
 
     private CivilFeeRepository civilFeeRepository;
 

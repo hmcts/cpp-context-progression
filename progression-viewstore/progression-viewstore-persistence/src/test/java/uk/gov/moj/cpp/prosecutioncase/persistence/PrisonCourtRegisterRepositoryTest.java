@@ -8,7 +8,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.PrisonCourtRegisterEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.PrisonCourtRegisterRepository;
 
@@ -18,18 +17,13 @@ import java.util.UUID;
 import javax.persistence.NoResultException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * findByCourtCentreIdAndHearingIdAndDefendantId is deliberately not covered here: it is native
  * PostgreSQL that casts the payload to jsonb, which H2 cannot parse. It is exercised by the
  * integration tests against a real database instead.
  */
-public class PrisonCourtRegisterRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class PrisonCourtRegisterRepositoryTest extends BaseJpaRepositoryTest {
 
     private PrisonCourtRegisterRepository prisonCourtRegisterRepository;
 

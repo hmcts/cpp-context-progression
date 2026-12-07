@@ -9,7 +9,6 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.core.Is.is;
 
 import uk.gov.justice.core.courts.FormType;
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CaseDefendantOffence;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.CaseDefendantOffenceRepository;
 
@@ -19,13 +18,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
-public class CaseDefendantOffenceRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class CaseDefendantOffenceRepositoryTest extends BaseJpaRepositoryTest {
 
     private CaseDefendantOffenceRepository repository;
 

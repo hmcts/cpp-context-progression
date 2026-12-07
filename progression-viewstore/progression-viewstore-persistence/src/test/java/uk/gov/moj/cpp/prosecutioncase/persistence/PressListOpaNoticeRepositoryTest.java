@@ -7,7 +7,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.PressListOpaNotice;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.PressListOpaNoticeRepository;
 
@@ -16,17 +15,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * Runs PressListOpaNoticeRepository's queries against in-memory H2. deleteByDefendantId was a DeltaSpike
  * derived delete, so the generated JPQL is worth executing rather than assuming.
  */
-public class PressListOpaNoticeRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class PressListOpaNoticeRepositoryTest extends BaseJpaRepositoryTest {
 
     private PressListOpaNoticeRepository pressListOpaNoticeRepository;
 

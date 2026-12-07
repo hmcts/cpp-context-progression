@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import uk.gov.moj.cpp.HibernateTestEntityManagerProvider;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.ProsecutionCaseEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.repository.ProsecutionCaseRepository;
 
@@ -16,17 +15,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 
 /**
  * DB integration tests for {@link ProsecutionCaseEntity} class
  */
 
-public class ProsecutionCaseRepositoryTest {
-
-    @RegisterExtension
-    static HibernateTestEntityManagerProvider hibernateTestEntityManagerProvider =
-            new HibernateTestEntityManagerProvider("progression-test-persistence-unit");
+public class ProsecutionCaseRepositoryTest extends BaseJpaRepositoryTest {
 
     private static final String PAYLOAD = "{\"defendants\":[],\"id\":\"bd947fa9-1eac-4edc-9452-382cd57fac2f\",\"initiationCode\":\"J\",\"originatingOrganisation\":\"G01FT01AB\",\"statementOfFacts\":\"You did it\",\"statementOfFactsWelsh\":\"You did it in Welsh\"}";
     private static final UUID CASE_ID_ONE = UUID.randomUUID();
