@@ -419,21 +419,19 @@ public class CaseAtAGlanceHelper {
     }
 
     private List<JudicialResult> getResultsFromAllHearings(final UUID defendantId, final UUID offenceId) {
-        return getResultedHearings()
-                .flatMap(hearings -> hearings.getDefendants().stream())
+        return resultedDefendants()
                 .filter(defendants -> defendantId.equals(defendants.getId()))
-                .flatMap(defendants -> defendants.getOffences().stream())
+                .flatMap(this::offencesOf)
                 .filter(offences -> offenceId.equals(offences.getId()))
-                .flatMap(offences -> offences.getJudicialResults().stream())
+                .flatMap(offences -> ofNullable(offences.getJudicialResults()).orElseGet(List::of).stream())
                 .collect(toList());
     }
 
     private Optional<Plea> getPlea(final UUID defendantId, final Offence offence) {
         final UUID offenceId = offence.getId();
-        final Optional<Plea> hearingPlea = getResultedHearings()
-                .flatMap(hearings -> hearings.getDefendants().stream())
+        final Optional<Plea> hearingPlea = resultedDefendants()
                 .filter(defendants -> defendantId.equals(defendants.getId()))
-                .flatMap(defendants -> defendants.getOffences().stream())
+                .flatMap(this::offencesOf)
                 .filter(offences -> offenceId.equals(offences.getId()) && !isEmpty(offences.getPleas()))
                 .flatMap(offences -> offences.getPleas().stream())
                 .filter(plea -> nonNull(plea.getPleaValue()) && nonNull(plea.getPleaDate()))
@@ -443,10 +441,9 @@ public class CaseAtAGlanceHelper {
 
     private Optional<IndicatedPlea> getIndicatedPlea(final UUID defendantId, final Offence offence) {
         final UUID offenceId = offence.getId();
-        final Optional<IndicatedPlea> hearingIndicatedPlea = getResultedHearings()
-                .flatMap(hearings -> hearings.getDefendants().stream())
+        final Optional<IndicatedPlea> hearingIndicatedPlea = resultedDefendants()
                 .filter(defendants -> defendantId.equals(defendants.getId()))
-                .flatMap(defendants -> defendants.getOffences().stream())
+                .flatMap(this::offencesOf)
                 .filter(offences -> offenceId.equals(offences.getId()) && nonNull(offences.getIndicatedPlea()))
                 .map(Offences::getIndicatedPlea)
                 .filter(indicatedPlea -> nonNull(indicatedPlea.getIndicatedPleaValue()) && nonNull(indicatedPlea.getIndicatedPleaDate()))
@@ -457,16 +454,24 @@ public class CaseAtAGlanceHelper {
 
     private Optional<Verdict> getVerdict(final UUID defendantId, final Offence offence) {
         final UUID offenceId = offence.getId();
-        final Optional<Verdict> hearingVerdict = getResultedHearings()
-                .flatMap(hearings -> hearings.getDefendants().stream())
+        final Optional<Verdict> hearingVerdict = resultedDefendants()
                 .filter(defendants -> defendantId.equals(defendants.getId()))
-                .flatMap(defendants -> defendants.getOffences().stream())
+                .flatMap(this::offencesOf)
                 .filter(offences -> offenceId.equals(offences.getId()) && !isEmpty(offences.getVerdicts()))
                 .flatMap(offences -> offences.getVerdicts().stream())
                 .filter(verdict -> nonNull(verdict.getVerdictType()) && nonNull(verdict.getVerdictDate()))
                 .max(comparing(Verdict::getVerdictDate));
 
         return Optional.ofNullable(hearingVerdict.orElse(offence.getVerdict()));
+    }
+
+    private Stream<Defendants> resultedDefendants() {
+        return getResultedHearings()
+                .flatMap(hearings -> ofNullable(hearings.getDefendants()).orElseGet(List::of).stream());
+    }
+
+    private Stream<Offences> offencesOf(final Defendants defendants) {
+        return ofNullable(defendants.getOffences()).orElseGet(List::of).stream();
     }
 
     private List<JudicialResult> getDefendantLevelJudicialResults(final Defendant defendant) {
