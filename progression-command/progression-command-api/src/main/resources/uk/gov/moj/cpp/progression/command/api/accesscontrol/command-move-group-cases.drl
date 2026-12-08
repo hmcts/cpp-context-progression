@@ -2,13 +2,17 @@ package uk.gov.moj.cpp.progression.command.api.accesscontrol;
 
 import uk.gov.moj.cpp.accesscontrol.drools.Outcome;
 import uk.gov.moj.cpp.accesscontrol.drools.Action;
+import uk.gov.moj.cpp.progression.command.api.accesscontrol.PermissionConstants;
 global uk.gov.moj.cpp.accesscontrol.common.providers.UserAndGroupProvider userAndGroupProvider;
 
 rule "Command - move group cases"
   when
     $outcome: Outcome();
     $action: Action(name == "progression.move-group-cases");
-     eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action, "System Users"));
+    // users with the bulk complaints lists permission (sent by case management as the calling user),
+    // or system users
+    eval(userAndGroupProvider.hasPermission($action, PermissionConstants.moveGroupCasesPermissions())) or
+    eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action, "System Users"));
   then
     $outcome.setSuccess(true);
 end
