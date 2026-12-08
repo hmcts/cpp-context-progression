@@ -9,10 +9,8 @@ rule "Command - move group cases"
   when
     $outcome: Outcome();
     $action: Action(name == "progression.move-group-cases");
-    // users with the bulk complaints lists permission (sent by case management as the calling user),
-    // or system users
-    eval(userAndGroupProvider.hasPermission($action, PermissionConstants.moveGroupCasesPermissions())) or
-    eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action, "System Users"));
+    // users with the bulk complaints lists permission (case management sends the calling user)
+    eval(userAndGroupProvider.hasPermission($action, PermissionConstants.moveGroupCasesPermissions()));
   then
     $outcome.setSuccess(true);
 end
