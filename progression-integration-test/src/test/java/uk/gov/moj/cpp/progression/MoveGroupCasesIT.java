@@ -36,6 +36,8 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollGr
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionFor;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.retrieveMessageBody;
 import static uk.gov.moj.cpp.progression.stub.ListingStub.verifyPostListCourtHearingForGroupCase;
+import static uk.gov.moj.cpp.progression.stub.UsersAndGroupsStub.stubUserWithPermission;
+import static uk.gov.moj.cpp.progression.util.FileUtil.getPayload;
 
 /**
  * Covers the two handler-level branches that depend on real downstream infrastructure (the
@@ -57,6 +59,8 @@ public class MoveGroupCasesIT extends AbstractIT {
 
     @BeforeEach
     public void setUp() {
+        // move-group-cases is allowed only with the bulk complaints lists permission
+        stubUserWithPermission(USER_ID_VALUE_AS_ADMIN.toString(), getPayload("stub-data/usersgroups.move-group-cases-permission.json"));
         listedStartDateTime = ZonedDateTimes.fromString("2019-06-30T18:32:04.238Z").toString();
         earliestStartDateTime = ZonedDateTimes.fromString("2019-05-30T18:32:04.238Z").toString();
         groupId = randomUUID().toString();
