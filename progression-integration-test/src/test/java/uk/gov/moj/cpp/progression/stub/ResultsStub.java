@@ -24,13 +24,13 @@ import org.apache.http.HttpHeaders;
  * Stubs cpp-context-results queries.
  *
  * <p>CAAG asks Results for all the SJP decision ids and session ids of a case in one call
- * ({@code results.get-hearings-details}, {@code ?hearingIds=<id>,<id>,...}). A call that includes any of a
+ * ({@code results.get-hearing-details-by-hearing-ids}, {@code ?hearingIds=<id>,<id>,...}). A call that includes any of a
  * case's stubbed ids gets all the hearings stubbed for that case; progression keeps only the ids it asked for.
  */
 public class ResultsStub {
 
-    private static final String HEARINGS_DETAILS_URL = "/results-service/query/api/rest/results/hearingsDetails";
-    private static final String HEARINGS_DETAILS_MEDIA_TYPE = "results.hearings-details+json";
+    private static final String HEARING_DETAILS_BY_HEARING_IDS_URL = "/results-service/query/api/rest/results/hearingDetails";
+    private static final String HEARING_DETAILS_BY_HEARING_IDS_MEDIA_TYPE = "results.hearing-details-by-hearing-ids+json";
     private static final String HEARING_IDS = "hearingIds";
     private static final String SJP_DECISION_PAYLOAD = "stub-data/results.get-hearing-details-internal.sjp-decision.json";
     private static final String SJP_APPLICATION_FLOW_PAYLOAD = "stub-data/results.get-hearing-details-internal.sjp-application-flow.json";
@@ -43,8 +43,8 @@ public class ResultsStub {
      * Stubs Results' answer when it has no stored results for any of the ids asked for: no hearings.
      */
     public static void stubNoStoredResults() {
-        stubFor(get(urlPathEqualTo(HEARINGS_DETAILS_URL))
-                .withHeader(HttpHeaders.ACCEPT, containing(HEARINGS_DETAILS_MEDIA_TYPE))
+        stubFor(get(urlPathEqualTo(HEARING_DETAILS_BY_HEARING_IDS_URL))
+                .withHeader(HttpHeaders.ACCEPT, containing(HEARING_DETAILS_BY_HEARING_IDS_MEDIA_TYPE))
                 .atPriority(FALLBACK_PRIORITY)
                 .willReturn(ok("{\"hearings\":[]}")));
     }
@@ -88,7 +88,7 @@ public class ResultsStub {
      * Results was never asked for the hearing: no call to Results included its id.
      */
     public static void verifySjpDecisionResultsNotQueried(final String decisionId) {
-        verify(0, getRequestedFor(urlPathEqualTo(HEARINGS_DETAILS_URL))
+        verify(0, getRequestedFor(urlPathEqualTo(HEARING_DETAILS_BY_HEARING_IDS_URL))
                 .withQueryParam(HEARING_IDS, containing(decisionId)));
     }
 
@@ -100,9 +100,9 @@ public class ResultsStub {
         final Map<String, String> caseHearings = HEARINGS_BY_CASE.computeIfAbsent(caseId, id -> new LinkedHashMap<>());
         caseHearings.put(hearingId, body);
         final String response = "{\"hearings\":[" + String.join(",", caseHearings.values()) + "]}";
-        caseHearings.keySet().forEach(caseHearingId -> stubFor(get(urlPathEqualTo(HEARINGS_DETAILS_URL))
+        caseHearings.keySet().forEach(caseHearingId -> stubFor(get(urlPathEqualTo(HEARING_DETAILS_BY_HEARING_IDS_URL))
                 .withQueryParam(HEARING_IDS, containing(caseHearingId))
-                .withHeader(HttpHeaders.ACCEPT, containing(HEARINGS_DETAILS_MEDIA_TYPE))
+                .withHeader(HttpHeaders.ACCEPT, containing(HEARING_DETAILS_BY_HEARING_IDS_MEDIA_TYPE))
                 .willReturn(ok(response))));
     }
 

@@ -17,7 +17,7 @@ import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderF
 import static uk.gov.justice.services.test.utils.core.reflection.ReflectionUtil.setField;
 import static uk.gov.moj.cpp.progression.query.view.service.ResultsQueryService.MAX_HEARING_IDS_PARAMETER_LENGTH;
 import static uk.gov.moj.cpp.progression.query.view.service.ResultsQueryService.MAX_HEARING_IDS_PER_REQUEST;
-import static uk.gov.moj.cpp.progression.query.view.service.ResultsQueryService.RESULTS_GET_HEARINGS_DETAILS;
+import static uk.gov.moj.cpp.progression.query.view.service.ResultsQueryService.RESULTS_GET_HEARING_DETAILS_BY_HEARING_IDS;
 
 import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpDecisionHearing;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
@@ -75,7 +75,7 @@ class ResultsQueryServiceTest {
 
         final List<SjpDecisionHearing> hearings = resultsQueryService.getDecisionHearings(QUERY, asList(decisionId, sessionId));
 
-        assertThat(request.getValue().metadata().name(), is(RESULTS_GET_HEARINGS_DETAILS));
+        assertThat(request.getValue().metadata().name(), is(RESULTS_GET_HEARING_DETAILS_BY_HEARING_IDS));
         assertThat(request.getValue().payloadAsJsonObject().getString("hearingIds"), is(decisionId + "," + sessionId));
         assertThat(hearings.stream().map(hearing -> hearing.hearing().getId()).toList(), is(asList(decisionId, sessionId)));
         assertThat(hearings.get(0).sharedTime(), is(ZonedDateTime.parse(SHARED_TIME)));
