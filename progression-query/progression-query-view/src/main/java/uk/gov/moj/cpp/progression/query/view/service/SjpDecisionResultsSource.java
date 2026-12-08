@@ -3,7 +3,7 @@ package uk.gov.moj.cpp.progression.query.view.service;
 import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpDecisionHearing;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -14,8 +14,8 @@ import java.util.UUID;
 public interface SjpDecisionResultsSource {
 
     /**
-     * @param hearingId the id SJP published the results under: a decision id or a session id
-     * @return the published hearing, or empty if no results are stored under the id.
+     * @param hearingIds the ids SJP published the results under: decision ids and session ids
+     * @return the published hearings, in the order of the ids, each once. Ids with no stored results are left out.
      */
-    Optional<SjpDecisionHearing> getDecisionHearing(JsonEnvelope envelope, UUID hearingId);
+    List<SjpDecisionHearing> getDecisionHearings(JsonEnvelope envelope, List<UUID> hearingIds);
 }
