@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Reads the SJP decision payloads that cpp-context-results stored from {@code public.events.hearing.hearing-resulted}
- * ({@code results.get-hearings-details-internal}), by hearing id: an SJP decision id or session id. Results leaves out
+ * ({@code results.get-hearings-details}), by hearing id: an SJP decision id or session id. Results leaves out
  * the ids it has no hearing for.
  *
  * <p>The ids go in the URL of a GET ({@code ?hearingIds=<id>,<id>,...}), so they are sent in batches of at most
@@ -43,7 +43,7 @@ import org.slf4j.LoggerFactory;
  */
 public class ResultsQueryService implements SjpDecisionResultsSource {
 
-    static final String RESULTS_GET_HEARINGS_DETAILS_INTERNAL = "results.get-hearings-details-internal";
+    static final String RESULTS_GET_HEARINGS_DETAILS = "results.get-hearings-details";
 
     /**
      * The longest {@code hearingIds} value sent in one request. URLs longer than 2,048 characters are commonly refused;
@@ -90,7 +90,7 @@ public class ResultsQueryService implements SjpDecisionResultsSource {
 
     private List<SjpDecisionHearing> getStoredHearings(final JsonEnvelope envelope, final List<UUID> hearingIds) {
         final String ids = hearingIds.stream().map(UUID::toString).collect(joining(","));
-        final JsonEnvelope request = envelopeFrom(metadataFrom(envelope.metadata()).withName(RESULTS_GET_HEARINGS_DETAILS_INTERNAL),
+        final JsonEnvelope request = envelopeFrom(metadataFrom(envelope.metadata()).withName(RESULTS_GET_HEARINGS_DETAILS),
                 createObjectBuilder().add(HEARING_IDS, ids).build());
         final JsonEnvelope response = requester.requestAsAdmin(request);
         if (isNull(response) || !(response.payload() instanceof JsonObject) || !response.payloadAsJsonObject().containsKey(HEARINGS)) {
