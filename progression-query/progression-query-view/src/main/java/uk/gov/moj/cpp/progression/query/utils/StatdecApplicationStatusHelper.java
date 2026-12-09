@@ -97,7 +97,8 @@ public class StatdecApplicationStatusHelper {
                     APA, StatdecApplicationLabelStatus.APPEAL_WITHDRAWN,
                     AACD, StatdecApplicationLabelStatus.APPEAL_DISMISSED,
                     AASD, StatdecApplicationLabelStatus.APPEAL_DISMISSED,
-                    ACSD, StatdecApplicationLabelStatus.APPEAL_DISMISSED));
+                    ACSD, StatdecApplicationLabelStatus.APPEAL_DISMISSED,
+                    DISM, StatdecApplicationLabelStatus.APPEAL_DISMISSED));
 
     // an appeal resulted with ASV (sentence varied) alongside APA, AW/WDRN or DISM/AACD/AASD/ACSD gets a combined label.
     private static final Map<UUID, StatdecApplicationLabelStatus> APPEAL_SENTENCE_VARIED_STATUS_MAP = Map.of(

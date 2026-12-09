@@ -87,7 +87,8 @@ class StatdecApplicationStatusHelperTest {
                 Arguments.of(APPEAL, APA, StatdecApplicationLabelStatus.APPEAL_WITHDRAWN),
                 Arguments.of(APPEAL, AACD, StatdecApplicationLabelStatus.APPEAL_DISMISSED),
                 Arguments.of(APPEAL, AASD, StatdecApplicationLabelStatus.APPEAL_DISMISSED),
-                Arguments.of(APPEAL, ACSD, StatdecApplicationLabelStatus.APPEAL_DISMISSED));
+                Arguments.of(APPEAL, ACSD, StatdecApplicationLabelStatus.APPEAL_DISMISSED),
+                Arguments.of(APPEAL, DISM, StatdecApplicationLabelStatus.APPEAL_DISMISSED));
     }
 
     @ParameterizedTest
