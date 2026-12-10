@@ -40,6 +40,7 @@ import static uk.gov.moj.cpp.progression.processor.summons.SummonsCode.MCA;
 import static uk.gov.moj.cpp.progression.processor.summons.SummonsCode.WITNESS;
 
 import uk.gov.justice.core.courts.Defendant;
+import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.ListDefendantRequest;
 import uk.gov.justice.core.courts.LjaDetails;
 import uk.gov.justice.core.courts.ProsecutionCase;
@@ -47,6 +48,7 @@ import uk.gov.justice.core.courts.SummonsData;
 import uk.gov.justice.core.courts.SummonsDataPrepared;
 import uk.gov.justice.core.courts.SummonsType;
 import uk.gov.justice.core.courts.summons.SummonsDocument;
+import uk.gov.justice.core.courts.summons.SummonsOffence;
 import uk.gov.justice.core.courts.summons.SummonsProsecutor;
 import uk.gov.justice.services.common.converter.ObjectToJsonObjectConverter;
 import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
@@ -312,6 +314,49 @@ public class CaseDefendantSummonsServiceTest {
             final JsonObject referralReason = summonsDataJson.getJsonObject("referralContent");
             assertOnReferralReason(referralReason);
         }
+    }
+
+    @Test
+    void shouldUseCaseWelshLegislationOnSummonsWhenPresent() {
+        final SummonsOffence summonsOffence = generateSummonsOffenceWithCaseLegislation("Supplied English", "Supplied Welsh", getRefDataOffences());
+
+        assertThat(summonsOffence.getOffenceLegislation(), is("Supplied English"));
+        assertThat(summonsOffence.getOffenceLegislationWelsh(), is("Supplied Welsh"));
+    }
+
+    @Test
+    void shouldUseReferenceDataWelshLegislationOnSummonsWhenCaseHasNone() {
+        final SummonsOffence summonsOffence = generateSummonsOffenceWithCaseLegislation("Supplied English", null, getRefDataOffences());
+
+        assertThat(summonsOffence.getOffenceLegislationWelsh(), is("code123welshlegislation"));
+    }
+
+    @Test
+    void shouldFallBackToEnglishLegislationOnSummonsWhenNoWelshAnywhere() {
+        final SummonsOffence summonsOffence = generateSummonsOffenceWithCaseLegislation("Supplied English", " ", Optional.empty());
+
+        assertThat(summonsOffence.getOffenceLegislationWelsh(), is("Supplied English"));
+    }
+
+    private SummonsOffence generateSummonsOffenceWithCaseLegislation(final String legislation, final String legislationWelsh, final Optional<List<JsonObject>> refDataOffences) {
+        when(referenceDataOffenceService.getMultipleOffencesByOffenceCodeList(anyList(), eq(envelope), eq(requester), eq(Optional.empty()))).thenReturn(refDataOffences);
+
+        final SummonsDataPrepared summonsDataPrepared = summonsDataPrepared()
+                .withSummonsData(generateSummonsData(FIRST_HEARING, CASE_ID, DEFENDANT_ID, COURT_CENTRE_ID, REFERRAL_ID, false))
+                .build();
+        final ProsecutionCase prosecutionCase = generateProsecutionCase(CASE_ID.toString(), DEFENDANT_ID.toString(), MCA.getCode(), true);
+        final Defendant caseDefendant = prosecutionCase.getDefendants().get(0);
+        final Offence offence = Offence.offence().withValuesFrom(caseDefendant.getOffences().get(0))
+                .withOffenceLegislation(legislation)
+                .withOffenceLegislationWelsh(legislationWelsh)
+                .build();
+        final Defendant defendant = Defendant.defendant().withValuesFrom(caseDefendant).withOffences(List.of(offence)).build();
+        final ListDefendantRequest listDefendantRequest = summonsDataPrepared.getSummonsData().getListDefendantRequests().get(0);
+
+        final SummonsDocument summonsDocument = caseDefendantSummonsService.generateSummonsPayloadForDefendant(
+                envelope, summonsDataPrepared, prosecutionCase, defendant, listDefendantRequest, generateCourtCentreJson(true), getLjaDetails(), getProsecutor());
+
+        return summonsDocument.getOffences().get(0);
     }
 
     @Test

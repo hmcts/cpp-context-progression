@@ -178,7 +178,9 @@ public class CaseDefendantSummonsService {
                 .withWording(offenceWording);
 
         final String welshTitle = defaultIfBlank(offenceForCjsCodeFromRefData.getString(WELSH_OFFENCE_TITLE, EMPTY), offenceTitle);
-        final String welshLegislation = defaultIfBlank(offenceForCjsCodeFromRefData.getString(LEGISLATION_WELSH, EMPTY), offenceLegislation);
+        // case value first (supplied on case creation or copied from reference data at that time), then reference data, then English
+        final String welshLegislation = defaultIfBlank(offenceFromDefendant.getOffenceLegislationWelsh(),
+                defaultIfBlank(offenceForCjsCodeFromRefData.getString(LEGISLATION_WELSH, EMPTY), offenceLegislation));
         // get wording from the offenceQueried on the defendant from viewstore
         final String welshWording = defaultIfBlank(offenceFromDefendant.getWordingWelsh(), offenceFromDefendant.getWording());
 

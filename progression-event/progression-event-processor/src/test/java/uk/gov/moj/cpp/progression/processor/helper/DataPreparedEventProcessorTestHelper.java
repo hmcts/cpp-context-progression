@@ -406,7 +406,7 @@ public class DataPreparedEventProcessorTestHelper {
         assertThat(offenceJson.getString("wording"), is("Offence Wording"));
 
         assertThat(offenceJson.getString("offenceTitleWelsh"), is(CJS_OFFENCE_CODE + "welshoffencetitle"));
-        assertThat(offenceJson.getString("offenceLegislationWelsh"), is(CJS_OFFENCE_CODE + "welshlegislation"));
+        assertThat(offenceJson.getString("offenceLegislationWelsh"), is("off legis welsh"));
         assertThat(offenceJson.getString("wordingWelsh"), is("Offence Wording Welsh"));
 
         assertThat(offenceJson.getString("dvlaCode"), is(CJS_OFFENCE_CODE + "dvlaCode"));
