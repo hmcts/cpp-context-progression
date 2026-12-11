@@ -43,6 +43,24 @@
             "notifiedPleaDate": "2018-04-01",
             "notifiedPleaValue": "NOTIFIED_GUILTY"
           },
+          "plea": {
+            "offenceId": "3789ab16-0bb7-4ef1-87ef-c936bf0364f1",
+            "originatingHearingId": "5914d601-7c26-4900-b3d6-e8d27bcd058d",
+            "pleaDate": "2018-04-01",
+            "pleaValue": "GUILTY"
+          },
+          "verdict": {
+            "offenceId": "3789ab16-0bb7-4ef1-87ef-c936bf0364f1",
+            "originatingHearingId": "5914d601-7c26-4900-b3d6-e8d27bcd058d",
+            "verdictDate": "2018-04-01",
+            "verdictType": {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "sequence": 1,
+              "description": "Guilty",
+              "category": "GUILTY",
+              "categoryType": "GUILTY"
+            }
+          },
           "offenceFacts": {
             "vehicleRegistration": "AA12345",
             "alcoholReadingAmount": 111,
