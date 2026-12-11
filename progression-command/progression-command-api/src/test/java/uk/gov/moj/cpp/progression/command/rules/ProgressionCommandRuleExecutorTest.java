@@ -20,6 +20,7 @@ import static uk.gov.moj.cpp.progression.command.api.accesscontrol.PermissionCon
 import static uk.gov.moj.cpp.progression.command.api.accesscontrol.PermissionConstants.createCotrPermissions;
 import static uk.gov.moj.cpp.progression.command.api.accesscontrol.PermissionConstants.getCaseCreatePermission;
 import static uk.gov.moj.cpp.progression.command.api.accesscontrol.PermissionConstants.moveGroupCasesPermissions;
+import static uk.gov.moj.cpp.progression.command.api.accesscontrol.PermissionConstants.removeCaseFromGroupCasesPermissions;
 import static uk.gov.moj.cpp.progression.command.api.accesscontrol.PermissionConstants.serveDefendantCotrPermissions;
 import static uk.gov.moj.cpp.progression.command.api.accesscontrol.PermissionConstants.updateReviewNotesPermissions;
 
@@ -101,6 +102,16 @@ public class ProgressionCommandRuleExecutorTest extends BaseDroolsAccessControlT
     }
 
 
+    @Test
+    public void removeCaseFromGroupCasesIsRefusedWithoutBulkCaseManagementGrantAccess() {
+        action = createActionFor("progression.remove-case-from-group-cases");
+        when(userAndGroupProvider.hasPermission(action, removeCaseFromGroupCasesPermissions())).thenReturn(false);
+        lenient().when(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups(any(), any(String[].class))).thenReturn(true);
+        final ExecutionResults executionResults = executeRulesWith(action);
+        assertFailureOutcome(executionResults);
+        verify(userAndGroupProvider).hasPermission(action, removeCaseFromGroupCasesPermissions());
+    }
+
     public enum ProgressionRules {
 
         DocumentUploadRuleTest("progression.command.defendant-document", "Crown Court Admin", "Listing Officers", "Court Clerks", "Court Administrators", "Legal Advisers", "Court Associate"),
@@ -116,7 +127,6 @@ public class ProgressionCommandRuleExecutorTest extends BaseDroolsAccessControlT
         InitiateCourtProceedings("progression.initiate-court-proceedings", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "System Users", "Probation Admin", "Court Associate"),
         InitiateCourtProceedingsForApplication("progression.initiate-court-proceedings-for-application", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "System Users", "Probation Admin", "Court Associate", "NCES"),
         AddDefendantsToCourtProceedings("progression.add-defendants-to-court-proceedings", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "System Users", "Probation Admin", "Court Associate"),
-        RemoveCaseFromGroupCases("progression.remove-case-from-group-cases", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "Court Associate", "CTSC Admin", "System Users"),
         AddCaseNote("progression.add-case-note", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "Judiciary", "Court Associate"),
         AddApplicationNote("progression.command.add-application-note", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "Judiciary", "Court Associate"),
         UpdateCaseMarkersApiTest("progression.update-case-markers", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "Court Associate"),
@@ -160,7 +170,8 @@ public class ProgressionCommandRuleExecutorTest extends BaseDroolsAccessControlT
         ServeDefendantCotr("progression.serve-defendant-cotr", serveDefendantCotrPermissions()),
         ArchiveCotr("progression.archive-cotr", archivePermissions()),
         CreateCotr("progression.create-cotr", createCotrPermissions()),
-        MoveGroupCases("progression.move-group-cases", moveGroupCasesPermissions());
+        MoveGroupCases("progression.move-group-cases", moveGroupCasesPermissions()),
+        RemoveCaseFromGroupCases("progression.remove-case-from-group-cases", removeCaseFromGroupCasesPermissions());
 
         private final String actionName;
         private final String[] allowedPermissions;

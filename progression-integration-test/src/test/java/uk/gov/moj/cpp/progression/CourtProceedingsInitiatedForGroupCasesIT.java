@@ -67,6 +67,7 @@ import static uk.gov.moj.cpp.progression.stub.DefenceStub.stubForAssociatedCaseD
 import static uk.gov.moj.cpp.progression.stub.HearingStub.getPostInitiateCourtHearingRequest;
 import static uk.gov.moj.cpp.progression.stub.HearingStub.verifyPostInitiateCourtHearing;
 import static uk.gov.moj.cpp.progression.stub.ListingStub.verifyPostListCourtHearingForGroupCase;
+import static uk.gov.moj.cpp.progression.stub.UsersAndGroupsStub.stubUserWithPermission;
 import static uk.gov.moj.cpp.progression.util.FileUtil.getPayload;
 import static uk.gov.moj.cpp.progression.util.ReferProsecutionCaseToCrownCourtHelper.getProsecutionCaseMatchers;
 
@@ -104,6 +105,8 @@ public class CourtProceedingsInitiatedForGroupCasesIT extends AbstractIT {
 
     @BeforeEach
     public void setUp() {
+        // remove-case-from-group-cases is allowed only with the bulk case management grant access permission
+        stubUserWithPermission(USER_ID_VALUE_AS_ADMIN.toString(), getPayload("stub-data/usersgroups.remove-case-from-group-cases-permission.json"));
         caseId = randomUUID().toString();
         materialIdActive = randomUUID().toString();
         materialIdDeleted = randomUUID().toString();
