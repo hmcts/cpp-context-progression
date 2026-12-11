@@ -1,13 +1,15 @@
 package uk.gov.moj.cpp.progression.aggregate.helper;
 
+import uk.gov.moj.cpp.progression.domain.helper.ApplicationTypeCodes;
+
 @SuppressWarnings({"squid:S1118"})
 public class ApplicationTypeConstants {
     // Application Type IDs
     public static final String APP_TYPE_APPEAL_AGAINST_CONVICTION_ID = "MC80802";//Appeal against Conviction
     public static final String APP_TYPE_APPEAL_AGAINST_SENTENCE_ID = "MC80803";//Appeal against Sentence
     public static final String APP_TYPE_APPEAL_AGAINST_CONVICTION_AND_SENTENCE_ID = "MC80801";//Appeal against Conviction and sentence
-    public static final String APP_TYPE_STATUTORY_DECLARATION_ID = "MC80527";//Statutory Declaration
-    public static final String APP_TYPE_REOPEN_CASE_ID = "MC80524";//Re-Open
+    public static final String APP_TYPE_STATUTORY_DECLARATION_ID = ApplicationTypeCodes.STATUTORY_DECLARATION_CODE;//Statutory Declaration
+    public static final String APP_TYPE_REOPEN_CASE_ID = ApplicationTypeCodes.REOPEN_CASE_CODE;//Re-Open
     public static final String APP_TYPE_BREACH_COMMUNITY_ORDER_ID = "CJ03510";//Failing to comply with the requirements of a community order
     public static final String APP_TYPE_BREACH_COMMUNITY_ORDER_ID_2 = "SE20501";//Failing to comply with the requirements of a community order
     public static final String APP_TYPE_BREACH_ENGAGEMENT_SUPPORT_ORDER_ID = "SO59501";//Failing to comply with the requirements of an engagement and support order

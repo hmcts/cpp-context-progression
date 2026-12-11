@@ -41,6 +41,8 @@ import static uk.gov.justice.progression.courts.SendStatdecAppointmentLetter.sen
 import static uk.gov.moj.cpp.progression.application.ApplicationCaseDefendantOrganisation.applicationCaseDefendantOrganisation;
 import static uk.gov.moj.cpp.progression.domain.aggregate.utils.CourtApplicationHelper.getCourtApplicationWithConvictionDate;
 import static uk.gov.moj.cpp.progression.domain.aggregate.utils.CourtApplicationHelper.isAddressMatches;
+import static uk.gov.moj.cpp.progression.domain.helper.ApplicationTypeCodes.STATUTORY_DECLARATION_CODE;
+import static uk.gov.moj.cpp.progression.domain.helper.ApplicationTypeCodes.STATUTORY_DECLARATION_SJP_CODE;
 import static uk.gov.moj.cpp.progression.events.ApplicationLaaAssociated.applicationLaaAssociated;
 import static uk.gov.moj.cpp.progression.events.CourtApplicationDocumentUpdated.courtApplicationDocumentUpdated;
 import static uk.gov.moj.cpp.progression.events.DefendantDefenceOrganisationAssociated.defendantDefenceOrganisationAssociated;
@@ -159,8 +161,6 @@ public class ApplicationAggregate implements Aggregate {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ApplicationAggregate.class);
     private static final long serialVersionUID = 1331113876243908503L;
-    private static final String APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_CODE = "MC80527";
-    private static final String APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_CODE_SJP = "MC80528";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private ApplicationStatus applicationStatus = DRAFT;
     private boolean summonsPreviouslyApproved;
@@ -461,8 +461,8 @@ public class ApplicationAggregate implements Aggregate {
         final BoxHearingRequest boxHearingRequest = nonNull(initiateCourtApplicationProceedings) ? initiateCourtApplicationProceedings.getBoxHearing() : null;
 
         if (nonNull(courtApplication.getType()) && isNotBlank(courtApplication.getType().getCode())
-                && (APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_CODE.equalsIgnoreCase(courtApplication.getType().getCode())
-                || APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_CODE_SJP.equalsIgnoreCase(courtApplication.getType().getCode()))
+                && (STATUTORY_DECLARATION_CODE.equalsIgnoreCase(courtApplication.getType().getCode())
+                || STATUTORY_DECLARATION_SJP_CODE.equalsIgnoreCase(courtApplication.getType().getCode()))
                 && nonNull(boxHearingRequest) && TRUE.equals(boxHearingRequest.getSendAppointmentLetter())
                 && nonNull(boxHearingRequest.getVirtualAppointmentTime())) {
             streamBuilder.add(sendStatdecAppointmentLetter()

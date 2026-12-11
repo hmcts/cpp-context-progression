@@ -31,6 +31,7 @@ import static uk.gov.justice.services.core.annotation.Component.EVENT_PROCESSOR;
 import static uk.gov.justice.services.core.enveloper.Enveloper.envelop;
 import static uk.gov.justice.services.messaging.Envelope.envelopeFrom;
 import static uk.gov.justice.services.messaging.Envelope.metadataFrom;
+import static uk.gov.moj.cpp.progression.domain.helper.ApplicationTypeCodes.isStatDecOrReopen;
 
 import uk.gov.justice.core.courts.ApplicationReferredToBoxwork;
 import uk.gov.justice.core.courts.ApplicationReferredToCourtHearing;
@@ -49,6 +50,7 @@ import uk.gov.justice.core.courts.CourtApplicationProceedingsEdited;
 import uk.gov.justice.core.courts.CourtApplicationProceedingsInitiated;
 import uk.gov.justice.core.courts.CourtApplicationSummonsApproved;
 import uk.gov.justice.core.courts.CourtApplicationSummonsRejected;
+import uk.gov.justice.core.courts.CourtApplicationType;
 import uk.gov.justice.core.courts.CourtCivilApplication;
 import uk.gov.justice.core.courts.CourtHearingRequest;
 import uk.gov.justice.core.courts.CourtOrderOffence;
@@ -1119,7 +1121,8 @@ public class CourtApplicationProcessor {
         for (final CourtApplicationCase courtApplicationCase : courtApplicationProceedingsInitiated.getCourtApplication().getCourtApplicationCases()) {
 
             final ProsecutionCase prosecutionCase = sjpService.getProsecutionCase(event, courtApplicationCase.getProsecutionCaseId());
-            final ProsecutionCase enrichedCase = enrichProsecutionCaseWithAddressFromApplication(prosecutionCase, courtApplication);
+            final ProsecutionCase enrichedCase = withoutPleaAndVerdictUnlessStatDecOrReopen(
+                    enrichProsecutionCaseWithAddressFromApplication(prosecutionCase, courtApplication), courtApplication.getType());
             if (nonNull(enrichedCase)) {
                 if (isCaseNotFoundInCC(event, enrichedCase.getProsecutionCaseIdentifier())) {
                     progressionService.createProsecutionCases(event, singletonList(enrichedCase));
@@ -1139,6 +1142,35 @@ public class CourtApplicationProcessor {
         }
 
         initiateCourtApplication(event, courtApplication, courtApplicationProceedingsInitiated.getOldApplicationId());
+    }
+
+    /**
+     * The criminal-court copy of an SJP case keeps the SJP plea and verdict only for a STAT DEC or REOPEN application.
+     */
+    private ProsecutionCase withoutPleaAndVerdictUnlessStatDecOrReopen(final ProsecutionCase prosecutionCase, final CourtApplicationType applicationType) {
+        final String applicationTypeCode = ofNullable(applicationType).map(CourtApplicationType::getCode).orElse(null);
+        return isStatDecOrReopen(applicationTypeCode) ? prosecutionCase : withoutPleaAndVerdict(prosecutionCase);
+    }
+
+    private ProsecutionCase withoutPleaAndVerdict(final ProsecutionCase prosecutionCase) {
+        return ProsecutionCase.prosecutionCase()
+                .withValuesFrom(prosecutionCase)
+                .withDefendants(prosecutionCase.getDefendants().stream()
+                        .map(this::defendantWithoutPleaAndVerdict)
+                        .collect(toList()))
+                .build();
+    }
+
+    private Defendant defendantWithoutPleaAndVerdict(final Defendant defendant) {
+        if (isNull(defendant.getOffences())) {
+            return defendant;
+        }
+        return Defendant.defendant()
+                .withValuesFrom(defendant)
+                .withOffences(defendant.getOffences().stream()
+                        .map(offence -> Offence.offence().withValuesFrom(offence).withPlea(null).withVerdict(null).build())
+                        .collect(toList()))
+                .build();
     }
 
     private void initiateCourtApplication(final JsonEnvelope event, final CourtApplication courtApplication, final UUID oldApplicationId) {
