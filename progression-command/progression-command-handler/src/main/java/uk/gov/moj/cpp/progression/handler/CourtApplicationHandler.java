@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.progression.handler;
 
+import static java.lang.Boolean.TRUE;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
@@ -15,6 +16,7 @@ import static uk.gov.justice.core.courts.ProsecutingAuthority.Builder;
 import static uk.gov.justice.core.courts.ProsecutingAuthority.prosecutingAuthority;
 import static uk.gov.justice.services.core.annotation.Component.COMMAND_HANDLER;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
+import static uk.gov.moj.cpp.progression.domain.helper.ApplicationTypeCodes.isStatDecOrReopen;
 import static uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum.CLOSED;
 import static uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum.INACTIVE;
 import static uk.gov.moj.cpp.progression.enums.ApplicationSource.MH;
@@ -476,7 +478,7 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
                         return courtApplicationCase()
                         .withValuesFrom(courtApplicationCase)
                                 .withOffences(ofNullable(courtApplicationCase.getOffences()).stream().flatMap(Collection::stream)
-                                .map(courtApplicationOffence -> updateOffence(courtApplication.getType(), courtApplicationOffence, wordingPattern, resentencingActivationCode))
+                                .map(courtApplicationOffence -> updateOffence(courtApplication.getType(), courtApplicationOffence, wordingPattern, resentencingActivationCode, courtApplicationCase.getIsSJP()))
                                 .collect(collectingAndThen(toList(), getListOrNull())))
                                 .build();
                     }
@@ -611,11 +613,16 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
         return nonNull(prosecutingAuthority) && isBlank(prosecutingAuthority.getFirstName()) && isBlank(prosecutingAuthority.getName());
     }
 
-    private Offence updateOffence(final CourtApplicationType courtApplicationType, final Offence offence, final String wordingPattern, final String resentencingActivationCode) {
+    private Offence updateOffence(final CourtApplicationType courtApplicationType, final Offence offence, final String wordingPattern,
+                                  final String resentencingActivationCode, final Boolean isSjpCase) {
         final Offence.Builder offenceBuilder = Offence.offence()
                 .withValuesFrom(offence)
                 .withJudicialResults(null)
                 .withCustodyTimeLimit(null);
+
+        if (TRUE.equals(isSjpCase) && !isStatDecOrReopen(courtApplicationType.getCode())) {
+            offenceBuilder.withPlea(null).withVerdict(null);
+        }
 
         if (!offence.getOffenceCode().equals(resentencingActivationCode) && hasActivationCode(courtApplicationType)) {
             offenceBuilder.withWording(String.format(wordingPattern, offence.getOffenceCode(), offence.getWording()))
