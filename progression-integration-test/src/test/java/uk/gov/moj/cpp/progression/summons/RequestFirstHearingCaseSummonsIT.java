@@ -12,6 +12,7 @@ import static org.apache.commons.lang3.RandomStringUtils.randomAlphabetic;
 import static org.apache.commons.lang3.RandomStringUtils.randomAlphanumeric;
 import static org.hamcrest.CoreMatchers.hasItems;
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static uk.gov.justice.core.courts.AddDefendantsToCourtProceedings.addDefendantsToCourtProceedings;
@@ -53,6 +54,7 @@ import static uk.gov.moj.cpp.progression.summons.SummonsHelper.verifyMaterialReq
 import static uk.gov.moj.cpp.progression.summons.SummonsHelper.verifyTemplatePayloadValues;
 import static uk.gov.moj.cpp.progression.util.FileUtil.getPayload;
 import static uk.gov.moj.cpp.progression.util.Utilities.JsonUtil.toJsonString;
+import static uk.gov.moj.cpp.progression.stub.DocumentGeneratorStub.getSummonsTemplate;
 
 import uk.gov.justice.core.courts.AddDefendantsToCourtProceedings;
 import uk.gov.justice.core.courts.CourtCentre;
@@ -78,6 +80,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
+import java.util.Optional;
 
 import javax.json.JsonObject;
 
@@ -181,6 +184,25 @@ public class RequestFirstHearingCaseSummonsIT extends AbstractIT {
             sendEventToConfirmMaterialAdded(parentMaterialId);
             verifyCreateLetterRequested(of("letterUrl", parentMaterialId.toString()));
         }
+    }
+
+    @Test
+    public void shouldUseCaseOffenceLegislationOnWelshFirstHearingSummons() {
+        final boolean isWelsh = true;
+        final String legislation = "Contrary to section 1 in accordance with Regulation X";
+        final String legislationWelsh = "Yn groes i adran 1 yn unol a Rheoliad X";
+        final String payload = getPayloadForInitiatingCourtProceedings(false, "M", false, FIRST_HEARING_START_TIME, isWelsh)
+                .replace("\"wordingWelsh\": \"No Travel Card In Welsh\",",
+                        "\"wordingWelsh\": \"No Travel Card In Welsh\",\n\"offenceLegislation\": \"" + legislation + "\",\n\"offenceLegislationWelsh\": \"" + legislationWelsh + "\",");
+
+        initiateCourtProceedings(payload);
+        verifySummonsGeneratedOnHearingConfirmed(defendantId1, offenceId1, isWelsh, "MCA", "MCA", 1, false);
+
+        final Optional<JsonObject> summonsTemplate = getSummonsTemplate("SP" + getLanguagePrefix(isWelsh) + "_MCA", caseUrn);
+        assertThat(summonsTemplate.isPresent(), is(true));
+        final JsonObject summonsOffence = summonsTemplate.get().getJsonArray("offences").getJsonObject(0);
+        assertThat(summonsOffence.getString("offenceLegislation"), is(legislation));
+        assertThat(summonsOffence.getString("offenceLegislationWelsh"), is(legislationWelsh));
     }
 
     @MethodSource("firstHearingAddDefendantSummonsSpecifications")
