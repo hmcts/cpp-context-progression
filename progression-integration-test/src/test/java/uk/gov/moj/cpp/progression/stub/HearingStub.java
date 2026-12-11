@@ -4,12 +4,12 @@ package uk.gov.moj.cpp.progression.stub;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
-import static java.lang.String.format;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static java.text.MessageFormat.format;
 import static java.util.UUID.randomUUID;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static javax.ws.rs.core.HttpHeaders.CONTENT_TYPE;
@@ -18,9 +18,14 @@ import static org.apache.http.HttpStatus.SC_OK;
 import static org.awaitility.Awaitility.await;
 import static org.awaitility.Awaitility.waitAtMost;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
+import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 
 import java.time.Duration;
 import java.util.stream.Stream;
+
+import javax.json.JsonArrayBuilder;
+import javax.json.JsonObject;
 
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import org.json.JSONException;
@@ -30,8 +35,9 @@ public class HearingStub {
 
     public static final String HEARING_COMMAND = "/hearing-service/command/api/rest/hearing/hearings";
     public static final String HEARING_RESPONSE_TYPE = "application/vnd.hearing.initiate+json";
-    public static final String HEARING_APPLICATION_TIMELINE = "/hearing-service/query/api/rest/hearing/timeline/%s";
+    public static final String HEARING_APPLICATION_TIMELINE = "/hearing-service/query/api/rest/hearing/timeline/{0}";
     public static final String HEARING_APPLICATION_TIMELINE_RESPONSE_TYPE = "application/vnd.hearing.application.timeline+json";
+    public static final String HEARING_QUERY = "/hearing-service/query/api/rest/hearing/hearings/{0}";
 
     public static void stubInitiateHearing() {
         stubFor(post(urlPathEqualTo(HEARING_COMMAND))
@@ -41,6 +47,26 @@ public class HearingStub {
 
         stubFor(get(urlPathEqualTo(HEARING_COMMAND))
                 .willReturn(aResponse().withStatus(SC_OK)));
+    }
+
+    /**
+     * Stubs hearing.get.hearing for the given hearing so that it lists the given court applications
+     * (none = a cases-only hearing).
+     */
+    public static void stubGetHearingWithCourtApplications(final String hearingId, final JsonObject... courtApplications) {
+        final JsonArrayBuilder courtApplicationsArray = Stream.of(courtApplications)
+                .reduce(createArrayBuilder(), JsonArrayBuilder::add, (left, right) -> left);
+        final JsonObject hearingResponse = createObjectBuilder()
+                .add("hearing", createObjectBuilder()
+                        .add("id", hearingId)
+                        .add("courtApplications", courtApplicationsArray))
+                .build();
+
+        stubFor(get(urlPathEqualTo(format(HEARING_QUERY, hearingId)))
+                .willReturn(aResponse().withStatus(SC_OK)
+                        .withHeader("CPPID", randomUUID().toString())
+                        .withHeader(CONTENT_TYPE, "application/json")
+                        .withBody(hearingResponse.toString())));
     }
 
     public static void verifyPostInitiateCourtHearing(final String hearingId) {
@@ -71,7 +97,7 @@ public class HearingStub {
     public static void verifyNoInitiateCourtHearingForApplication(final String applicationId) {
         final boolean initiated = getListCourtHearingRequestsAsStream()
                 .anyMatch(payload -> isInitiateForApplication(payload, applicationId));
-        assertFalse(initiated, format("hearing.initiate was sent for application %s before listing confirmed its hearing", applicationId));
+        assertFalse(initiated, format("hearing.initiate was sent for application {0} before listing confirmed its hearing", applicationId));
     }
 
     public static void verifyInitiateCourtHearingSentOnce(final String hearingId) {
