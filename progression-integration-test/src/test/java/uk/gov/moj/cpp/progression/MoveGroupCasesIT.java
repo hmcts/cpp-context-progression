@@ -59,7 +59,7 @@ public class MoveGroupCasesIT extends AbstractIT {
 
     @BeforeEach
     public void setUp() {
-        // move-group-cases is allowed only with the bulk complaints lists permission
+        // move-group-cases is allowed only with the bulk case management grant access permission
         stubUserWithPermission(USER_ID_VALUE_AS_ADMIN.toString(), getPayload("stub-data/usersgroups.move-group-cases-permission.json"));
         listedStartDateTime = ZonedDateTimes.fromString("2019-06-30T18:32:04.238Z").toString();
         earliestStartDateTime = ZonedDateTimes.fromString("2019-05-30T18:32:04.238Z").toString();
