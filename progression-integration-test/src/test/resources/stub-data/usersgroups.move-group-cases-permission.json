@@ -33,8 +33,8 @@
       "action": "Create"
     },
     {
-      "object": "Create or result bulk complaints lists",
-      "action": "Home page link"
+      "object": "BULK_CASE_MANAGEMENT",
+      "action": "GrantAccess"
     }
   ]
 }

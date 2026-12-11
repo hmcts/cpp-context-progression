@@ -11,10 +11,9 @@ public class PermissionConstants {
     private static final String DELETE_ACTION = "Delete";
     private static final String OBJECT_CASE = "Case";
     private static final String OBJECT_COURT_DOCUMENT = "CourtDocument";
-    // the bulk complaints lists feature permission (static data patch CAD-1844), granted to the
-    // groups that use the feature; the case management UI checks the same permission
-    private static final String OBJECT_BULK_COMPLAINTS_LISTS = "Create or result bulk complaints lists";
-    private static final String BULK_COMPLAINTS_LISTS_ACTION = "Home page link";
+    // grant access to bulk case management (static data patch CAD-1844, BULK_CASE_MANAGEMENT GrantAccess)
+    private static final String OBJECT_BULK_CASE_MANAGEMENT = "BULK_CASE_MANAGEMENT";
+    private static final String GRANT_ACCESS_ACTION = "GrantAccess";
 
 
     private PermissionConstants() {
@@ -71,12 +70,21 @@ public class PermissionConstants {
     }
 
     /**
-     * Who may move cases from a group into a new group (move-group-cases): users with the bulk
-     * complaints lists feature permission.
+     * Who may move cases from a group into a new group (move-group-cases): users granted access to
+     * bulk case management, the same permission as removing a case from a group.
      */
     public static String[] moveGroupCasesPermissions() {
+        return removeCaseFromGroupCasesPermissions();
+    }
+
+    /**
+     * Who may remove a case from a group (remove-case-from-group-cases): users granted access to
+     * bulk case management. Case management sends the calling user, so the user's own permission
+     * is checked, not their group.
+     */
+    public static String[] removeCaseFromGroupCasesPermissions() {
         return new String[]{
-                createObjectBuilder().add(OBJECT, OBJECT_BULK_COMPLAINTS_LISTS).add(ACTION, BULK_COMPLAINTS_LISTS_ACTION).build().toString(),
+                createObjectBuilder().add(OBJECT, OBJECT_BULK_CASE_MANAGEMENT).add(ACTION, GRANT_ACCESS_ACTION).build().toString(),
         };
     }
 }
