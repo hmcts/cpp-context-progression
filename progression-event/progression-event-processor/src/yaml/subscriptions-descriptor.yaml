@@ -338,6 +338,9 @@ subscriptions_descriptor:
         - name: progression.event.court-application-summons-rejected
           schema_uri: http://justice.gov.uk/core/courts/court-application-summons-rejected.json
 
+        - name: progression.event.breach-summons-outcome-notification-recorded
+          schema_uri: http://justice.gov.uk/core/courts/breach-summons-outcome-notification-recorded.json
+
         - name: progression.event.unscheduled-hearing-allocation-notified
           schema_uri: http://justice.gov.uk/progression/courts/unscheduled-hearing-allocation-notified.json
 

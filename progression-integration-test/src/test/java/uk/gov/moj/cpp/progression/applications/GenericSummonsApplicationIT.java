@@ -3,6 +3,7 @@ package uk.gov.moj.cpp.progression.applications;
 import static com.google.common.collect.Lists.newArrayList;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.isJson;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.withJsonPath;
+import static org.hamcrest.Matchers.hasSize;
 import static io.smallrye.common.constraint.Assert.assertFalse;
 import static java.util.UUID.randomUUID;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
@@ -26,13 +27,21 @@ import static uk.gov.moj.cpp.progression.applications.SummonsResultUtil.getSummo
 import static uk.gov.moj.cpp.progression.applications.SummonsResultUtil.getSummonsRejectedResult;
 import static uk.gov.moj.cpp.progression.applications.applicationHelper.ApplicationHelper.initiateCourtProceedingsForCourtApplication;
 import static uk.gov.moj.cpp.progression.applications.applicationHelper.ApplicationHelper.pollForApplicationAtAGlance;
+import static uk.gov.moj.cpp.progression.helper.AbstractTestHelper.USER_ID;
 import static uk.gov.moj.cpp.progression.helper.CaseHearingsQueryHelper.pollForHearing;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addProsecutionCaseToCrownCourt;
+import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByApplication;
+import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByCaseWithMatchers;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.buildMetadata;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.retrieveMessageAsJsonPath;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.retrieveMessageBody;
 import static uk.gov.moj.cpp.progression.it.framework.ContextNameProvider.CONTEXT_NAME;
 import static uk.gov.moj.cpp.progression.stub.NotificationServiceStub.verifyEmailNotificationIsRaisedWithoutAttachment;
+import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubGetDocumentsTypeAccessIncludingElectronicNotifications;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.APPLICATIONS_DOCUMENT_TYPE_ID;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.PROSECUTOR_SUMMONS_REJECTED;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.documentsOfTypeNamed;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.electronicNotificationsNamed;
 import static uk.gov.moj.cpp.progression.util.FileUtil.getPayload;
 import static uk.gov.moj.cpp.progression.util.ReferBoxWorkApplicationHelper.getPostBoxWorkApplicationReferredHearing;
 
@@ -140,6 +149,7 @@ public class GenericSummonsApplicationIT extends AbstractIT {
 
     @Test
     public void shouldNotInitiateCourtHearingAfterSummonsRejectedV2() throws Exception {
+        stubGetDocumentsTypeAccessIncludingElectronicNotifications();
         final String userId = randomUUID().toString();
         final String caseId = randomUUID().toString();
         final String applicationId = randomUUID().toString();
@@ -178,6 +188,12 @@ public class GenericSummonsApplicationIT extends AbstractIT {
 
         final List<String> expectedEmailDetails = newArrayList(PROSECUTOR_EMAIL_ADDRESS, "Robert12 Smith12, randomreference123", rejectionReason);
         verifyEmailNotificationIsRaisedWithoutAttachment(expectedEmailDetails);
+
+        // breach SR by the case's prosecutor: one outcome record in application material and in the case's Electronic Notifications
+        getCourtDocumentsByApplication(USER_ID, applicationId, new Matcher[]{
+                withJsonPath(documentsOfTypeNamed(APPLICATIONS_DOCUMENT_TYPE_ID, PROSECUTOR_SUMMONS_REJECTED), hasSize(1))});
+        getCourtDocumentsByCaseWithMatchers(USER_ID, caseId, new Matcher[]{
+                withJsonPath(electronicNotificationsNamed(PROSECUTOR_SUMMONS_REJECTED), hasSize(1))});
     }
 
     @Test

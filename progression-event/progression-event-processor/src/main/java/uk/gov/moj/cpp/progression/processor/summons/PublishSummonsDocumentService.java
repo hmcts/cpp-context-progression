@@ -11,10 +11,12 @@ import uk.gov.justice.services.common.converter.ObjectToJsonObjectConverter;
 import uk.gov.justice.services.core.annotation.ServiceComponent;
 import uk.gov.justice.services.core.sender.Sender;
 import uk.gov.justice.services.messaging.JsonEnvelope;
+import uk.gov.moj.cpp.progression.helper.HearingNotificationHelper;
 import uk.gov.moj.cpp.progression.service.DocumentGeneratorService;
 import uk.gov.moj.cpp.progression.service.ProgressionService;
 import uk.gov.moj.cpp.progression.service.SystemIdMapperService;
 
+import java.util.List;
 import java.util.UUID;
 
 import javax.inject.Inject;
@@ -40,6 +42,9 @@ public class PublishSummonsDocumentService {
 
     @Inject
     private SystemIdMapperService systemIdMapperService;
+
+    @Inject
+    private HearingNotificationHelper hearingNotificationHelper;
 
     @ServiceComponent(EVENT_PROCESSOR)
     @Inject
@@ -67,6 +72,7 @@ public class PublishSummonsDocumentService {
                                                         final UUID applicationId,
                                                         final SummonsDocument summonsDocumentContent,
                                                         final String templateName,
+                                                        final String documentName,
                                                         final boolean sendForRemotePrinting,
                                                         final EmailChannel emailChannel,
                                                         final UUID materialId) {
@@ -74,10 +80,23 @@ public class PublishSummonsDocumentService {
         logEmailNotificationStatusForApplicationSummons(emailChannel, applicationId);
         generateSummonsDocument(jsonEnvelope, null, applicationId, summonsDocumentContent, templateName, sendForRemotePrinting, emailChannel, materialId);
 
-        final CourtDocument courtDocument = courtDocumentObjectService.buildApplicationSummonsCourtDocument(applicationId, materialId, jsonEnvelope);
+        final CourtDocument courtDocument = courtDocumentObjectService.buildApplicationCourtDocument(applicationId, materialId, documentName, jsonEnvelope);
         progressionService.createCourtDocument(jsonEnvelope, singletonList(courtDocument));
 
         mapMaterialIdToDocumentId(courtDocument.getCourtDocumentId(), materialId);
+    }
+
+    /**
+     * Stores a copy of an already generated summons in the Electronic Notifications of each linked case.
+     */
+    public void storeElectronicNotificationCopies(final JsonEnvelope sourceEvent,
+                                                 final List<UUID> prosecutionCaseIds,
+                                                 final UUID materialId,
+                                                 final String documentName) {
+        prosecutionCaseIds.forEach(prosecutionCaseId -> {
+            LOGGER.info("Storing Electronic Notifications copy of material '{}' on case '{}'", materialId, prosecutionCaseId);
+            hearingNotificationHelper.addCourtDocument(sourceEvent, prosecutionCaseId, materialId, documentName);
+        });
     }
 
     private void generateSummonsDocument(final JsonEnvelope jsonEnvelope,

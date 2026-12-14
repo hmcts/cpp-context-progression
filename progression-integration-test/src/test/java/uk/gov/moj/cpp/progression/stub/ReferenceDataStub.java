@@ -10,6 +10,8 @@ import static javax.ws.rs.core.Response.Status.OK;
 import static org.apache.http.HttpStatus.SC_OK;
 import static uk.gov.justice.services.common.http.HeaderConstants.ID;
 import static uk.gov.moj.cpp.progression.util.FileUtil.getPayload;
+import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
+import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createReader;
 
 import uk.gov.moj.cpp.progression.helper.FileHelper;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 
 import com.google.common.collect.Lists;
@@ -190,6 +193,33 @@ public class ReferenceDataStub {
                         .withHeader("CPPID", UUID.randomUUID().toString())
                         .withHeader("Content-Type", REFERENCE_DATA_ACTION_DOCUMENTS_TYPE_ACCESS_MEDIA_TYPE)
                         .withBody(documentType.toString())));
+    }
+
+    private static final String APPLICATIONS_DOCUMENT_TYPE_ID = "460fa7ce-c002-11e8-a355-529269fb1459";
+    private static final String ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID = "f471eb51-614c-4447-bd8d-28f9c2815c9e";
+
+    /**
+     * Stubs the all-document-type-access query with the shared fixture plus an Electronic Notifications
+     * entry (cloned from Applications, so it has the same read user groups). The shared fixture has no
+     * Electronic Notifications type, so those documents would otherwise be filtered out of searches.
+     */
+    public static void stubGetDocumentsTypeAccessIncludingElectronicNotifications() {
+        final JsonObject documentTypes = createReader(ReferenceDataStub.class.getResourceAsStream("/restResource/get-all-document-type-access.json")).readObject();
+        final JsonArrayBuilder entries = createArrayBuilder();
+        documentTypes.getJsonArray("documentsTypeAccess").getValuesAs(JsonObject.class).forEach(entries::add);
+        final JsonObject applications = documentTypes.getJsonArray("documentsTypeAccess").getValuesAs(JsonObject.class).stream()
+                .filter(entry -> APPLICATIONS_DOCUMENT_TYPE_ID.equals(entry.getString("id")))
+                .findFirst().orElseThrow();
+        entries.add(createObjectBuilder(applications)
+                .add("id", ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID)
+                .add("section", "Electronic Notifications")
+                .add("defenceOnly", false));
+
+        stubFor(get(urlPathMatching(REFERENCE_DATA_ACTION_DOCUMENTS_TYPE_ACCESS_QUERY_URL))
+                .willReturn(aResponse().withStatus(SC_OK)
+                        .withHeader("CPPID", UUID.randomUUID().toString())
+                        .withHeader("Content-Type", REFERENCE_DATA_ACTION_DOCUMENTS_TYPE_ACCESS_MEDIA_TYPE)
+                        .withBody(createObjectBuilder().add("documentsTypeAccess", entries).build().toString())));
     }
 
     public static void stubCourtApplicationTypes(final String resourceName) {

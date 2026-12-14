@@ -79,6 +79,8 @@ import uk.gov.justice.core.courts.CourtApplicationProceedingsInitiated;
 import uk.gov.justice.core.courts.CourtApplicationStatusChanged;
 import uk.gov.justice.core.courts.CourtApplicationStatusUpdated;
 import uk.gov.justice.core.courts.CourtApplicationSubjectCustodialInformationUpdated;
+import uk.gov.justice.core.courts.ApplicantRole;
+import uk.gov.justice.core.courts.BreachSummonsOutcomeNotificationRecorded;
 import uk.gov.justice.core.courts.CourtApplicationSummonsApproved;
 import uk.gov.justice.core.courts.CourtApplicationSummonsRejected;
 import uk.gov.justice.core.courts.CourtApplicationUpdated;
@@ -115,6 +117,7 @@ import uk.gov.justice.core.courts.SendNotificationForApplicationIgnored;
 import uk.gov.justice.core.courts.SendNotificationForApplicationInitiated;
 import uk.gov.justice.core.courts.SendNotificationForAutoApplicationInitiated;
 import uk.gov.justice.core.courts.SlotsBookedForApplication;
+import uk.gov.justice.core.courts.SummonsOutcome;
 import uk.gov.justice.core.courts.SummonsApprovedOutcome;
 import uk.gov.justice.core.courts.SummonsRejectedOutcome;
 import uk.gov.justice.core.courts.FinancialDataAdded;
@@ -145,10 +148,12 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -161,7 +166,7 @@ import org.slf4j.LoggerFactory;
 public class ApplicationAggregate implements Aggregate {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ApplicationAggregate.class);
-    private static final long serialVersionUID = 1331113876243908503L;
+    private static final long serialVersionUID = 1331113876243908504L;
     private static final String APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_CODE = "MC80527";
     private static final String APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_CODE_SJP = "MC80528";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
@@ -177,6 +182,8 @@ public class ApplicationAggregate implements Aggregate {
     private LaaReference laaReference;//cloned by child applications. This has to be overridden each time LaaReference updated for application or any offence.
     private final Map<UUID, Boolean> applicationOrganisationAsscociatedByRepOrder = new HashMap<>();
     private final Map<UUID, List<UUID>> applicationFinancialDocs = new HashMap<>();
+    private final Set<UUID> breachSummonsOutcomeSourceEventIds = new HashSet<>();
+    private LocalDate breachSummonsOutcomeOriginalOrderDate;
 
     @Override
     public Object apply(final Object event) {
@@ -210,6 +217,7 @@ public class ApplicationAggregate implements Aggregate {
                 when(ConvictionDateRemoved.class).apply(e -> handleConvictionDateChanged(e.getOffenceId(), null)),
                 when(CourtApplicationSummonsApproved.class).apply(e -> this.summonsPreviouslyApproved = true),
                 when(CourtApplicationSummonsRejected.class).apply(e -> this.applicationStatus = FINALISED),
+                when(BreachSummonsOutcomeNotificationRecorded.class).apply(this::onBreachSummonsOutcomeNotificationRecorded),
                 when(HearingResultedApplicationUpdated.class).apply(e -> {
                     setCourtApplication(e.getCourtApplication());
                     this.applicationStatus = e.getCourtApplication().getApplicationStatus();
@@ -903,6 +911,32 @@ public class ApplicationAggregate implements Aggregate {
                 .withCaseIds(getCaseIds())
                 .withSummonsRejectedOutcome(summonsRejectedOutcome)
                 .build()));
+    }
+
+    public Stream<Object> recordBreachSummonsOutcomeNotification(final UUID sourceEventId, final SummonsOutcome summonsOutcome, final ApplicantRole applicantRole,
+                                                    final String emailAddress, final List<String> reasons, final LocalDate recordDate) {
+        if (breachSummonsOutcomeSourceEventIds.contains(sourceEventId)) {
+            LOGGER.info("Outcome notification already recorded for source event '{}' on application '{}'", sourceEventId, courtApplication.getId());
+            return Stream.empty();
+        }
+        final boolean isAmended = nonNull(breachSummonsOutcomeOriginalOrderDate);
+        return apply(Stream.of(BreachSummonsOutcomeNotificationRecorded.breachSummonsOutcomeNotificationRecorded()
+                .withApplicationId(courtApplication.getId())
+                .withSummonsOutcome(summonsOutcome)
+                .withApplicantRole(applicantRole)
+                .withEmailAddress(emailAddress)
+                .withReasons(reasons)
+                .withSourceEventId(sourceEventId)
+                .withIsAmended(isAmended)
+                .withOrderDate(isAmended ? breachSummonsOutcomeOriginalOrderDate : recordDate)
+                .build()));
+    }
+
+    private void onBreachSummonsOutcomeNotificationRecorded(final BreachSummonsOutcomeNotificationRecorded recorded) {
+        breachSummonsOutcomeSourceEventIds.add(recorded.getSourceEventId());
+        if (breachSummonsOutcomeOriginalOrderDate == null) {
+            breachSummonsOutcomeOriginalOrderDate = recorded.getOrderDate();
+        }
     }
 
     public Stream<Object> addConvictionDate(final UUID applicationId, final UUID offenceId, final LocalDate convictionDate) {

@@ -36,6 +36,7 @@ import static uk.gov.moj.cpp.progression.test.TestHelper.buildCourtapplicationWi
 import static uk.gov.moj.cpp.progression.test.TestHelper.buildCourtapplicationWithOffenceUnderCase;
 import static uk.gov.moj.cpp.progression.test.TestHelper.buildCourtapplicationWithOffenceUnderCourtOrder;
 
+import uk.gov.justice.core.courts.ApplicantRole;
 import uk.gov.justice.core.courts.ApplicationDefenceOrganisationChanged;
 import uk.gov.justice.core.courts.ApplicationEjected;
 import uk.gov.justice.core.courts.ApplicationReferredIgnored;
@@ -99,6 +100,8 @@ import uk.gov.justice.core.courts.CourtDocument;
 import uk.gov.justice.core.courts.DocumentCategory;
 import uk.gov.justice.core.courts.DefendantDocument;
 import uk.gov.justice.core.courts.ApplicationDocument;
+import uk.gov.justice.core.courts.BreachSummonsOutcomeNotificationRecorded;
+import uk.gov.justice.core.courts.SummonsOutcome;
 import uk.gov.justice.progression.courts.HearingDeletedForCourtApplication;
 import uk.gov.justice.progression.courts.SendStatdecAppointmentLetter;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
@@ -133,6 +136,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mockito;
@@ -2383,6 +2387,91 @@ public class ApplicationAggregateTest {
         assertThat(eventStream.size(), is(1));
         final Object object = eventStream.get(0);
         assertThat(object.getClass(), is(CoreMatchers.<Class<?>>equalTo(FinancialDataAdded.class)));
+    }
+
+    @Test
+    public void shouldRecordFirstOutcomeNotificationAsNotAmendedWithTodayAsOrderDate() {
+        final UUID applicationId = givenInitiatedApplication();
+        final UUID sourceEventId = randomUUID();
+        final LocalDate today = LocalDate.of(2026, 12, 14);
+        final List<String> reasons = singletonList("Insufficient information");
+
+        final List<Object> events = aggregate.recordBreachSummonsOutcomeNotification(sourceEventId, SummonsOutcome.REJECTED, ApplicantRole.PROBATION,
+                "probation@example.test", reasons, today).collect(toList());
+
+        assertThat(events.size(), is(1));
+        final BreachSummonsOutcomeNotificationRecorded recorded = (BreachSummonsOutcomeNotificationRecorded) events.get(0);
+        assertThat(recorded.getApplicationId(), is(applicationId));
+        assertThat(recorded.getSummonsOutcome(), is(SummonsOutcome.REJECTED));
+        assertThat(recorded.getApplicantRole(), is(ApplicantRole.PROBATION));
+        assertThat(recorded.getEmailAddress(), is("probation@example.test"));
+        assertThat(recorded.getReasons(), is(reasons));
+        assertThat(recorded.getSourceEventId(), is(sourceEventId));
+        assertThat(recorded.getIsAmended(), is(false));
+        assertThat(recorded.getOrderDate(), is(today));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"APPROVED,APPROVED", "REJECTED,REJECTED", "APPROVED,REJECTED", "REJECTED,APPROVED"})
+    public void shouldRecordLaterOutcomeNotificationAsAmendedKeepingFirstOrderDate(final SummonsOutcome firstOutcome, final SummonsOutcome secondOutcome) {
+        givenInitiatedApplication();
+        final LocalDate firstDate = LocalDate.of(2026, 12, 14);
+        final LocalDate amendmentDate = LocalDate.of(2026, 12, 21);
+        aggregate.recordBreachSummonsOutcomeNotification(randomUUID(), firstOutcome, ApplicantRole.PROSECUTOR, "prosecutor@example.test", null, firstDate).collect(toList());
+
+        final List<Object> events = aggregate.recordBreachSummonsOutcomeNotification(randomUUID(), secondOutcome, ApplicantRole.PROSECUTOR,
+                "prosecutor@example.test", null, amendmentDate).collect(toList());
+
+        assertThat(events.size(), is(1));
+        final BreachSummonsOutcomeNotificationRecorded recorded = (BreachSummonsOutcomeNotificationRecorded) events.get(0);
+        assertThat(recorded.getSummonsOutcome(), is(secondOutcome));
+        assertThat(recorded.getIsAmended(), is(true));
+        assertThat(recorded.getOrderDate(), is(firstDate));
+    }
+
+    @Test
+    public void shouldNotRecordOutcomeNotificationAgainForSameSourceEvent() {
+        givenInitiatedApplication();
+        final UUID sourceEventId = randomUUID();
+        aggregate.recordBreachSummonsOutcomeNotification(sourceEventId, SummonsOutcome.APPROVED, ApplicantRole.PROBATION, "probation@example.test", null, LocalDate.of(2026, 12, 14)).collect(toList());
+
+        final List<Object> events = aggregate.recordBreachSummonsOutcomeNotification(sourceEventId, SummonsOutcome.APPROVED, ApplicantRole.PROBATION,
+                "probation@example.test", null, LocalDate.of(2026, 12, 14)).collect(toList());
+
+        assertThat(events.isEmpty(), is(true));
+    }
+
+    @Test
+    public void shouldNotRecordOutcomeNotificationForSourceEventSeenBeforeRehydration() {
+        final UUID applicationId = givenInitiatedApplication();
+        final UUID sourceEventId = randomUUID();
+        final LocalDate firstDate = LocalDate.of(2026, 12, 14);
+        aggregate.apply(BreachSummonsOutcomeNotificationRecorded.breachSummonsOutcomeNotificationRecorded()
+                .withApplicationId(applicationId)
+                .withSummonsOutcome(SummonsOutcome.APPROVED)
+                .withApplicantRole(ApplicantRole.PROBATION)
+                .withEmailAddress("probation@example.test")
+                .withSourceEventId(sourceEventId)
+                .withIsAmended(false)
+                .withOrderDate(firstDate)
+                .build());
+
+        assertThat(aggregate.recordBreachSummonsOutcomeNotification(sourceEventId, SummonsOutcome.APPROVED, ApplicantRole.PROBATION,
+                "probation@example.test", null, firstDate.plusDays(1)).count(), is(0L));
+
+        final BreachSummonsOutcomeNotificationRecorded amended = (BreachSummonsOutcomeNotificationRecorded) aggregate.recordBreachSummonsOutcomeNotification(randomUUID(),
+                SummonsOutcome.REJECTED, ApplicantRole.PROBATION, "probation@example.test", null, firstDate.plusDays(1)).findFirst().orElseThrow();
+        assertThat(amended.getIsAmended(), is(true));
+        assertThat(amended.getOrderDate(), is(firstDate));
+    }
+
+    private UUID givenInitiatedApplication() {
+        final UUID courtApplicationId = randomUUID();
+        final CourtApplication courtApplication = buildCourtapplicationWithOffenceUnderCase(courtApplicationId, randomUUID(), null);
+        aggregate.initiateCourtApplicationProceedings(InitiateCourtApplicationProceedings.initiateCourtApplicationProceedings()
+                .withCourtApplication(courtApplication)
+                .withSummonsApprovalRequired(false).build(), false, false);
+        return courtApplicationId;
     }
 
     private CourtDocument getCourtDocumentWithApplicationDocumentCategory() {

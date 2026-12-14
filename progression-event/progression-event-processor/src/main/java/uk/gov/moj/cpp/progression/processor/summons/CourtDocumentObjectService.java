@@ -72,7 +72,7 @@ public class CourtDocumentObjectService {
                 .build();
     }
 
-    public CourtDocument buildApplicationSummonsCourtDocument(final UUID applicationId, final UUID materialId, final JsonEnvelope jsonEnvelope) {
+    public CourtDocument buildApplicationCourtDocument(final UUID applicationId, final UUID materialId, final String documentName, final JsonEnvelope jsonEnvelope) {
         final ApplicationDocument applicationDocument = applicationDocument()
                 .withApplicationId(applicationId)
                 .build();
@@ -92,12 +92,12 @@ public class CourtDocumentObjectService {
                                 .withId(materialId)
                                 .withGenerationStatus(null)
                                 .withUploadDateTime(ZonedDateTime.now())
-                                .withName(SUMMONS)
+                                .withName(documentName)
                                 .build()
                         )
                 )
                 .withDocumentCategory(documentCategory)
-                .withName(SUMMONS)
+                .withName(documentName)
                 .withMimeType("application/pdf")
                 .build();
     }
