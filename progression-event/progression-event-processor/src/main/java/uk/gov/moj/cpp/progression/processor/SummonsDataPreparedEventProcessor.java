@@ -1,6 +1,7 @@
 package uk.gov.moj.cpp.progression.processor;
 
 import static com.google.common.collect.Lists.newArrayList;
+import static java.util.Collections.emptyList;
 import static java.util.Objects.nonNull;
 import static java.util.Optional.empty;
 import static java.util.UUID.randomUUID;
@@ -18,11 +19,13 @@ import static uk.gov.moj.cpp.progression.processor.summons.SummonsCode.getSummon
 import static uk.gov.moj.cpp.progression.processor.summons.SummonsPayloadUtil.populateSummonsAddressee;
 
 import uk.gov.justice.core.courts.ConfirmedProsecutionCaseId;
+import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtApplicationPartyListingNeeds;
 import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.ListDefendantRequest;
+import uk.gov.justice.core.courts.SummonsOutcome;
 import uk.gov.justice.core.courts.LjaDetails;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.ProsecutionCase;
@@ -41,6 +44,7 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.progression.domain.utils.LocalDateUtils;
 import uk.gov.moj.cpp.progression.processor.summons.ApplicantEmailAddressUtil;
+import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationService;
 import uk.gov.moj.cpp.progression.processor.summons.ApplicationSummonsService;
 import uk.gov.moj.cpp.progression.processor.summons.BulkCivilCaseSummonsNotificationService;
 import uk.gov.moj.cpp.progression.processor.summons.CaseDefendantSummonsService;
@@ -72,6 +76,11 @@ public class SummonsDataPreparedEventProcessor {
     private static final Logger LOGGER = LoggerFactory.getLogger(SummonsDataPreparedEventProcessor.class.getName());
 
     private static final List<SummonsType> PARENT_TEMPLATE_APPLICABLE_FOR = newArrayList(FIRST_HEARING, BREACH);
+    private static final String SUMMONS_DOCUMENT_NAME = "Summons";
+    private static final String DEFENDANT_SUMMONS = "Defendant Summons";
+    private static final String PARENT_GUARDIAN_SUMMONS = "Parent/Guardian Summons";
+    private static final String BY_EMAIL = " - by Email";
+    private static final String BY_POST = " - by Post";
 
     @Inject
     private ProgressionService progressionService;
@@ -108,6 +117,9 @@ public class SummonsDataPreparedEventProcessor {
 
     @Inject
     private BulkCivilCaseSummonsNotificationService bulkCivilCaseSummonsNotificationService;
+
+    @Inject
+    private BreachSummonsOutcomeNotificationService breachSummonsOutcomeNotificationService;
 
     /**
      * The payload supports a collection of cases and application but summons will only be generated
@@ -179,22 +191,65 @@ public class SummonsDataPreparedEventProcessor {
             final Optional<EmailChannel> emailChannel = summonsNotificationEmailPayloadService.getEmailChannelForApplicationAddressee(
                     summonsDataPrepared, subjectSummonsDocument, applicantEmailAddress, sendForRemotePrinting, addresseeIsYouth, materialId, summonsRequired);
 
+            final ApplicationSummonsContext context = new ApplicationSummonsContext(jsonEnvelope, summonsDataPrepared, courtApplicationQueried,
+                    summonsRequired, sendForRemotePrinting, applicantEmailAddress);
+            final String subjectDocumentName = applicationSummonsDocumentName(summonsRequired, DEFENDANT_SUMMONS, sendForRemotePrinting);
+
             LOGGER.info("Generating {} summons for subject on application '{}'", subjectTemplateName, applicationId);
-            publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, subjectSummonsDocument, subjectTemplateName, sendForRemotePrinting, emailChannel.orElse(null), materialId);
+            publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, subjectSummonsDocument, subjectTemplateName, subjectDocumentName, sendForRemotePrinting, emailChannel.orElse(null), materialId);
+            storeElectronicNotificationCopiesIfServedByProsecutor(context, materialId, subjectDocumentName);
 
             if (PARENT_TEMPLATE_APPLICABLE_FOR.contains(summonsRequired) && addresseeIsYouth) {
-                final String parentGuardianTemplateName = summonsTemplateNameService.getBreachSummonsParentTemplateName(isWelsh);
-                final SummonsAddressee parentGuardianAddressee = populateSummonsAddressee(getApplicationSubjectParentGuardian(courtApplicationQueried.getSubject()));
-                final SummonsDocument parentGuardianSummonsDocument = summonsDocument().withValuesFrom(subjectSummonsDocument).withAddressee(parentGuardianAddressee).build();
-                final UUID materialIdForParentGuardian = randomUUID();
-                final Optional<EmailChannel> emailChannelForParentGuardian = summonsNotificationEmailPayloadService.getEmailChannelForApplicationAddresseeParent(
-                        summonsDataPrepared, parentGuardianSummonsDocument, applicantEmailAddress, sendForRemotePrinting,
-                        materialIdForParentGuardian, summonsRequired);
+                generateApplicationParentGuardianSummons(context, subjectSummonsDocument, isWelsh);
+            }
 
-                LOGGER.info("Generating {} summons for parent/guardian of subject on application '{}'", parentGuardianTemplateName, applicationId);
-                publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, parentGuardianSummonsDocument, parentGuardianTemplateName, sendForRemotePrinting, emailChannelForParentGuardian.orElse(null), materialIdForParentGuardian);
+            if (BREACH == summonsRequired) {
+                breachSummonsOutcomeNotificationService.requestRecord(jsonEnvelope, courtApplicationQueried, SummonsOutcome.APPROVED, applicantEmailAddress, null);
             }
         }
+    }
+
+    private void generateApplicationParentGuardianSummons(final ApplicationSummonsContext context, final SummonsDocument subjectSummonsDocument, final boolean isWelsh) {
+        final CourtApplication courtApplication = context.courtApplication();
+        final String parentGuardianTemplateName = summonsTemplateNameService.getBreachSummonsParentTemplateName(isWelsh);
+        final SummonsAddressee parentGuardianAddressee = populateSummonsAddressee(getApplicationSubjectParentGuardian(courtApplication.getSubject()));
+        final SummonsDocument parentGuardianSummonsDocument = summonsDocument().withValuesFrom(subjectSummonsDocument).withAddressee(parentGuardianAddressee).build();
+        final UUID materialIdForParentGuardian = randomUUID();
+        final Optional<EmailChannel> emailChannelForParentGuardian = summonsNotificationEmailPayloadService.getEmailChannelForApplicationAddresseeParent(
+                context.summonsDataPrepared(), parentGuardianSummonsDocument, context.applicantEmailAddress(), context.sendForRemotePrinting(),
+                materialIdForParentGuardian, context.summonsRequired());
+        final String parentDocumentName = applicationSummonsDocumentName(context.summonsRequired(), PARENT_GUARDIAN_SUMMONS, context.sendForRemotePrinting());
+
+        LOGGER.info("Generating {} summons for parent/guardian of subject on application '{}'", parentGuardianTemplateName, courtApplication.getId());
+        publishSummonsDocumentService.generateApplicationSummonsCourtDocument(context.envelope(), courtApplication.getId(), parentGuardianSummonsDocument, parentGuardianTemplateName,
+                parentDocumentName, context.sendForRemotePrinting(), emailChannelForParentGuardian.orElse(null), materialIdForParentGuardian);
+        storeElectronicNotificationCopiesIfServedByProsecutor(context, materialIdForParentGuardian, parentDocumentName);
+    }
+
+    private void storeElectronicNotificationCopiesIfServedByProsecutor(final ApplicationSummonsContext context, final UUID materialId, final String documentName) {
+        if (BREACH == context.summonsRequired() && !context.sendForRemotePrinting()) {
+            publishSummonsDocumentService.storeElectronicNotificationCopies(context.envelope(), linkedCaseIds(context.courtApplication()), materialId, documentName);
+        }
+    }
+
+    private record ApplicationSummonsContext(JsonEnvelope envelope, SummonsDataPrepared summonsDataPrepared, CourtApplication courtApplication,
+                                             SummonsType summonsRequired, boolean sendForRemotePrinting, String applicantEmailAddress) {
+    }
+
+    private String applicationSummonsDocumentName(final SummonsType summonsRequired, final String addressee, final boolean sendForRemotePrinting) {
+        if (BREACH != summonsRequired) {
+            return SUMMONS_DOCUMENT_NAME;
+        }
+        return addressee + (sendForRemotePrinting ? BY_POST : BY_EMAIL);
+    }
+
+    private List<UUID> linkedCaseIds(final CourtApplication courtApplication) {
+        if (courtApplication.getCourtApplicationCases() == null) {
+            return emptyList();
+        }
+        return courtApplication.getCourtApplicationCases().stream()
+                .map(CourtApplicationCase::getProsecutionCaseId)
+                .toList();
     }
 
     private CourtApplication getCourtApplication(final JsonEnvelope jsonEnvelope, final UUID applicationId) {

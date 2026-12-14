@@ -40,6 +40,7 @@ public class CourtDocumentObjectServiceTest {
     private static final UUID APPLICATION_ID = randomUUID();
     private static final String DOCUMENT_SECTION_NAME = "random section";
     private static final String SUMMONS = "Summons";
+    private static final String DEFENDANT_SUMMONS_BY_POST = "Defendant Summons - by Post";
 
     @Mock
     private RefDataService referenceDataService;
@@ -79,10 +80,10 @@ public class CourtDocumentObjectServiceTest {
     }
 
     @Test
-    public void buildApplicationSummonsCourtDocument() {
+    public void buildApplicationCourtDocument() {
         when(referenceDataService.getDocumentTypeAccessData(APPLICATIONS_DOCUMENT_TYPE_ID, jsonEnvelope, requester)).thenReturn(getDocumentTypeData());
 
-        final CourtDocument courtDocument = courtDocumentObjectService.buildApplicationSummonsCourtDocument(APPLICATION_ID, MATERIAL_ID, jsonEnvelope);
+        final CourtDocument courtDocument = courtDocumentObjectService.buildApplicationCourtDocument(APPLICATION_ID, MATERIAL_ID, DEFENDANT_SUMMONS_BY_POST, jsonEnvelope);
 
         verify(referenceDataService).getDocumentTypeAccessData(APPLICATIONS_DOCUMENT_TYPE_ID, jsonEnvelope, requester);
 
@@ -93,14 +94,14 @@ public class CourtDocumentObjectServiceTest {
         assertThat(courtDocument.getCourtDocumentId(), notNullValue());
         assertThat(courtDocument.getDocumentTypeId(), is(APPLICATIONS_DOCUMENT_TYPE_ID));
         assertThat(courtDocument.getDocumentTypeDescription(), is(DOCUMENT_SECTION_NAME));
-        assertThat(courtDocument.getName(), is(SUMMONS));
+        assertThat(courtDocument.getName(), is(DEFENDANT_SUMMONS_BY_POST));
         assertThat(courtDocument.getMimeType(), is("application/pdf"));
 
         final Material firstMaterial = courtDocument.getMaterials().get(0);
         assertThat(firstMaterial.getId(), is(MATERIAL_ID));
         assertThat(firstMaterial.getGenerationStatus(), nullValue());
         assertThat(firstMaterial.getUploadDateTime(), notNullValue());
-        assertThat(firstMaterial.getName(), is(SUMMONS));
+        assertThat(firstMaterial.getName(), is(DEFENDANT_SUMMONS_BY_POST));
     }
 
     private Optional<JsonObject> getDocumentTypeData() {

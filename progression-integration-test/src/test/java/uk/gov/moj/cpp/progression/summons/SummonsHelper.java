@@ -35,6 +35,13 @@ import org.hamcrest.Matcher;
 
 public class SummonsHelper {
 
+    public static final String APPLICATIONS_DOCUMENT_TYPE_ID = "460fa7ce-c002-11e8-a355-529269fb1459";
+    public static final String ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID = "f471eb51-614c-4447-bd8d-28f9c2815c9e";
+    public static final String DEFENDANT_SUMMONS_BY_POST = "Defendant Summons - by Post";
+    public static final String PARENT_GUARDIAN_SUMMONS_BY_POST = "Parent/Guardian Summons - by Post";
+    public static final String PROSECUTOR_SUMMONS_APPROVED = "Prosecutor - Summons APPROVED - by Email";
+    public static final String PROSECUTOR_SUMMONS_REJECTED = "Prosecutor - Summons REJECTED - by Email";
+
     private static final String PUBLIC_HEARING_CONFIRMED_PAYLOAD = "public.listing.summons-hearing-confirmed.json";
     private static final String PUBLIC_HEARING_CONFIRMED_EVENT = "public.listing.hearing-confirmed";
 
@@ -97,5 +104,20 @@ public class SummonsHelper {
 
         final JsonEnvelope publicEventEnvelope = JsonEnvelope.envelopeFrom(buildMetadata(PUBLIC_HEARING_CONFIRMED_EVENT, randomUUID()), hearingConfirmedPayload);
         messageProducerClientPublic.sendMessage(PUBLIC_HEARING_CONFIRMED_EVENT, publicEventEnvelope);
+    }
+
+    /** JsonPath selecting the court documents of the given type with the given name. */
+    public static String documentsOfTypeNamed(final String documentTypeId, final String name) {
+        return "$.documentIndices[?(@.document.documentTypeId == '" + documentTypeId + "' && @.document.name == '" + name + "')]";
+    }
+
+    /** JsonPath selecting the Electronic Notifications court documents with the given name. */
+    public static String electronicNotificationsNamed(final String name) {
+        return documentsOfTypeNamed(ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID, name);
+    }
+
+    /** JsonPath selecting the names of all Electronic Notifications court documents. */
+    public static String electronicNotificationNames() {
+        return "$.documentIndices[?(@.document.documentTypeId == '" + ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID + "')].document.name";
     }
 }

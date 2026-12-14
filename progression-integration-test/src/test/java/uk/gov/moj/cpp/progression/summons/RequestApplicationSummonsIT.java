@@ -11,10 +11,13 @@ import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.apache.commons.lang3.RandomStringUtils.randomAlphanumeric;
 import static org.hamcrest.CoreMatchers.allOf;
+import static org.hamcrest.CoreMatchers.hasItem;
 import static org.hamcrest.CoreMatchers.hasItems;
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasSize;
 import static uk.gov.justice.services.common.converter.ZonedDateTimes.fromJsonString;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageConsumerClientProvider.newPrivateJmsMessageConsumerClientProvider;
@@ -29,12 +32,20 @@ import static uk.gov.moj.cpp.progression.helper.CaseHearingsQueryHelper.pollForH
 import static uk.gov.moj.cpp.progression.helper.MaterialHelper.sendEventToConfirmMaterialAdded;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addProsecutionCaseToCrownCourt;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByApplication;
+import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByCaseWithMatchers;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.buildMetadata;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.retrieveMessageAsJsonPath;
 import static uk.gov.moj.cpp.progression.it.framework.ContextNameProvider.CONTEXT_NAME;
 import static uk.gov.moj.cpp.progression.stub.NotificationServiceStub.verifyCreateLetterRequested;
 import static uk.gov.moj.cpp.progression.stub.NotificationServiceStub.verifyEmailNotificationIsRaisedWithoutAttachment;
-import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubGetDocumentsTypeAccess;
+import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubGetDocumentsTypeAccessIncludingElectronicNotifications;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.APPLICATIONS_DOCUMENT_TYPE_ID;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.documentsOfTypeNamed;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.DEFENDANT_SUMMONS_BY_POST;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.PARENT_GUARDIAN_SUMMONS_BY_POST;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.PROSECUTOR_SUMMONS_APPROVED;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.electronicNotificationNames;
+import static uk.gov.moj.cpp.progression.summons.SummonsHelper.electronicNotificationsNamed;
 import static uk.gov.moj.cpp.progression.summons.SummonsHelper.getLanguagePrefix;
 import static uk.gov.moj.cpp.progression.summons.SummonsHelper.getSubjectDateOfBirth;
 import static uk.gov.moj.cpp.progression.summons.SummonsHelper.verifyMaterialRequestRecordedAndExtractMaterialId;
@@ -111,7 +122,8 @@ public class RequestApplicationSummonsIT extends AbstractIT {
 
     @BeforeEach
     public void setUp() {
-        stubGetDocumentsTypeAccess("/restResource/get-all-document-type-access.json");
+        // superset of /restResource/get-all-document-type-access.json: adds Electronic Notifications so case copies are searchable
+        stubGetDocumentsTypeAccessIncludingElectronicNotifications();
 
         caseId = randomUUID().toString();
         applicationId = randomUUID().toString();
@@ -138,7 +150,9 @@ public class RequestApplicationSummonsIT extends AbstractIT {
         whenApplicationResultedAsApprovedAndCourtHearingInitiatedV2(summonsSuppressed, isWelsh, hearing);
 
         // perform following verifications
-        verifyDocumentAddedToCdes(applicationId, numberOfDocuments);
+        // BS02-AC1 / BS02-AC2: not suppressed ("served by a prosecutor" = No) -> "... - by Post" titles
+        verifyDocumentAddedToCdes(applicationId, numberOfDocuments, DEFENDANT_SUMMONS_BY_POST, PARENT_GUARDIAN_SUMMONS_BY_POST);
+        verifyOutcomeRecordStoredAndNoSummonsCopiesInElectronicNotifications(caseId);
 
         final String subjectTemplateName = "SP" + getLanguagePrefix(isWelsh) + "_" + templateName;
         verifyTemplatePayloadValues(true, subjectTemplateName, summonsRequired.toString(), PROSECUTOR_COST, personalService, firstName, middleName, lastName);
@@ -154,6 +168,18 @@ public class RequestApplicationSummonsIT extends AbstractIT {
         if (isYouth && numberOfDocuments > 1) {
             verifyParentBreachSummonWhenNotSuppressed(summonsRequired, isWelsh, nowsMaterialRequestRecordedConsumer);
         }
+    }
+
+    private void verifyOutcomeRecordStoredAndNoSummonsCopiesInElectronicNotifications(final String caseId) {
+        // BS02-AC1: a not-suppressed summons is not copied to Electronic Notifications. The BS-03 outcome
+        // notification for this (prosecutor) applicant is stored there after the summonses, so wait for it
+        // first; otherwise this negative check could pass before the processor has run.
+        getCourtDocumentsByCaseWithMatchers(USER_ID, caseId, new Matcher[]{
+                withJsonPath(electronicNotificationsNamed(PROSECUTOR_SUMMONS_APPROVED), hasSize(1)),
+                withJsonPath(electronicNotificationNames(), not(hasItem(endsWith("- by Post"))))});
+        // breach SA by the case's prosecutor: the outcome record is also in application material
+        getCourtDocumentsByApplication(USER_ID, applicationId, new Matcher[]{
+                withJsonPath(documentsOfTypeNamed(APPLICATIONS_DOCUMENT_TYPE_ID, PROSECUTOR_SUMMONS_APPROVED), hasSize(1))});
     }
 
     private void verifyParentBreachSummonWhenNotSuppressed(final SummonsType summonsRequired, final boolean isWelsh, final JmsMessageConsumerClient nowsMaterialRequestRecordedConsumer) {
@@ -255,11 +281,11 @@ public class RequestApplicationSummonsIT extends AbstractIT {
         messageProducerClientPublic.sendMessage(PUBLIC_HEARING_CONFIRMED, publicEventEnvelope);
     }
 
-    private void verifyDocumentAddedToCdes(final String applicationId, final int numberOfDocuments) {
+    private void verifyDocumentAddedToCdes(final String applicationId, final int numberOfDocuments, final String... expectedDocumentNames) {
 
         final Matcher[] matchers = {
                 withJsonPath("$.documentIndices", hasSize(greaterThanOrEqualTo(numberOfDocuments))),
-                withJsonPath("$.documentIndices[*].document.name", hasItems("Summons"))
+                withJsonPath("$.documentIndices[*].document.name", hasItems(expectedDocumentNames))
         };
         getCourtDocumentsByApplication(USER_ID, applicationId, matchers);
     }
