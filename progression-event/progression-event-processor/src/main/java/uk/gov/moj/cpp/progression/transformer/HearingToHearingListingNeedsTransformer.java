@@ -195,24 +195,30 @@ public class HearingToHearingListingNeedsTransformer {
             return;
         }
 
-        final NextHearing nextHearing = judicialResult.getNextHearing();
+        NextHearing nextHearing = judicialResult.getNextHearing();
 
-        final UUID bookingReference = nextHearing.getBookingReference();
+        UUID bookingReference = nextHearing.getBookingReference();
+
+        // LPT-2765: a Magistrates reference courtscheduler did not resolve - a pick made before
+        // reserve-a-slot whose session the rota clean-up has since deleted - names a session that is
+        // gone. Rather than drop the next hearing, list it from its own court, room, date and time
+        // without the booking: listing looks for a session there and, finding none, leaves it
+        // unallocated for the listing office to place.
+        if (nonNull(bookingReference) && !bookingReferenceCourtScheduleIdMap.containsKey(bookingReference) && !isCrownNextHearing(nextHearing)) {
+            logger.warn("CourtScheduleId not found for BookingReference: {} for prosecutionCase: {} - listing the next hearing without its booking", bookingReference, prosecutionCase.getId());
+            nextHearing = withoutBooking(nextHearing);
+            bookingReference = null;
+        }
 
         final String key;
         if (nonNull(bookingReference)) {
-            if (!bookingReferenceCourtScheduleIdMap.containsKey(bookingReference)) {
-                if (isCrownNextHearing(nextHearing)) {
-                    // A Crown reference courtscheduler did not resolve - one an older results UI wrote
-                    // as a court schedule id - is keyed on itself, so the hearing still reaches
-                    // listing, which resolves Crown references as booking ids and fails loudly if it can't.
-                    key = createMapKey(Set.of(bookingReference), nextHearing.getType());
-                } else {
-                    logger.warn("CourtScheduleId not found for BookingReference: {} for prosecutionCase: {}", bookingReference, prosecutionCase.getId());
-                    return;
-                }
-            } else {
+            if (bookingReferenceCourtScheduleIdMap.containsKey(bookingReference)) {
                 key = createMapKey(bookingReferenceCourtScheduleIdMap.get(bookingReference), nextHearing.getType());
+            } else {
+                // A Crown reference courtscheduler did not resolve - one an older results UI wrote
+                // as a court schedule id - is keyed on itself, so the hearing still reaches
+                // listing, which resolves Crown references as booking ids and fails loudly if it can't.
+                key = createMapKey(Set.of(bookingReference), nextHearing.getType());
             }
         } else {
             key = createMapKey(nextHearing);
@@ -255,6 +261,15 @@ public class HearingToHearingListingNeedsTransformer {
         }
 
         addProsecutionCase(hearingListingNeeds, prosecutionCase, defendant, offence, hearing, shouldPopulateCommittingCourt, committingCourt);
+    }
+
+    /** The next hearing without the booking reference and booked slots that name its sessions. */
+    private static NextHearing withoutBooking(final NextHearing nextHearing) {
+        return NextHearing.nextHearing()
+                .withValuesFrom(nextHearing)
+                .withBookingReference(null)
+                .withHmiSlots(null)
+                .build();
     }
 
     private void transformForApplications(final Hearing hearing, final Map<UUID, Set<UUID>> bookingReferenceCourtScheduleIdMap, final Map<String, HearingListingNeeds> hearingListingNeedsMap, final SeedingHearing seedingHearing) {

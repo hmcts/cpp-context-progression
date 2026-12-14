@@ -1005,11 +1005,17 @@ public class HearingToHearingListingNeedsTransformerTest {
         assertThat(result.get(0).getBookingReference(), equalTo(BOOKING_REFERENCE_1));
     }
 
+    /**
+     * LPT-2765: a Magistrates booking courtscheduler cannot resolve - a pick made before
+     * reserve-a-slot whose session the rota clean-up has since deleted - used to drop the next
+     * hearing. It is listed instead from its own court, room, date and time, without the booking
+     * reference and booked slots that name the session that is gone, so listing leaves it
+     * unallocated when it finds no session there.
+     */
     @Test
-    public void shouldWarnAndSkipWhenNhmcNextHearingBookingReferenceNotFoundInSlots() {
-        // Non-Crown (Magistrates) next hearings still warn and skip when the bookingReference has no
-        // matching provisional booking slot.
+    public void shouldListANhmcNextHearingWithoutItsBookingWhenTheBookingReferenceIsNotFoundInSlots() {
         when(provisionalBookingServiceAdapter.getSlots(anyList())).thenReturn(new HashMap<>());
+        when(offenceToCommittingCourtConverter.convert(any(), any(), any())).thenReturn(Optional.empty());
 
         final NextHearing magsNextHearing = NextHearing.nextHearing()
                 .withValuesFrom(buildNextHearing(HEARING_TYPE_1, BOOKING_REFERENCE_1, COURT_LOCATION, null, LISTED_START_DATETIME_1))
@@ -1022,7 +1028,14 @@ public class HearingToHearingListingNeedsTransformerTest {
 
         final List<HearingListingNeeds> result = transformer.transform(hearing);
 
-        assertThat(result.size(), is(0));
+        assertThat(result.size(), is(1));
+        final HearingListingNeeds needs = result.get(0);
+        assertThat(needs.getBookingReference(), nullValue());
+        assertThat(needs.getBookedSlots(), nullValue());
+        assertThat(needs.getJurisdictionType(), is(JurisdictionType.MAGISTRATES));
+        assertThat(needs.getCourtCentre().getCourtHearingLocation(), is(COURT_LOCATION));
+        assertThat(needs.getListedStartDateTime(), is(LISTED_START_DATETIME_1));
+        assertThat(needs.getProsecutionCases().get(0).getId(), is(CASE_ID_1));
         verify(logger).warn(any(String.class), eq(BOOKING_REFERENCE_1), eq(CASE_ID_1));
     }
 
