@@ -5726,6 +5726,66 @@ class CaseAggregateTest {
 
 
     @Test
+    public void shouldUpdateDefendantDetailsAndRetainProsecutionAuthorityReference_WhenItIsNotPresentInCommandPayload() {
+        final UUID caseId = randomUUID();
+        final UUID defendantId = randomUUID();
+        final UUID masterDefendantId = randomUUID();
+        final Map<UUID, Defendant> defendantsMap = new HashMap<>();
+        defendantsMap.put(defendantId, Defendant.defendant()
+                .withId(defendantId)
+                .withProsecutionCaseId(caseId)
+                .withMasterDefendantId(masterDefendantId)
+                .withProsecutionAuthorityReference("ACCOUNT0001")
+                .withPersonDefendant(personDefendant().build())
+                .build());
+        setField(caseAggregate, "defendantsMap", defendantsMap);
+
+        for (final String missing : asList(null, "", " ")) {
+            final DefendantUpdate payload = DefendantUpdate.defendantUpdate()
+                    .withId(defendantId)
+                    .withProsecutionCaseId(caseId)
+                    .withMasterDefendantId(masterDefendantId)
+                    .withProsecutionAuthorityReference(missing)
+                    .withPersonDefendant(personDefendant().build())
+                    .build();
+
+            final List<Object> eventList = caseAggregate.updateDefendantDetails(payload, asList()).collect(toList());
+            assertThat(eventList, hasSize(1));
+            final ProsecutionCaseDefendantUpdated prosecutionCaseDefendantUpdated = (ProsecutionCaseDefendantUpdated) eventList.get(0);
+            assertThat(prosecutionCaseDefendantUpdated.getDefendant().getProsecutionAuthorityReference(), is("ACCOUNT0001"));
+        }
+    }
+
+    @Test
+    public void shouldUpdateDefendantDetailsAndReplaceProsecutionAuthorityReference_WhenItIsPresentInCommandPayload() {
+        final UUID caseId = randomUUID();
+        final UUID defendantId = randomUUID();
+        final UUID masterDefendantId = randomUUID();
+        final Map<UUID, Defendant> defendantsMap = new HashMap<>();
+        defendantsMap.put(defendantId, Defendant.defendant()
+                .withId(defendantId)
+                .withProsecutionCaseId(caseId)
+                .withMasterDefendantId(masterDefendantId)
+                .withProsecutionAuthorityReference("ACCOUNT0001")
+                .withPersonDefendant(personDefendant().build())
+                .build());
+        setField(caseAggregate, "defendantsMap", defendantsMap);
+
+        final DefendantUpdate payload = DefendantUpdate.defendantUpdate()
+                .withId(defendantId)
+                .withProsecutionCaseId(caseId)
+                .withMasterDefendantId(masterDefendantId)
+                .withProsecutionAuthorityReference("ACCOUNT0002")
+                .withPersonDefendant(personDefendant().build())
+                .build();
+
+        final List<Object> eventList = caseAggregate.updateDefendantDetails(payload, asList()).collect(toList());
+        assertThat(eventList, hasSize(1));
+        final ProsecutionCaseDefendantUpdated prosecutionCaseDefendantUpdated = (ProsecutionCaseDefendantUpdated) eventList.get(0);
+        assertThat(prosecutionCaseDefendantUpdated.getDefendant().getProsecutionAuthorityReference(), is("ACCOUNT0002"));
+    }
+
+    @Test
     public void shouldMergeIntoDefendantsMap_onHearingResultedCaseUpdated_preservingAssociatedDefenceOrganisationWhenMissingInEvent() {
         final UUID caseId = randomUUID();
         final UUID defendantId = randomUUID();
