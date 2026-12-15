@@ -21,6 +21,8 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.core.courts.BoxHearingRequest.boxHearingRequest;
 import static uk.gov.justice.core.courts.CourtApplication.courtApplication;
@@ -131,6 +133,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -140,9 +143,6 @@ import javax.json.JsonObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -3274,31 +3274,40 @@ public class CourtApplicationHandlerTest {
     private static final String APPLICATION_OFFENCE_PATH = "$.courtApplication.courtApplicationCases[0].offences[0]";
     private static final LocalDate SJP_CONVICTION_DATE = LocalDate.of(2024, 1, 15);
 
-    @ParameterizedTest
-    @ValueSource(strings = {"MC80528", "MC80524"})
-    public void should_keepPleaAndVerdict_when_sjpCaseAndApplicationTypeIsStatDecOrReopen(final String applicationTypeCode) throws Exception {
-        assertPleaAndVerdict(initiateForSjpPleaVerdict(true, applicationTypeCode), INITIATED_EVENT, true);
+    private static final List<String> STATDEC_AND_REOPEN_GROUPS = List.of("statdec", "reopen");
+
+    @Test
+    public void should_keepPleaAndVerdict_when_sjpCaseAndRefDataGroupsApplicationTypeAsStatDecOrReopen() throws Exception {
+        final UUID applicationTypeId = randomUUID();
+        stubStatDecAndReopenTypeIds(Set.of(applicationTypeId));
+        assertPleaAndVerdict(initiateForSjpPleaVerdict(true, applicationTypeId), INITIATED_EVENT, true);
     }
 
     @Test
-    public void should_dropPleaAndVerdict_when_sjpCaseAndApplicationTypeIsAppeal() throws Exception {
-        assertPleaAndVerdict(initiateForSjpPleaVerdict(true, "MC80802"), INITIATED_EVENT, false);
+    public void should_dropPleaAndVerdict_when_sjpCaseAndRefDataDoesNotGroupApplicationTypeAsStatDecOrReopen() throws Exception {
+        stubStatDecAndReopenTypeIds(Set.of(randomUUID()));
+        assertPleaAndVerdict(initiateForSjpPleaVerdict(true, randomUUID()), INITIATED_EVENT, false);
     }
 
     @Test
-    public void should_keepPleaAndVerdict_when_nonSjpCase() throws Exception {
-        assertPleaAndVerdict(initiateForSjpPleaVerdict(false, "MC80802"), INITIATED_EVENT, true);
+    public void should_keepPleaAndVerdictWithoutRefDataLookup_when_nonSjpCase() throws Exception {
+        assertPleaAndVerdict(initiateForSjpPleaVerdict(false, randomUUID()), INITIATED_EVENT, true);
+        verify(referenceDataService, never()).getApplicationTypeIdsInGroups(any(), any());
     }
 
-    @ParameterizedTest
-    @CsvSource({"MC80802, false", "MC80528, true"})
-    public void should_applySameRule_when_editingSjpCaseApplication(final String applicationTypeCode, final boolean pleaAndVerdictKept) throws Exception {
-        assertPleaAndVerdict(editForSjpPleaVerdict(true, applicationTypeCode), EDITED_EVENT, pleaAndVerdictKept);
+    @Test
+    public void should_dropPleaAndVerdict_when_editingSjpCaseApplicationNotGroupedAsStatDecOrReopen() throws Exception {
+        stubStatDecAndReopenTypeIds(Set.of(randomUUID()));
+        assertPleaAndVerdict(editForSjpPleaVerdict(true, randomUUID()), EDITED_EVENT, false);
     }
 
-    private Stream<JsonEnvelope> initiateForSjpPleaVerdict(final boolean isSjp, final String applicationTypeCode) throws EventStreamException {
+    private void stubStatDecAndReopenTypeIds(final Set<UUID> applicationTypeIds) {
+        when(referenceDataService.getApplicationTypeIdsInGroups(eq(STATDEC_AND_REOPEN_GROUPS), any())).thenReturn(applicationTypeIds);
+    }
+
+    private Stream<JsonEnvelope> initiateForSjpPleaVerdict(final boolean isSjp, final UUID applicationTypeId) throws EventStreamException {
         final InitiateCourtApplicationProceedings command = initiateCourtApplicationProceedings()
-                .withCourtApplication(buildApplicationWithPleaAndVerdict(isSjp, applicationTypeCode))
+                .withCourtApplication(buildApplicationWithPleaAndVerdict(isSjp, applicationTypeId))
                 .withCourtHearing(CourtHearingRequest.courtHearingRequest().build())
                 .build();
         stubNewApplicationAggregate();
@@ -3306,9 +3315,9 @@ public class CourtApplicationHandlerTest {
         return verifyAppendAndGetArgumentFrom(eventStream);
     }
 
-    private Stream<JsonEnvelope> editForSjpPleaVerdict(final boolean isSjp, final String applicationTypeCode) throws EventStreamException {
+    private Stream<JsonEnvelope> editForSjpPleaVerdict(final boolean isSjp, final UUID applicationTypeId) throws EventStreamException {
         final EditCourtApplicationProceedings command = EditCourtApplicationProceedings.editCourtApplicationProceedings()
-                .withCourtApplication(buildApplicationWithPleaAndVerdict(isSjp, applicationTypeCode))
+                .withCourtApplication(buildApplicationWithPleaAndVerdict(isSjp, applicationTypeId))
                 .withCourtHearing(CourtHearingRequest.courtHearingRequest().build())
                 .withSummonsApprovalRequired(false)
                 .build();
@@ -3326,11 +3335,11 @@ public class CourtApplicationHandlerTest {
         return Envelope.metadataBuilder().withName(name).withId(randomUUID()).build();
     }
 
-    private CourtApplication buildApplicationWithPleaAndVerdict(final boolean isSjp, final String applicationTypeCode) {
+    private CourtApplication buildApplicationWithPleaAndVerdict(final boolean isSjp, final UUID applicationTypeId) {
         return courtApplication()
                 .withId(randomUUID())
                 .withType(courtApplicationType()
-                        .withCode(applicationTypeCode)
+                        .withId(applicationTypeId)
                         .withLinkType(LinkType.LINKED)
                         .withProsecutorThirdPartyFlag(false)
                         .withSummonsTemplateType(NOT_APPLICABLE)

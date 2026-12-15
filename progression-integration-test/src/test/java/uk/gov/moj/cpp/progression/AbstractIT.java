@@ -137,6 +137,7 @@ public class AbstractIT {
         stubSynchronousDocumentGeneratorEndpoint();
         stubAsyncDocumentGeneratorEndPoint();
         stubPleaTypes();
+        stubApplicationTypeGroupsWithNoMappings();
         stubPostCallsNotificationNotify();
         stubPostLaaAPI();
         stubMaterialMetadata();

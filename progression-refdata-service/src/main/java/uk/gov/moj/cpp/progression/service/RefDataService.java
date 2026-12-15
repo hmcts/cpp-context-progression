@@ -41,6 +41,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -89,6 +90,10 @@ public class RefDataService {
     private static final String REFERENCE_DATA_QUERY_CPS_PROSECUTORS = "referencedata.query.get.prosecutor.by.cpsflag";
     private static final String PROSECUTORS = "prosecutors";
     private static final String REFERENCEDATA_QUERY_COURT_APPLICATION_TYPES = "referencedata.query.application-types";
+    private static final String REFERENCEDATA_QUERY_APPLICATION_TYPE_GROUPS = "referencedata.query.application-type-groups";
+    public static final String APPLICATION_TYPE_GROUP_STATDEC = "statdec";
+    public static final String APPLICATION_TYPE_GROUP_REOPEN = "reopen";
+    public static final String APPLICATION_TYPE_GROUP_APPEAL = "appeal";
     private static final String REFERENCEDATA_QUERY_PRISONS_CUSTODY_SUITES = "referencedata.query.prisons-custody-suites";
     private static final String FIELD_APPLICATION_TYPES = "courtApplicationTypes";
     public static final String CP_RESULT_ACTION_MAPPING = "referencedata.query.result-action-mapping";
@@ -860,5 +865,25 @@ public class RefDataService {
                 return null;
             }
         };
+    }
+
+    /**
+     * Ids of the application types that reference data maps to any of the given application type groups.
+     */
+    public Set<UUID> getApplicationTypeIdsInGroups(final List<String> groupNames, final Requester requester) {
+        final MetadataBuilder metadataBuilder = metadataBuilder()
+                .withId(randomUUID())
+                .withName(REFERENCEDATA_QUERY_APPLICATION_TYPE_GROUPS);
+        final JsonObject query = createObjectBuilder().add("groups", String.join(",", groupNames)).build();
+
+        final JsonObject payload = requester.requestAsAdmin(envelopeFrom(metadataBuilder, query), JsonObject.class).payload();
+
+        return ofNullable(payload)
+                .map(response -> response.getJsonArray("groups"))
+                .map(groups -> groups.getValuesAs(JsonObject.class).stream()
+                        .flatMap(group -> group.getJsonArray("applicationTypes").getValuesAs(JsonObject.class).stream())
+                        .map(applicationType -> fromString(applicationType.getString("applicationTypeId")))
+                        .collect(Collectors.toSet()))
+                .orElse(Set.of());
     }
 }

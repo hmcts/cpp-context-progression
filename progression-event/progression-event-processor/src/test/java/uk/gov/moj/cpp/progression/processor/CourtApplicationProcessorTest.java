@@ -129,6 +129,7 @@ import uk.gov.moj.cpp.progression.service.ListHearingBoxworkService;
 import uk.gov.moj.cpp.progression.service.ListingService;
 import uk.gov.moj.cpp.progression.service.NotificationService;
 import uk.gov.moj.cpp.progression.service.ProgressionService;
+import uk.gov.moj.cpp.progression.service.RefDataService;
 import uk.gov.moj.cpp.progression.service.SjpService;
 import uk.gov.moj.cpp.progression.utils.FileUtil;
 
@@ -141,6 +142,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -199,6 +201,9 @@ public class CourtApplicationProcessorTest {
 
     @Mock
     private SjpService sjpService;
+
+    @Mock
+    private RefDataService referenceDataService;
 
     @Mock
     private ProgressionService progressionService;
@@ -2907,21 +2912,19 @@ public class CourtApplicationProcessorTest {
 
     private static final LocalDate SJP_CONVICTION_DATE = LocalDate.of(2024, 1, 15);
 
-    @Test
-    public void should_dropPleaAndVerdictOnCopiedSjpCase_when_applicationTypeIsNotStatDecReopenOrAppeal() {
-        assertCopiedSjpCasePleaAndVerdict(processSjpApplicationWithPleaAndVerdict("CJ03510"), false);
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"MC80528", "MC80802"})
-    public void should_keepPleaAndVerdictOnCopiedSjpCase_when_applicationTypeIsStatDecReopenOrAppeal(final String applicationTypeCode) {
-        assertCopiedSjpCasePleaAndVerdict(processSjpApplicationWithPleaAndVerdict(applicationTypeCode), true);
+    @ValueSource(booleans = {true, false})
+    public void should_keepPleaAndVerdictOnCopiedSjpCase_only_when_refDataGroupsApplicationTypeAsStatDecReopenOrAppeal(final boolean grouped) {
+        final UUID applicationTypeId = randomUUID();
+        when(referenceDataService.getApplicationTypeIdsInGroups(eq(List.of("statdec", "reopen", "appeal")), any()))
+                .thenReturn(grouped ? Set.of(applicationTypeId) : Set.of(randomUUID()));
+        assertCopiedSjpCasePleaAndVerdict(processSjpApplicationWithPleaAndVerdict(applicationTypeId), grouped);
     }
 
-    private JsonEnvelope processSjpApplicationWithPleaAndVerdict(final String applicationTypeCode) {
+    private JsonEnvelope processSjpApplicationWithPleaAndVerdict(final UUID applicationTypeId) {
         final UUID caseId = randomUUID();
         final UUID masterDefendantId = randomUUID();
-        final CourtApplicationProceedingsInitiated initiated = buildSjpApplicationInitiated(caseId, masterDefendantId, applicationTypeCode);
+        final CourtApplicationProceedingsInitiated initiated = buildSjpApplicationInitiated(caseId, masterDefendantId, applicationTypeId);
         final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.court-application-proceedings-initiated"),
                 objectToJsonObjectConverter.convert(initiated));
         when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), CourtApplicationProceedingsInitiated.class)).thenReturn(initiated);
@@ -2934,11 +2937,11 @@ public class CourtApplicationProcessorTest {
         return event;
     }
 
-    private CourtApplicationProceedingsInitiated buildSjpApplicationInitiated(final UUID caseId, final UUID masterDefendantId, final String applicationTypeCode) {
+    private CourtApplicationProceedingsInitiated buildSjpApplicationInitiated(final UUID caseId, final UUID masterDefendantId, final UUID applicationTypeId) {
         return courtApplicationProceedingsInitiated()
                 .withCourtApplication(courtApplication()
                         .withId(randomUUID())
-                        .withType(courtApplicationType().withCode(applicationTypeCode).build())
+                        .withType(courtApplicationType().withId(applicationTypeId).build())
                         .withApplicant(courtApplicationParty().withMasterDefendant(masterDefendant()
                                 .withMasterDefendantId(masterDefendantId)
                                 .withPersonDefendant(PersonDefendant.personDefendant()
