@@ -3,6 +3,7 @@ package uk.gov.moj.cpp.progression.processor;
 import static com.google.common.io.Resources.getResource;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.*;
 import static java.nio.charset.Charset.defaultCharset;
+import static java.time.LocalDate.of;
 import static java.util.Collections.singletonList;
 import static java.util.UUID.fromString;
 import static java.util.UUID.randomUUID;
@@ -36,6 +37,10 @@ import static org.mockito.Mockito.when;
 import static org.skyscreamer.jsonassert.JSONAssert.assertEquals;
 import static org.skyscreamer.jsonassert.JSONCompareMode.STRICT;
 import static uk.gov.justice.core.courts.ApplicationReferredToExistingHearing.applicationReferredToExistingHearing;
+import static uk.gov.justice.core.courts.BreachApplicationCreationRequested.breachApplicationCreationRequested;
+import static uk.gov.justice.core.courts.BreachType.COMMISSION_OF_NEW_OFFENCE_BREACH;
+import static uk.gov.justice.core.courts.BreachType.GENERIC_BREACH;
+import static uk.gov.justice.core.courts.BreachedApplications.breachedApplications;
 import static uk.gov.justice.core.courts.CourtApplication.courtApplication;
 import static uk.gov.justice.core.courts.CourtApplicationCase.courtApplicationCase;
 import static uk.gov.justice.core.courts.CourtApplicationCreated.courtApplicationCreated;
@@ -45,11 +50,16 @@ import static uk.gov.justice.core.courts.CourtApplicationProceedingsInitiated.co
 import static uk.gov.justice.core.courts.CourtApplicationSummonsApproved.courtApplicationSummonsApproved;
 import static uk.gov.justice.core.courts.CourtApplicationSummonsRejected.courtApplicationSummonsRejected;
 import static uk.gov.justice.core.courts.CourtApplicationType.courtApplicationType;
+import static uk.gov.justice.core.courts.CourtCentre.courtCentre;
 import static uk.gov.justice.core.courts.CourtHearingRequest.courtHearingRequest;
+import static uk.gov.justice.core.courts.CourtOrder.courtOrder;
 import static uk.gov.justice.core.courts.CourtOrderOffence.*;
+import static uk.gov.justice.core.courts.Defendant.defendant;
+import static uk.gov.justice.core.courts.Hearing.hearing;
 import static uk.gov.justice.core.courts.HearingResultedApplicationUpdated.hearingResultedApplicationUpdated;
 import static uk.gov.justice.core.courts.InitiateCourtHearingAfterSummonsApproved.initiateCourtHearingAfterSummonsApproved;
 import static uk.gov.justice.core.courts.MasterDefendant.masterDefendant;
+import static uk.gov.justice.core.courts.Offence.offence;
 import static uk.gov.justice.core.courts.ProsecutionCase.prosecutionCase;
 import static uk.gov.justice.core.courts.ProsecutionCaseIdentifier.prosecutionCaseIdentifier;
 import static uk.gov.justice.core.courts.SendNotificationForApplication.sendNotificationForApplication;
@@ -70,7 +80,6 @@ import uk.gov.justice.core.courts.BoxHearingRequest;
 import uk.gov.justice.core.courts.BreachApplicationCreationRequested;
 import uk.gov.justice.core.courts.BreachApplicationsToBeAddedToHearing;
 import uk.gov.justice.core.courts.BreachType;
-import uk.gov.justice.core.courts.BreachedApplications;
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CourtApplicationCreated;
@@ -81,11 +90,9 @@ import uk.gov.justice.core.courts.CourtApplicationProceedingsInitiated;
 import uk.gov.justice.core.courts.CourtApplicationSummonsApproved;
 import uk.gov.justice.core.courts.CourtApplicationSummonsRejected;
 import uk.gov.justice.core.courts.CourtApplicationType;
-import uk.gov.justice.core.courts.CourtCentre;
 import uk.gov.justice.core.courts.CourtOrder;
 import uk.gov.justice.core.courts.CreateHearingApplicationRequest;
 import uk.gov.justice.core.courts.CustodialEstablishment;
-import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.DefendantCase;
 import uk.gov.justice.core.courts.Hearing;
 import uk.gov.justice.core.courts.HearingListingStatus;
@@ -171,6 +178,9 @@ public class CourtApplicationProcessorTest {
     private static final String PUBLIC_PROGRESSION_HEARING_RESULTED_APPLICATION_UPDATED = "public.progression.hearing-resulted-application-updated";
 
     private static final String PUBLIC_PROGRESSION_EVENT_APPLICATION_PROCEEDINGS_EDITED = "public.progression.event.application-proceedings-edited";
+    private static final String SSO_BREACH = "Commission of a further offence during the operational period of a suspended sentence order";
+    private static final String SENTENCING_ACT_2020_SCHEDULE_16 = "In accordance with Part 2 of Schedule 16 to the Sentencing Act 2020.";
+    private static final String CRIMINAL_JUSTICE_ACT_2003_SCHEDULE_12 = "In accordance with Part 2 Schedule 12 to the Criminal Justice Act 2003.";
 
     @InjectMocks
     private CourtApplicationProcessor courtApplicationProcessor;
@@ -499,7 +509,7 @@ public class CourtApplicationProcessorTest {
                         .build())
                 .withIsWelshTranslationRequired(false)
                 .withCourtHearing(courtHearingRequest()
-                        .withCourtCentre(CourtCentre.courtCentre().build())
+                        .withCourtCentre(courtCentre().build())
                         .withEarliestStartDateTime(ZonedDateTime.now())
                         .build())
                 .build();
@@ -523,7 +533,7 @@ public class CourtApplicationProcessorTest {
                         .build())
                 .withIsWelshTranslationRequired(true)
                 .withCourtHearing(courtHearingRequest()
-                        .withCourtCentre(CourtCentre.courtCentre().build())
+                        .withCourtCentre(courtCentre().build())
                         .withEarliestStartDateTime(ZonedDateTime.now())
                         .build())
                 .build();
@@ -544,7 +554,7 @@ public class CourtApplicationProcessorTest {
                         .build())
                 .withIsWelshTranslationRequired(false)
                 .withCourtHearing(courtHearingRequest()
-                        .withCourtCentre(CourtCentre.courtCentre().withRoomId(randomUUID()).build())
+                        .withCourtCentre(courtCentre().withRoomId(randomUUID()).build())
                         .withEarliestStartDateTime(ZonedDateTime.now())
                         .build())
                 .build();
@@ -576,7 +586,7 @@ public class CourtApplicationProcessorTest {
                         .build())
                 .withIsWelshTranslationRequired(false)
                 .withCourtHearing(courtHearingRequest()
-                        .withCourtCentre(CourtCentre.courtCentre().withRoomId(randomUUID()).build())
+                        .withCourtCentre(courtCentre().withRoomId(randomUUID()).build())
                         .withEarliestStartDateTime(ZonedDateTime.now())
                         .withWeekCommencingDate(WeekCommencingDate.weekCommencingDate().withStartDate(LocalDate.now()).build())
                         .build())
@@ -609,7 +619,7 @@ public class CourtApplicationProcessorTest {
                         .build())
                 .withIsWelshTranslationRequired(false)
                 .withCourtHearing(courtHearingRequest()
-                        .withCourtCentre(CourtCentre.courtCentre().build())
+                        .withCourtCentre(courtCentre().build())
                         .withEarliestStartDateTime(ZonedDateTime.now())
                         .withWeekCommencingDate(WeekCommencingDate.weekCommencingDate().withStartDate(LocalDate.now()).build())
                         .build())
@@ -1661,7 +1671,7 @@ public class CourtApplicationProcessorTest {
                 .withApplication(courtApplication()
                         .withApplicationReference(STRING.next())
                         .withType(courtApplicationType()
-                                .withBreachType(BreachType.COMMISSION_OF_NEW_OFFENCE_BREACH)
+                                .withBreachType(COMMISSION_OF_NEW_OFFENCE_BREACH)
                                 .build())
                         .withCourtApplicationCases(Lists.newArrayList(courtApplicationCase()
                                         .withProsecutionCaseId(caseId_1)
@@ -1713,7 +1723,7 @@ public class CourtApplicationProcessorTest {
                 .withApplication(courtApplication()
                         .withApplicationReference(STRING.next())
                         .withType(courtApplicationType()
-                                .withBreachType(BreachType.GENERIC_BREACH)
+                                .withBreachType(GENERIC_BREACH)
                                 .build())
                         .withApplicant(masterDefendant)
                         .withCourtApplicationCases(Lists.newArrayList(courtApplicationCase()
@@ -2034,7 +2044,7 @@ public class CourtApplicationProcessorTest {
         when(progressionService.caseExistsByCaseUrn(any(), any())).thenReturn(Optional.of
                 (createObjectBuilder().build()));
         final ProsecutionCase sjpCase = prosecutionCase()
-                .withDefendants(asList(Defendant.defendant().withMasterDefendantId(masterDefendantId)
+                .withDefendants(asList(defendant().withMasterDefendantId(masterDefendantId)
                         .withPersonDefendant(PersonDefendant.personDefendant()
                                 .withPersonDetails(Person.person()
                                         .withAddress(Address.address()
@@ -2176,7 +2186,7 @@ public class CourtApplicationProcessorTest {
                         .withId(randomUUID())
                         .build())
                 .withBoxHearing(BoxHearingRequest.boxHearingRequest().withId(hearingId).withApplicationDueDate(LocalDate.now()).
-                        withCourtCentre(CourtCentre.courtCentre().withName("Lavender Hill").build()).withJurisdictionType(JurisdictionType.CROWN).build())
+                        withCourtCentre(courtCentre().withName("Lavender Hill").build()).withJurisdictionType(JurisdictionType.CROWN).build())
                 .build();
         final JsonObject payload = objectToJsonObjectConverter.convert(courtApplicationProceedingsEdited);
         final JsonEnvelope event = envelopeFrom(metadataBuilder, payload);
@@ -2205,7 +2215,7 @@ public class CourtApplicationProcessorTest {
                         .withId(randomUUID())
                         .build())
                 .withBoxHearing(BoxHearingRequest.boxHearingRequest().withId(boxWorkHearingId).withApplicationDueDate(LocalDate.now()).
-                        withCourtCentre(CourtCentre.courtCentre().withName("Lavender Hill").build()).withJurisdictionType(JurisdictionType.CROWN).build())
+                        withCourtCentre(courtCentre().withName("Lavender Hill").build()).withJurisdictionType(JurisdictionType.CROWN).build())
                 .withCourtHearing(courtHearingRequest().withId(hearingId).build())
                 .build();
         final JsonObject payload = objectToJsonObjectConverter.convert(courtApplicationProceedingsEdited);
@@ -2278,7 +2288,7 @@ public class CourtApplicationProcessorTest {
     public void shouldProcessHearingResultedApplicationUpdatedWhenResultedWithListHearingForBoxworkAndFixedDateHearingWithNoCourtRoom() {
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.hearing-resulted-application-updated");
         final UUID applicationId = randomUUID();
-        final NextHearing nextHearing = NextHearing.nextHearing().withListedStartDateTime(ZonedDateTime.now()).withCourtCentre(CourtCentre.courtCentre().build())
+        final NextHearing nextHearing = NextHearing.nextHearing().withListedStartDateTime(ZonedDateTime.now()).withCourtCentre(courtCentre().build())
                 .withJurisdictionType(JurisdictionType.CROWN)
                 .build();
         final HearingResultedApplicationUpdated hearingResultedApplicationUpdated = hearingResultedApplicationUpdated()
@@ -2303,7 +2313,7 @@ public class CourtApplicationProcessorTest {
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.hearing-resulted-application-updated");
         final UUID applicationId = randomUUID();
         final NextHearing nextHearing = NextHearing.nextHearing().withWeekCommencingDate(LocalDate.now())
-                .withCourtCentre(CourtCentre.courtCentre().withRoomId(randomUUID()).build())
+                .withCourtCentre(courtCentre().withRoomId(randomUUID()).build())
                 .withJurisdictionType(JurisdictionType.CROWN)
                 .build();
         final HearingResultedApplicationUpdated hearingResultedApplicationUpdated = hearingResultedApplicationUpdated()
@@ -2347,20 +2357,20 @@ public class CourtApplicationProcessorTest {
         final UUID masterDefendantId = UUID.fromString("af2d2a3f-949b-4625-aaff-18c32dd7f7ee");
         final UUID caseId = randomUUID();
         final UUID offenceId = randomUUID();
-        final Hearing hearing = Hearing.hearing()
+        final Hearing hearing = hearing()
                 .withId(hearingId)
                 .withProsecutionCases(singletonList(prosecutionCase()
                         .withId(caseId)
-                        .withDefendants(Arrays.asList(Defendant.defendant()
+                        .withDefendants(Arrays.asList(defendant()
                                 .withId(masterDefendantId)
                                 .withProsecutionCaseId(caseId)
                                 .withMasterDefendantId(masterDefendantId)
-                                .withOffences(Arrays.asList(Offence.offence()
+                                .withOffences(Arrays.asList(offence()
                                         .withId(offenceId)
                                         .build()))
-                                .build(), Defendant.defendant()
+                                .build(), defendant()
                                 .withMasterDefendantId(randomUUID())
-                                .withOffences(Arrays.asList(Offence.offence()
+                                .withOffences(Arrays.asList(offence()
                                         .withId(randomUUID())
                                         .build()))
                                 .build()))
@@ -2371,10 +2381,10 @@ public class CourtApplicationProcessorTest {
                                 .build())
                         .build()))
                 .build();
-        final BreachApplicationCreationRequested breachApplicationCreationRequested = BreachApplicationCreationRequested.breachApplicationCreationRequested()
+        final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(BreachedApplications.breachedApplications().withApplicationType(CourtApplicationType.courtApplicationType()
-                        .withBreachType(BreachType.COMMISSION_OF_NEW_OFFENCE_BREACH).build()).build())
+                .withBreachedApplications(breachedApplications().withApplicationType(courtApplicationType()
+                        .withBreachType(COMMISSION_OF_NEW_OFFENCE_BREACH).build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
         final JsonObject payload = objectToJsonObjectConverter.convert(breachApplicationCreationRequested);
@@ -2397,6 +2407,109 @@ public class CourtApplicationProcessorTest {
         assertThat(actual.getJsonObject("courtApplication").getJsonArray("courtApplicationCases").getJsonObject(0).getJsonArray("offences"), Matchers.nullValue());
         assertThat(actual.getJsonObject("courtApplication").getJsonArray("courtApplicationCases").getJsonObject(0).getString("prosecutionCaseId"), is(caseId.toString()));
 
+    }
+
+    @Test
+    public void shouldSetApplicationParticularsWhenCreatingACommissionOfFurtherOffenceBreachApplication() {
+        final CourtApplicationType applicationType = breachApplicationType(COMMISSION_OF_NEW_OFFENCE_BREACH, SENTENCING_ACT_2020_SCHEDULE_16);
+
+        final JsonObject command = processBreachApplicationCreationRequested(applicationType, breachedCourtOrder("Bristol Magistrates' Court", "52SB000002"));
+
+        assertThat(command.getJsonObject("courtApplication").getString("applicationParticulars"),
+                is(SSO_BREACH + " made by Bristol Magistrates' Court on 12/01/2026 for the offences of 20/02/2026 - Theft from a shop "
+                        + "(Original URN: 52SB000002). In accordance with Part 2 of Schedule 16 to the Sentencing Act 2020."));
+    }
+
+    @Test
+    public void shouldNotSetApplicationParticularsWhenCreatingAGenericBreachApplication() {
+        final CourtApplicationType applicationType = breachApplicationType(GENERIC_BREACH, SENTENCING_ACT_2020_SCHEDULE_16);
+
+        final JsonObject command = processBreachApplicationCreationRequested(applicationType, breachedCourtOrder("Bristol Magistrates' Court", "52SB000002"));
+
+        assertThat(command.getJsonObject("courtApplication").containsKey("applicationParticulars"), is(false));
+    }
+
+    @Test
+    public void shouldBuildEachBreachApplicationsParticularsFromItsOwnCourtOrderAndBreachType() {
+        final JsonObject firstCommand = processBreachApplicationCreationRequested(
+                breachApplicationType(COMMISSION_OF_NEW_OFFENCE_BREACH, SENTENCING_ACT_2020_SCHEDULE_16), breachedCourtOrder("Bristol Magistrates' Court", "52SB000002"));
+        final JsonObject secondCommand = processBreachApplicationCreationRequested(
+                breachApplicationType(COMMISSION_OF_NEW_OFFENCE_BREACH, CRIMINAL_JUSTICE_ACT_2003_SCHEDULE_12), breachedCourtOrder("Cardiff Magistrates' Court", "62CF000007"));
+
+        assertThat(firstCommand.getJsonObject("courtApplication").getString("applicationParticulars"),
+                is(SSO_BREACH + " made by Bristol Magistrates' Court on 12/01/2026 for the offences of 20/02/2026 - Theft from a shop "
+                        + "(Original URN: 52SB000002). In accordance with Part 2 of Schedule 16 to the Sentencing Act 2020."));
+        assertThat(secondCommand.getJsonObject("courtApplication").getString("applicationParticulars"),
+                is(SSO_BREACH + " made by Cardiff Magistrates' Court on 12/01/2026 for the offences of 20/02/2026 - Theft from a shop "
+                        + "(Original URN: 62CF000007). In accordance with Part 2 Schedule 12 to the Criminal Justice Act 2003."));
+    }
+
+    private JsonObject processBreachApplicationCreationRequested(final CourtApplicationType applicationType, final CourtOrder courtOrder) {
+        final UUID hearingId = randomUUID();
+        final UUID masterDefendantId = randomUUID();
+        final UUID caseId = randomUUID();
+        final Hearing hearing = hearing()
+                .withId(hearingId)
+                .withProsecutionCases(singletonList(prosecutionCase()
+                        .withId(caseId)
+                        .withDefendants(singletonList(defendant()
+                                .withId(randomUUID())
+                                .withProsecutionCaseId(caseId)
+                                .withMasterDefendantId(masterDefendantId)
+                                .withOffences(singletonList(offence().withId(randomUUID()).build()))
+                                .build()))
+                        .withProsecutionCaseIdentifier(prosecutionCaseIdentifier()
+                                .withProsecutionAuthorityCode(STRING.next())
+                                .withProsecutionAuthorityId(randomUUID())
+                                .withProsecutionAuthorityReference(STRING.next())
+                                .build())
+                        .build()))
+                .build();
+        final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
+                .withHearingId(hearingId)
+                .withMasterDefendantId(masterDefendantId)
+                .withBreachedApplications(breachedApplications()
+                        .withId(randomUUID())
+                        .withApplicationType(applicationType)
+                        .withCourtOrder(courtOrder)
+                        .build())
+                .build();
+        final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.breach-application-creation-requested"), objectToJsonObjectConverter.convert(breachApplicationCreationRequested));
+        final Optional<JsonObject> hearingQueryResponse = Optional.of(createObjectBuilder().add("hearing", objectToJsonObjectConverter.convert(hearing)).build());
+
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), BreachApplicationCreationRequested.class)).thenReturn(breachApplicationCreationRequested);
+        when(progressionService.getHearing(any(JsonEnvelope.class), any(String.class))).thenReturn(hearingQueryResponse);
+
+        courtApplicationProcessor.processBreachApplicationCreationRequested(event);
+
+        final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
+        verify(sender, atLeast(1)).send(captor.capture());
+        final Envelope<?> command = captor.getValue();
+        assertThat(command.metadata().name(), is("progression.command.initiate-court-proceedings-for-application"));
+        return objectToJsonObjectConverter.convert(command.payload());
+    }
+
+    private static CourtApplicationType breachApplicationType(final BreachType breachType, final String legislation) {
+        return courtApplicationType()
+                .withId(randomUUID())
+                .withCode("SE20511")
+                .withType(SSO_BREACH)
+                .withLegislation(legislation)
+                .withBreachType(breachType)
+                .build();
+    }
+
+    private static CourtOrder breachedCourtOrder(final String orderingCourtName, final String caseUrn) {
+        return courtOrder()
+                .withId(randomUUID())
+                .withOrderingCourt(courtCentre().withId(randomUUID()).withName(orderingCourtName).build())
+                .withOrderDate(of(2026, 1, 12))
+                .withCourtOrderOffences(singletonList(courtOrderOffence()
+                        .withProsecutionCaseId(randomUUID())
+                        .withOffence(offence().withId(randomUUID()).withOffenceTitle("Theft from a shop").withStartDate(of(2026, 2, 20)).build())
+                        .withProsecutionCaseIdentifier(prosecutionCaseIdentifier().withCaseURN(caseUrn).build())
+                        .build()))
+                .build();
     }
 
     @MethodSource("applicationSummonsSpecification")
@@ -2548,7 +2661,7 @@ public class CourtApplicationProcessorTest {
         final UUID hearingId = randomUUID();
         final CourtApplicationProceedingsEdited courtApplicationProceedingsEdited = courtApplicationProceedingsEdited()
                 .withCourtApplication(courtApplication()
-                        .withCourtOrder(CourtOrder.courtOrder()
+                        .withCourtOrder(courtOrder()
                                 .withCourtOrderOffences(Arrays.asList(courtOrderOffence()
                                         .withProsecutionCaseId(caseId1)
                                         .build(), courtOrderOffence()
@@ -2661,16 +2774,16 @@ public class CourtApplicationProcessorTest {
         final UUID masterDefendantId = randomUUID();
         final UUID caseId = randomUUID();
         final UUID offenceId = randomUUID();
-        final Hearing hearing = Hearing.hearing()
+        final Hearing hearing = hearing()
                 .withId(hearingId)
                 .withProsecutionCases(singletonList(prosecutionCase()
                         .withId(caseId)
                         .withCaseStatus("ACTIVE")
-                        .withDefendants(Arrays.asList(Defendant.defendant()
+                        .withDefendants(Arrays.asList(defendant()
                                 .withId(masterDefendantId)
                                 .withProsecutionCaseId(caseId)
                                 .withMasterDefendantId(masterDefendantId)
-                                .withOffences(Arrays.asList(Offence.offence().withId(offenceId).build()))
+                                .withOffences(Arrays.asList(offence().withId(offenceId).build()))
                                 .build()))
                         .withProsecutionCaseIdentifier(prosecutionCaseIdentifier()
                                 .withProsecutionAuthorityCode(STRING.next())
@@ -2679,10 +2792,10 @@ public class CourtApplicationProcessorTest {
                                 .build())
                         .build()))
                 .build();
-        final BreachApplicationCreationRequested breachApplicationCreationRequested = BreachApplicationCreationRequested.breachApplicationCreationRequested()
+        final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(BreachedApplications.breachedApplications()
-                        .withApplicationType(CourtApplicationType.courtApplicationType().build()).build())
+                .withBreachedApplications(breachedApplications()
+                        .withApplicationType(courtApplicationType().build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
         final JsonObject payload = objectToJsonObjectConverter.convert(breachApplicationCreationRequested);
@@ -2708,16 +2821,16 @@ public class CourtApplicationProcessorTest {
         final UUID masterDefendantId = randomUUID();
         final UUID caseId = randomUUID();
         final UUID offenceId = randomUUID();
-        final Hearing hearing = Hearing.hearing()
+        final Hearing hearing = hearing()
                 .withId(hearingId)
                 .withProsecutionCases(singletonList(prosecutionCase()
                         .withId(caseId)
                         .withCaseStatus("INACTIVE")
-                        .withDefendants(Arrays.asList(Defendant.defendant()
+                        .withDefendants(Arrays.asList(defendant()
                                 .withId(masterDefendantId)
                                 .withProsecutionCaseId(caseId)
                                 .withMasterDefendantId(masterDefendantId)
-                                .withOffences(Arrays.asList(Offence.offence().withId(offenceId).build()))
+                                .withOffences(Arrays.asList(offence().withId(offenceId).build()))
                                 .build()))
                         .withProsecutionCaseIdentifier(prosecutionCaseIdentifier()
                                 .withProsecutionAuthorityCode(STRING.next())
@@ -2726,10 +2839,10 @@ public class CourtApplicationProcessorTest {
                                 .build())
                         .build()))
                 .build();
-        final BreachApplicationCreationRequested breachApplicationCreationRequested = BreachApplicationCreationRequested.breachApplicationCreationRequested()
+        final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(BreachedApplications.breachedApplications()
-                        .withApplicationType(CourtApplicationType.courtApplicationType().build()).build())
+                .withBreachedApplications(breachedApplications()
+                        .withApplicationType(courtApplicationType().build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
         final JsonObject payload = objectToJsonObjectConverter.convert(breachApplicationCreationRequested);
@@ -2755,16 +2868,16 @@ public class CourtApplicationProcessorTest {
         final UUID masterDefendantId = randomUUID();
         final UUID caseId = randomUUID();
         final UUID offenceId = randomUUID();
-        final Hearing hearing = Hearing.hearing()
+        final Hearing hearing = hearing()
                 .withId(hearingId)
                 .withProsecutionCases(singletonList(prosecutionCase()
                         .withId(caseId)
                         .withCaseStatus("CLOSED")
-                        .withDefendants(Arrays.asList(Defendant.defendant()
+                        .withDefendants(Arrays.asList(defendant()
                                 .withId(masterDefendantId)
                                 .withProsecutionCaseId(caseId)
                                 .withMasterDefendantId(masterDefendantId)
-                                .withOffences(Arrays.asList(Offence.offence().withId(offenceId).build()))
+                                .withOffences(Arrays.asList(offence().withId(offenceId).build()))
                                 .build()))
                         .withProsecutionCaseIdentifier(prosecutionCaseIdentifier()
                                 .withProsecutionAuthorityCode(STRING.next())
@@ -2773,10 +2886,10 @@ public class CourtApplicationProcessorTest {
                                 .build())
                         .build()))
                 .build();
-        final BreachApplicationCreationRequested breachApplicationCreationRequested = BreachApplicationCreationRequested.breachApplicationCreationRequested()
+        final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(BreachedApplications.breachedApplications()
-                        .withApplicationType(CourtApplicationType.courtApplicationType().build()).build())
+                .withBreachedApplications(breachedApplications()
+                        .withApplicationType(courtApplicationType().build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
         final JsonObject payload = objectToJsonObjectConverter.convert(breachApplicationCreationRequested);
@@ -2801,15 +2914,15 @@ public class CourtApplicationProcessorTest {
         final UUID hearingId = randomUUID();
         final UUID masterDefendantId = randomUUID();
         final UUID caseId = randomUUID();
-        final Hearing hearing = Hearing.hearing()
+        final Hearing hearing = hearing()
                 .withId(hearingId)
                 .withProsecutionCases(singletonList(prosecutionCase()
                         .withId(caseId)
-                        .withDefendants(Arrays.asList(Defendant.defendant()
+                        .withDefendants(Arrays.asList(defendant()
                                 .withId(masterDefendantId)
                                 .withProsecutionCaseId(caseId)
                                 .withMasterDefendantId(masterDefendantId)
-                                .withOffences(Arrays.asList(Offence.offence().withId(randomUUID()).build()))
+                                .withOffences(Arrays.asList(offence().withId(randomUUID()).build()))
                                 .build()))
                         .withProsecutionCaseIdentifier(prosecutionCaseIdentifier()
                                 .withProsecutionAuthorityCode(STRING.next())
@@ -2818,10 +2931,10 @@ public class CourtApplicationProcessorTest {
                                 .build())
                         .build()))
                 .build();
-        final BreachApplicationCreationRequested breachApplicationCreationRequested = BreachApplicationCreationRequested.breachApplicationCreationRequested()
+        final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(BreachedApplications.breachedApplications()
-                        .withApplicationType(CourtApplicationType.courtApplicationType().build()).build())
+                .withBreachedApplications(breachedApplications()
+                        .withApplicationType(courtApplicationType().build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
         final JsonObject payload = objectToJsonObjectConverter.convert(breachApplicationCreationRequested);
@@ -2852,8 +2965,8 @@ public class CourtApplicationProcessorTest {
         final CourtApplicationCase courtApplicationCase = courtApplicationCase()
                 .withCaseStatus("ACTIVE")
                 .withOffences(List.of(
-                        Offence.offence().withProceedingsConcluded(true).build(),
-                        Offence.offence().withProceedingsConcluded(true).build()))
+                        offence().withProceedingsConcluded(true).build(),
+                        offence().withProceedingsConcluded(true).build()))
                 .build();
 
         assertThat(courtApplicationProcessor.isActiveCaseByOffenceStatus(courtApplicationCase), is(false));
@@ -2864,8 +2977,8 @@ public class CourtApplicationProcessorTest {
         final CourtApplicationCase courtApplicationCase = courtApplicationCase()
                 .withCaseStatus("INACTIVE")
                 .withOffences(List.of(
-                        Offence.offence().withProceedingsConcluded(true).build(),
-                        Offence.offence().withProceedingsConcluded(false).build()))
+                        offence().withProceedingsConcluded(true).build(),
+                        offence().withProceedingsConcluded(false).build()))
                 .build();
 
         assertThat(courtApplicationProcessor.isActiveCaseByOffenceStatus(courtApplicationCase), is(true));
@@ -2875,7 +2988,7 @@ public class CourtApplicationProcessorTest {
     public void isActiveCaseByOffenceStatusShouldTreatNullProceedingsConcludedAsActive() {
         final CourtApplicationCase courtApplicationCase = courtApplicationCase()
                 .withCaseStatus("INACTIVE")
-                .withOffences(singletonList(Offence.offence().build()))
+                .withOffences(singletonList(offence().build()))
                 .build();
 
         assertThat(courtApplicationProcessor.isActiveCaseByOffenceStatus(courtApplicationCase), is(true));

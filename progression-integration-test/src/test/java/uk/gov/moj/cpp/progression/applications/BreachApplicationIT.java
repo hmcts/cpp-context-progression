@@ -61,7 +61,7 @@ public class BreachApplicationIT extends AbstractIT {
 
         final String hearingId = pollCaseAndGetHearingForDefendant(caseId, masterDefendantId);
 
-        addBreachApplicationForExistingHearing(hearingId, masterDefendantId, "applications/progression.add-breach-application.json");
+        addBreachApplicationForExistingHearing(hearingId, masterDefendantId, "applications/progression.add-breach-application-with-two-cases.json");
         final String casePayload = pollProsecutionCasesProgressionFor(caseId, withJsonPath("$.linkedApplicationsSummary", hasSize(1)));
         final String applicationId = new StringToJsonObjectConverter().convert(casePayload).getJsonArray("linkedApplicationsSummary").getJsonObject(0).getString("applicationId");
 
@@ -75,6 +75,10 @@ public class BreachApplicationIT extends AbstractIT {
                 withJsonPath("$.courtApplication.subject.id", notNullValue()),
                 withJsonPath("$.courtApplication.respondents[0].id", notNullValue()),
                 withJsonPath("$.courtApplication.courtOrder", notNullValue()),
+                withJsonPath("$.courtApplication.applicationParticulars", is("Failing to comply with the community requirements of a suspended sentence order"
+                        + " made by Lavender Hill Magistrates' Court on 22/01/2021 for the offences of 09/02/2020 - Use / install a television set without a licence,"
+                        + " 15/03/2020 - Theft from a shop (Original URN: 52SB000002, 52SB000005)."
+                        + " In accordance with Part 2 of Schedule 12 to the Criminal Justice Act 2003.")),
         };
 
         pollForCourtApplication(applicationId, applicationMatchers);

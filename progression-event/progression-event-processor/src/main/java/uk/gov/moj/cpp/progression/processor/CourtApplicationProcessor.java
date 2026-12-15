@@ -17,6 +17,7 @@ import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.apache.commons.collections.CollectionUtils.isEmpty;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 import static org.apache.commons.lang3.BooleanUtils.isTrue;
+import static uk.gov.justice.core.courts.BreachType.COMMISSION_OF_NEW_OFFENCE_BREACH;
 import static uk.gov.justice.core.courts.CourtApplicationPartyListingNeeds.courtApplicationPartyListingNeeds;
 import static uk.gov.justice.core.courts.CreateHearingApplicationRequest.createHearingApplicationRequest;
 import static uk.gov.justice.core.courts.Defendant.defendant;
@@ -31,6 +32,7 @@ import static uk.gov.justice.services.core.annotation.Component.EVENT_PROCESSOR;
 import static uk.gov.justice.services.core.enveloper.Enveloper.envelop;
 import static uk.gov.justice.services.messaging.Envelope.envelopeFrom;
 import static uk.gov.justice.services.messaging.Envelope.metadataFrom;
+import static uk.gov.moj.cpp.progression.helper.BreachApplicationParticularsBuilder.buildBreachApplicationParticulars;
 
 import uk.gov.justice.core.courts.ApplicationReferredToBoxwork;
 import uk.gov.justice.core.courts.ApplicationReferredToCourtHearing;
@@ -38,7 +40,6 @@ import uk.gov.justice.core.courts.ApplicationReferredToExistingHearing;
 import uk.gov.justice.core.courts.ApplicationStatus;
 import uk.gov.justice.core.courts.BoxHearingRequest;
 import uk.gov.justice.core.courts.BreachApplicationCreationRequested;
-import uk.gov.justice.core.courts.BreachType;
 import uk.gov.justice.core.courts.BreachedApplications;
 import uk.gov.justice.core.courts.CivilFees;
 import uk.gov.justice.core.courts.CourtApplication;
@@ -819,7 +820,7 @@ public class CourtApplicationProcessor {
         final CourtHearingRequest courtHearingRequest = applicationReferredToExistingHearing.getCourtHearing();
         final UUID hearingId = courtHearingRequest.getId();
 
-        if (courtApplication.getType().getBreachType() == BreachType.COMMISSION_OF_NEW_OFFENCE_BREACH) {
+        if (courtApplication.getType().getBreachType() == COMMISSION_OF_NEW_OFFENCE_BREACH) {
 
             sender.send(envelopeFrom(metadataFrom(event.metadata()).withName(PUBLIC_PROGRESSION_EVENTS_HEARING_EXTENDED).build(), createObjectBuilder()
                     .add(HEARING_ID, hearingId.toString())
@@ -942,6 +943,7 @@ public class CourtApplicationProcessor {
                             .withId(breachedApplication.getId())
                             .withType(breachedApplication.getApplicationType())
                             .withCourtOrder(breachedApplication.getCourtOrder())
+                            .withApplicationParticulars(breachApplicationParticulars(breachedApplication))
                             .withApplicationStatus(ApplicationStatus.DRAFT)
                             .withApplicationReceivedDate(LocalDate.now())
                             .withApplicant(applicant)
@@ -972,6 +974,17 @@ public class CourtApplicationProcessor {
                 }
             }
         }
+    }
+
+    private static String breachApplicationParticulars(final BreachedApplications breachedApplication) {
+        final boolean commissionOfNewOffenceBreach = nonNull(breachedApplication.getApplicationType())
+                && breachedApplication.getApplicationType().getBreachType() == COMMISSION_OF_NEW_OFFENCE_BREACH;
+
+        if (!commissionOfNewOffenceBreach || isNull(breachedApplication.getCourtOrder())) {
+            return null;
+        }
+
+        return buildBreachApplicationParticulars(breachedApplication.getApplicationType(), breachedApplication.getCourtOrder()).orElse(null);
     }
 
     private List<ProsecutionCase> getProsecutionCases(final JsonEnvelope event, final CourtApplication application) {
