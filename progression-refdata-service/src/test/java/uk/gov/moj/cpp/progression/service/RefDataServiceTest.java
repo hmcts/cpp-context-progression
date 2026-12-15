@@ -47,6 +47,7 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -514,6 +515,27 @@ public class RefDataServiceTest {
         assertThat(judiciaryJson2.getString("forenames"), is(JUDICIARY_FIRST_NAME_2));
 
 
+    }
+
+    @Test
+    public void shouldGetApplicationTypeIdsInGroups() {
+        final UUID statDecTypeId = UUID.randomUUID();
+        final UUID reopenTypeId = UUID.randomUUID();
+        final JsonObject payload = createObjectBuilder().add("groups", createArrayBuilder()
+                        .add(createObjectBuilder().add("groupName", "statdec").add("applicationTypes", createArrayBuilder()
+                                .add(createObjectBuilder().add("applicationTypeId", statDecTypeId.toString()).add("enforcementNotificationRequired", true))))
+                        .add(createObjectBuilder().add("groupName", "reopen").add("applicationTypes", createArrayBuilder()
+                                .add(createObjectBuilder().add("applicationTypeId", reopenTypeId.toString()).add("enforcementNotificationRequired", false)))))
+                .build();
+        final Envelope response = envelopeFrom(Envelope.metadataBuilder().withId(UUID.randomUUID()).withName("referencedata.application-type-groups").build(), payload);
+        final ArgumentCaptor<Envelope> queryCaptor = ArgumentCaptor.forClass(Envelope.class);
+        when(requester.requestAsAdmin(queryCaptor.capture(), eq(JsonObject.class))).thenReturn(response);
+
+        final Set<UUID> applicationTypeIds = refDataService.getApplicationTypeIdsInGroups(List.of("statdec", "reopen"), requester);
+
+        assertThat(applicationTypeIds, is(Set.of(statDecTypeId, reopenTypeId)));
+        assertThat(queryCaptor.getValue().metadata().name(), is("referencedata.query.application-type-groups"));
+        assertThat(((JsonObject) queryCaptor.getValue().payload()).getString("groups"), is("statdec,reopen"));
     }
 
     @Test

@@ -31,7 +31,9 @@ import static uk.gov.justice.services.core.annotation.Component.EVENT_PROCESSOR;
 import static uk.gov.justice.services.core.enveloper.Enveloper.envelop;
 import static uk.gov.justice.services.messaging.Envelope.envelopeFrom;
 import static uk.gov.justice.services.messaging.Envelope.metadataFrom;
-import static uk.gov.moj.cpp.progression.domain.helper.ApplicationTypeCodes.isStatDecOrReopen;
+import static uk.gov.moj.cpp.progression.service.RefDataService.APPLICATION_TYPE_GROUP_APPEAL;
+import static uk.gov.moj.cpp.progression.service.RefDataService.APPLICATION_TYPE_GROUP_REOPEN;
+import static uk.gov.moj.cpp.progression.service.RefDataService.APPLICATION_TYPE_GROUP_STATDEC;
 
 import uk.gov.justice.core.courts.ApplicationReferredToBoxwork;
 import uk.gov.justice.core.courts.ApplicationReferredToCourtHearing;
@@ -91,6 +93,7 @@ import uk.gov.justice.services.common.converter.ObjectToJsonObjectConverter;
 import uk.gov.justice.services.core.annotation.Handles;
 import uk.gov.justice.services.core.annotation.ServiceComponent;
 import uk.gov.justice.services.core.enveloper.Enveloper;
+import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.core.sender.Sender;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.progression.command.UpdateCpsDefendantId;
@@ -102,6 +105,7 @@ import uk.gov.moj.cpp.progression.service.ListHearingBoxworkService;
 import uk.gov.moj.cpp.progression.service.ListingService;
 import uk.gov.moj.cpp.progression.service.NotificationService;
 import uk.gov.moj.cpp.progression.service.ProgressionService;
+import uk.gov.moj.cpp.progression.service.RefDataService;
 import uk.gov.moj.cpp.progression.service.SjpService;
 
 import java.time.LocalDate;
@@ -176,6 +180,13 @@ public class CourtApplicationProcessor {
 
     @Inject
     private SjpService sjpService;
+
+    @Inject
+    private RefDataService referenceDataService;
+
+    @Inject
+    @ServiceComponent(EVENT_PROCESSOR)
+    private Requester requester;
 
     @Inject
     private ProgressionService progressionService;
@@ -1121,7 +1132,7 @@ public class CourtApplicationProcessor {
         for (final CourtApplicationCase courtApplicationCase : courtApplicationProceedingsInitiated.getCourtApplication().getCourtApplicationCases()) {
 
             final ProsecutionCase prosecutionCase = sjpService.getProsecutionCase(event, courtApplicationCase.getProsecutionCaseId());
-            final ProsecutionCase enrichedCase = withoutPleaAndVerdictUnlessStatDecOrReopen(
+            final ProsecutionCase enrichedCase = withoutPleaAndVerdictUnlessStatDecReopenOrAppeal(
                     enrichProsecutionCaseWithAddressFromApplication(prosecutionCase, courtApplication), courtApplication.getType());
             if (nonNull(enrichedCase)) {
                 if (isCaseNotFoundInCC(event, enrichedCase.getProsecutionCaseIdentifier())) {
@@ -1145,11 +1156,14 @@ public class CourtApplicationProcessor {
     }
 
     /**
-     * The criminal-court copy of an SJP case keeps the SJP plea and verdict only for a STAT DEC or REOPEN application.
+     * The criminal-court copy of an SJP case keeps the SJP plea and verdict only when reference data groups the application
+     * type as STAT DEC, REOPEN or appeal.
      */
-    private ProsecutionCase withoutPleaAndVerdictUnlessStatDecOrReopen(final ProsecutionCase prosecutionCase, final CourtApplicationType applicationType) {
-        final String applicationTypeCode = ofNullable(applicationType).map(CourtApplicationType::getCode).orElse(null);
-        return isStatDecOrReopen(applicationTypeCode) ? prosecutionCase : withoutPleaAndVerdict(prosecutionCase);
+    private ProsecutionCase withoutPleaAndVerdictUnlessStatDecReopenOrAppeal(final ProsecutionCase prosecutionCase, final CourtApplicationType applicationType) {
+        final boolean keepsPleaAndVerdict = nonNull(applicationType) && referenceDataService
+                .getApplicationTypeIdsInGroups(List.of(APPLICATION_TYPE_GROUP_STATDEC, APPLICATION_TYPE_GROUP_REOPEN, APPLICATION_TYPE_GROUP_APPEAL), requester)
+                .contains(applicationType.getId());
+        return keepsPleaAndVerdict ? prosecutionCase : withoutPleaAndVerdict(prosecutionCase);
     }
 
     private ProsecutionCase withoutPleaAndVerdict(final ProsecutionCase prosecutionCase) {
