@@ -157,6 +157,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -2907,13 +2908,14 @@ public class CourtApplicationProcessorTest {
     private static final LocalDate SJP_CONVICTION_DATE = LocalDate.of(2024, 1, 15);
 
     @Test
-    public void should_dropPleaAndVerdictOnCopiedSjpCase_when_applicationTypeIsNotStatDecOrReopen() {
-        assertCopiedSjpCasePleaAndVerdict(processSjpApplicationWithPleaAndVerdict("MC80802"), false);
+    public void should_dropPleaAndVerdictOnCopiedSjpCase_when_applicationTypeIsNotStatDecReopenOrAppeal() {
+        assertCopiedSjpCasePleaAndVerdict(processSjpApplicationWithPleaAndVerdict("CJ03510"), false);
     }
 
-    @Test
-    public void should_keepPleaAndVerdictOnCopiedSjpCase_when_applicationTypeIsStatDecOrReopen() {
-        assertCopiedSjpCasePleaAndVerdict(processSjpApplicationWithPleaAndVerdict("MC80528"), true);
+    @ParameterizedTest
+    @ValueSource(strings = {"MC80528", "MC80802"})
+    public void should_keepPleaAndVerdictOnCopiedSjpCase_when_applicationTypeIsStatDecReopenOrAppeal(final String applicationTypeCode) {
+        assertCopiedSjpCasePleaAndVerdict(processSjpApplicationWithPleaAndVerdict(applicationTypeCode), true);
     }
 
     private JsonEnvelope processSjpApplicationWithPleaAndVerdict(final String applicationTypeCode) {

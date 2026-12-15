@@ -31,7 +31,7 @@ import static uk.gov.justice.services.core.annotation.Component.EVENT_PROCESSOR;
 import static uk.gov.justice.services.core.enveloper.Enveloper.envelop;
 import static uk.gov.justice.services.messaging.Envelope.envelopeFrom;
 import static uk.gov.justice.services.messaging.Envelope.metadataFrom;
-import static uk.gov.moj.cpp.progression.domain.helper.ApplicationTypeCodes.isStatDecOrReopen;
+import static uk.gov.moj.cpp.progression.domain.helper.ApplicationTypeCodes.isStatDecReopenOrAppeal;
 
 import uk.gov.justice.core.courts.ApplicationReferredToBoxwork;
 import uk.gov.justice.core.courts.ApplicationReferredToCourtHearing;
@@ -1121,7 +1121,7 @@ public class CourtApplicationProcessor {
         for (final CourtApplicationCase courtApplicationCase : courtApplicationProceedingsInitiated.getCourtApplication().getCourtApplicationCases()) {
 
             final ProsecutionCase prosecutionCase = sjpService.getProsecutionCase(event, courtApplicationCase.getProsecutionCaseId());
-            final ProsecutionCase enrichedCase = withoutPleaAndVerdictUnlessStatDecOrReopen(
+            final ProsecutionCase enrichedCase = withoutPleaAndVerdictUnlessStatDecReopenOrAppeal(
                     enrichProsecutionCaseWithAddressFromApplication(prosecutionCase, courtApplication), courtApplication.getType());
             if (nonNull(enrichedCase)) {
                 if (isCaseNotFoundInCC(event, enrichedCase.getProsecutionCaseIdentifier())) {
@@ -1145,11 +1145,11 @@ public class CourtApplicationProcessor {
     }
 
     /**
-     * The criminal-court copy of an SJP case keeps the SJP plea and verdict only for a STAT DEC or REOPEN application.
+     * The criminal-court copy of an SJP case keeps the SJP plea and verdict only for a STAT DEC, REOPEN or appeal application.
      */
-    private ProsecutionCase withoutPleaAndVerdictUnlessStatDecOrReopen(final ProsecutionCase prosecutionCase, final CourtApplicationType applicationType) {
+    private ProsecutionCase withoutPleaAndVerdictUnlessStatDecReopenOrAppeal(final ProsecutionCase prosecutionCase, final CourtApplicationType applicationType) {
         final String applicationTypeCode = ofNullable(applicationType).map(CourtApplicationType::getCode).orElse(null);
-        return isStatDecOrReopen(applicationTypeCode) ? prosecutionCase : withoutPleaAndVerdict(prosecutionCase);
+        return isStatDecReopenOrAppeal(applicationTypeCode) ? prosecutionCase : withoutPleaAndVerdict(prosecutionCase);
     }
 
     private ProsecutionCase withoutPleaAndVerdict(final ProsecutionCase prosecutionCase) {

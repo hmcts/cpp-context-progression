@@ -5,9 +5,9 @@ import uk.gov.moj.cpp.progression.domain.helper.ApplicationTypeCodes;
 @SuppressWarnings({"squid:S1118"})
 public class ApplicationTypeConstants {
     // Application Type IDs
-    public static final String APP_TYPE_APPEAL_AGAINST_CONVICTION_ID = "MC80802";//Appeal against Conviction
-    public static final String APP_TYPE_APPEAL_AGAINST_SENTENCE_ID = "MC80803";//Appeal against Sentence
-    public static final String APP_TYPE_APPEAL_AGAINST_CONVICTION_AND_SENTENCE_ID = "MC80801";//Appeal against Conviction and sentence
+    public static final String APP_TYPE_APPEAL_AGAINST_CONVICTION_ID = ApplicationTypeCodes.APPEAL_AGAINST_CONVICTION_CODE;//Appeal against Conviction
+    public static final String APP_TYPE_APPEAL_AGAINST_SENTENCE_ID = ApplicationTypeCodes.APPEAL_AGAINST_SENTENCE_CODE;//Appeal against Sentence
+    public static final String APP_TYPE_APPEAL_AGAINST_CONVICTION_AND_SENTENCE_ID = ApplicationTypeCodes.APPEAL_AGAINST_CONVICTION_AND_SENTENCE_CODE;//Appeal against Conviction and sentence
     public static final String APP_TYPE_STATUTORY_DECLARATION_ID = ApplicationTypeCodes.STATUTORY_DECLARATION_CODE;//Statutory Declaration
     public static final String APP_TYPE_REOPEN_CASE_ID = ApplicationTypeCodes.REOPEN_CASE_CODE;//Re-Open
     public static final String APP_TYPE_BREACH_COMMUNITY_ORDER_ID = "CJ03510";//Failing to comply with the requirements of a community order
