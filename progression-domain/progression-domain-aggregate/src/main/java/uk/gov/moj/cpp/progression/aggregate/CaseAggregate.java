@@ -1424,6 +1424,7 @@ public class CaseAggregate implements Aggregate {
             newDefendant = DefendantUpdate.defendantUpdate()
                     .withValuesFrom(updatedDefendant)
                     .withAssociatedDefenceOrganisation(getAssociatedDefenceOrganisation(updatedDefendant, orgDefendant))
+                    .withProsecutionAuthorityReference(getProsecutionAuthorityReference(updatedDefendant, orgDefendant))
                     .build();
         } else {
             newDefendant = DefendantUpdate.defendantUpdate().withValuesFrom(updatedDefendant)
@@ -1433,6 +1434,7 @@ public class CaseAggregate implements Aggregate {
                                     .build())
                             .build())
                     .withAssociatedDefenceOrganisation(getAssociatedDefenceOrganisation(updatedDefendant, orgDefendant))
+                    .withProsecutionAuthorityReference(getProsecutionAuthorityReference(updatedDefendant, orgDefendant))
                     .build();
         }
 
@@ -1473,6 +1475,13 @@ public class CaseAggregate implements Aggregate {
         }
 
         return apply(builder.build());
+    }
+
+    private static String getProsecutionAuthorityReference(final DefendantUpdate updatedDefendant, final Defendant orgDefendant) {
+        //keep the prosecutionAuthorityReference (e.g. the GOB account number of a civil enforcement case) if the command payload has none.
+        return isBlank(updatedDefendant.getProsecutionAuthorityReference())
+                ? ofNullable(orgDefendant).map(Defendant::getProsecutionAuthorityReference).orElse(updatedDefendant.getProsecutionAuthorityReference())
+                : updatedDefendant.getProsecutionAuthorityReference();
     }
 
     private static AssociatedDefenceOrganisation getAssociatedDefenceOrganisation(final DefendantUpdate updatedDefendant, final Defendant orgDefendant) {
