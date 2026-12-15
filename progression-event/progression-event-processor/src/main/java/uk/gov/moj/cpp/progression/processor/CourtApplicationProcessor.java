@@ -224,11 +224,11 @@ public class CourtApplicationProcessor {
                 .build();
 
         LOGGER.info("Raising public event for CourtApplication {}", courtApplication);
-        sender.send(envelopeFrom(metadataFrom(event.metadata()).withName(PUBLIC_PROGRESSION_COURT_APPLICATION_CREATED).build(), publicEvent));
+        sender.send(envelop(publicEvent).withName(PUBLIC_PROGRESSION_COURT_APPLICATION_CREATED).withMetadataFrom(event));
 
         sendUpdateCpsDefendantIdCommand(event, courtApplicationCreated);
 
-        sender.send(envelopeFrom(metadataFrom(event.metadata()).withName(PUBLIC_PROGRESSION_DEFENDANT_ADDRESS_CHANGED).build(), publicEvent));
+        sender.send(envelop(publicEvent).withName(PUBLIC_PROGRESSION_DEFENDANT_ADDRESS_CHANGED).withMetadataFrom(event));
 
         final JsonObject command = createObjectBuilder()
                 .add("id", courtApplication.getId().toString())
@@ -501,7 +501,7 @@ public class CourtApplicationProcessor {
             publicPayload.add("jurisdictionType", boxHearingRequest.getJurisdictionType().toString());
             publicPayload.add(COURT_APPLICATION, objectToJsonObjectConverter.convert(courtApplicationProceedingsEdited.getCourtApplication()));
             publicPayload.add("isBoxWorkRequest", true);
-            sender.send(envelopeFrom(metadataFrom(event.metadata()).withName(PUBLIC_PROGRESSION_EVENTS_HEARING_EXTENDED), publicPayload.build()));
+            sender.send(envelop(publicPayload.build()).withName(PUBLIC_PROGRESSION_EVENTS_HEARING_EXTENDED).withMetadataFrom(event));
         }
 
         if (nonNull(courtApplicationProceedingsEdited.getCourtApplication()) && nonNull(courtApplicationProceedingsEdited.getCourtApplication().getCourtApplicationCases())) {
@@ -519,8 +519,8 @@ public class CourtApplicationProcessor {
                             }));
         }
 
-        sender.send(envelopeFrom(metadataFrom(event.metadata()).withName(PUBLIC_PROGRESSION_EVENT_APPLICATION_PROCEEDINGS_EDITED),
-                createObjectBuilderWithFilter(event.payloadAsJsonObject(), key -> !HEARING_IDS.equals(key)).build()));
+        sender.send(envelop(createObjectBuilderWithFilter(event.payloadAsJsonObject(), key -> !HEARING_IDS.equals(key)).build())
+                .withName(PUBLIC_PROGRESSION_EVENT_APPLICATION_PROCEEDINGS_EDITED).withMetadataFrom(event));
     }
 
     @Handles("progression.event.hearing-updated-with-court-application")
