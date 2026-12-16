@@ -279,12 +279,16 @@ public class DefendantHelper {
 
     public static boolean isConcluded(final Offence offence, final List<DefendantJudicialResult> defendantJudicialResults, final List<JudicialResult> defendantCaseJudicialResults) {
         final List<JudicialResult> caseJudicialResultsForOffence = ofNullable(defendantCaseJudicialResults).map(Collection::stream).orElseGet(Stream::empty)
-                .filter(judicialResult -> nonNull(judicialResult) && offence.getId().equals(judicialResult.getOffenceId()))
+                .filter(judicialResult -> nonNull(judicialResult)
+                        && offence.getId().equals(judicialResult.getOffenceId())
+                        && !JudicialResultCategory.ANCILLARY.equals(judicialResult.getCategory()))
                 .collect(toList());
 
         final List<JudicialResult> defendantJudicialResultsForTheOffence = ofNullable(defendantJudicialResults).map(Collection::stream).orElseGet(Stream::empty)
                 .map(DefendantJudicialResult::getJudicialResult)
-                .filter(judicialResult -> nonNull(judicialResult) && offence.getId().equals(judicialResult.getOffenceId()))
+                .filter(judicialResult -> nonNull(judicialResult)
+                        && offence.getId().equals(judicialResult.getOffenceId())
+                        && !JudicialResultCategory.ANCILLARY.equals(judicialResult.getCategory()))
                 .collect(toList());
 
         final Optional<Boolean> caseLevelConcluded = isEmpty(caseJudicialResultsForOffence) ? empty() : of(caseJudicialResultsForOffence.stream()

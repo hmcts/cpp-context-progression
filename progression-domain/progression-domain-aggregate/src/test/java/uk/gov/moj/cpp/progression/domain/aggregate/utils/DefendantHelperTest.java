@@ -543,7 +543,7 @@ public class DefendantHelperTest {
                 .build();
         final List<DefendantJudicialResult> defendantJudicialResults = Arrays.asList(DefendantJudicialResult.defendantJudicialResult()
                 .withJudicialResult(JudicialResult.judicialResult()
-                        .withCategory(JudicialResultCategory.ANCILLARY)
+                        .withCategory(JudicialResultCategory.INTERMEDIARY)
                         .withOffenceId(offenceId)
                         .build())
                 .build());
@@ -561,7 +561,7 @@ public class DefendantHelperTest {
                         .build()))
                 .build();
         final List<JudicialResult> defendantCaseJudicialResults = Arrays.asList(JudicialResult.judicialResult()
-                .withCategory(JudicialResultCategory.ANCILLARY)
+                .withCategory(JudicialResultCategory.INTERMEDIARY)
                 .withOffenceId(offenceId)
                 .build());
         assertFalse(DefendantHelper.isConcluded(offence, defendantJudicialResults, defendantCaseJudicialResults));
@@ -591,7 +591,7 @@ public class DefendantHelperTest {
                 .withOffenceId(offenceId)
                 .build());
         assertTrue(DefendantHelper.isConcluded(offence, defendantJudicialResults, defendantCaseJudicialResults));
-    }
+    } 
 
     @Test
     public void shouldIsConcludedBeFalseOffenceHasNoResultAndDefendantJudicialResultAndCaseDefendantJudicialResultIsEmpty() {
@@ -599,6 +599,48 @@ public class DefendantHelperTest {
         final Offence offence = Offence.offence().withId(offenceId).build();
 
         assertFalse(DefendantHelper.isConcluded(offence, emptyList(), emptyList()));
+    }
+
+    @Test
+    void shouldBeConcludedForLaaWhenImpIsFinalAndTimpAndVsaAreAncillaryDefendantResults() {
+        // Reported case: offence resulted with IMP (FINAL, offence level).
+        // IMP brings mandatory TIMP and VSA (ANCILLARY, defendant level),
+        // which Hearing stamps with the IMP offence's ID.
+        final UUID offenceId = randomUUID();
+
+        final JudicialResult imp = JudicialResult.judicialResult()
+                .withJudicialResultId(randomUUID())
+                .withLabel("Imprisonment")
+                .withCategory(JudicialResultCategory.FINAL)
+                .withOffenceId(offenceId)
+                .build();
+
+        final JudicialResult timp = JudicialResult.judicialResult()
+                .withJudicialResultId(randomUUID())
+                .withLabel("Total custodial period")
+                .withCategory(JudicialResultCategory.ANCILLARY)
+                .withOffenceId(offenceId)
+                .build();
+
+        final JudicialResult vsa = JudicialResult.judicialResult()
+                .withJudicialResultId(randomUUID())
+                .withLabel("Surcharge applicable?")
+                .withCategory(JudicialResultCategory.ANCILLARY)
+                .withOffenceId(offenceId)
+                .build();
+
+        final Offence offence = Offence.offence()
+                .withId(offenceId)
+                .withJudicialResults(singletonList(imp))
+                .build();
+
+        final List<DefendantJudicialResult> defendantJudicialResults = Arrays.asList(
+                DefendantJudicialResult.defendantJudicialResult().withMasterDefendantId(randomUUID()).withJudicialResult(timp).build(),
+                DefendantJudicialResult.defendantJudicialResult().withMasterDefendantId(randomUUID()).withJudicialResult(vsa).build());
+
+        // Before fix: offence level = true, defendant level = false (ancillary only) -> true AND false = false -> FAILS
+        // After fix:  ancillary results ignored, defendant level abstains -> offence level only = true -> PASSES
+        assertTrue(DefendantHelper.isConcluded(offence, defendantJudicialResults, emptyList()));
     }
 
     private Offence.Builder createOffenceWithMultipleReportingRestriction(final ReportingRestriction reportingRestriction1,
