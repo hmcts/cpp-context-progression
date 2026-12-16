@@ -21,6 +21,8 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.core.courts.BoxHearingRequest.boxHearingRequest;
 import static uk.gov.justice.core.courts.CourtApplication.courtApplication;
@@ -83,9 +85,12 @@ import uk.gov.justice.core.courts.JudicialRole;
 import uk.gov.justice.core.courts.JurisdictionType;
 import uk.gov.justice.core.courts.LinkType;
 import uk.gov.justice.core.courts.MasterDefendant;
+import uk.gov.justice.core.courts.NotifiedPlea;
+import uk.gov.justice.core.courts.NotifiedPleaValue;
 import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
+import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.ProsecutingAuthority;
 import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.ProsecutionCaseIdentifier;
@@ -94,6 +99,8 @@ import uk.gov.justice.core.courts.SendNotificationForApplicationInitiated;
 import uk.gov.justice.core.courts.SendNotificationForAutoApplicationInitiated;
 import uk.gov.justice.core.courts.UpdateApplicationDefendant;
 import uk.gov.justice.core.courts.UpdateCourtApplicationToHearing;
+import uk.gov.justice.core.courts.Verdict;
+import uk.gov.justice.core.courts.VerdictType;
 import uk.gov.justice.core.courts.WeekCommencingDate;
 import uk.gov.justice.progression.courts.HearingPopulatedToProbationCaseworker;
 import uk.gov.justice.progression.courts.SendNotificationForAutoApplication;
@@ -126,6 +133,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -3257,5 +3265,121 @@ public class CourtApplicationHandlerTest {
                         ))
                 )
         ));
+    }
+
+    private static final String INITIATE_COMMAND = "progression.command.initiate-court-proceedings-for-application";
+    private static final String EDIT_COMMAND = "progression.command.edit-court-proceedings-for-application";
+    private static final String INITIATED_EVENT = "progression.event.court-application-proceedings-initiated";
+    private static final String EDITED_EVENT = "progression.event.court-application-proceedings-edited";
+    private static final String APPLICATION_OFFENCE_PATH = "$.courtApplication.courtApplicationCases[0].offences[0]";
+    private static final LocalDate SJP_CONVICTION_DATE = LocalDate.of(2024, 1, 15);
+
+    private static final List<String> STATDEC_AND_REOPEN_GROUPS = List.of("statdec", "reopen");
+
+    @Test
+    public void should_keepPleaAndVerdict_when_sjpCaseAndRefDataGroupsApplicationTypeAsStatDecOrReopen() throws Exception {
+        final UUID applicationTypeId = randomUUID();
+        stubStatDecAndReopenTypeIds(Set.of(applicationTypeId));
+        assertPleaAndVerdict(initiateForSjpPleaVerdict(true, applicationTypeId), INITIATED_EVENT, true);
+    }
+
+    @Test
+    public void should_dropPleaAndVerdict_when_sjpCaseAndRefDataDoesNotGroupApplicationTypeAsStatDecOrReopen() throws Exception {
+        stubStatDecAndReopenTypeIds(Set.of(randomUUID()));
+        assertPleaAndVerdict(initiateForSjpPleaVerdict(true, randomUUID()), INITIATED_EVENT, false);
+    }
+
+    @Test
+    public void should_keepPleaAndVerdictWithoutRefDataLookup_when_nonSjpCase() throws Exception {
+        assertPleaAndVerdict(initiateForSjpPleaVerdict(false, randomUUID()), INITIATED_EVENT, true);
+        verify(referenceDataService, never()).getApplicationTypeIdsInGroups(any(), any());
+    }
+
+    @Test
+    public void should_dropPleaAndVerdict_when_editingSjpCaseApplicationNotGroupedAsStatDecOrReopen() throws Exception {
+        stubStatDecAndReopenTypeIds(Set.of(randomUUID()));
+        assertPleaAndVerdict(editForSjpPleaVerdict(true, randomUUID()), EDITED_EVENT, false);
+    }
+
+    private void stubStatDecAndReopenTypeIds(final Set<UUID> applicationTypeIds) {
+        when(referenceDataService.getApplicationTypeIdsInGroups(eq(STATDEC_AND_REOPEN_GROUPS), any())).thenReturn(applicationTypeIds);
+    }
+
+    private Stream<JsonEnvelope> initiateForSjpPleaVerdict(final boolean isSjp, final UUID applicationTypeId) throws EventStreamException {
+        final InitiateCourtApplicationProceedings command = initiateCourtApplicationProceedings()
+                .withCourtApplication(buildApplicationWithPleaAndVerdict(isSjp, applicationTypeId))
+                .withCourtHearing(CourtHearingRequest.courtHearingRequest().build())
+                .build();
+        stubNewApplicationAggregate();
+        courtApplicationHandler.initiateCourtApplicationProceedings(envelopeFrom(metadataNamed(INITIATE_COMMAND), command));
+        return verifyAppendAndGetArgumentFrom(eventStream);
+    }
+
+    private Stream<JsonEnvelope> editForSjpPleaVerdict(final boolean isSjp, final UUID applicationTypeId) throws EventStreamException {
+        final EditCourtApplicationProceedings command = EditCourtApplicationProceedings.editCourtApplicationProceedings()
+                .withCourtApplication(buildApplicationWithPleaAndVerdict(isSjp, applicationTypeId))
+                .withCourtHearing(CourtHearingRequest.courtHearingRequest().build())
+                .withSummonsApprovalRequired(false)
+                .build();
+        stubNewApplicationAggregate();
+        courtApplicationHandler.editCourtApplicationProceedings(envelopeFrom(metadataNamed(EDIT_COMMAND), command));
+        return verifyAppendAndGetArgumentFrom(eventStream);
+    }
+
+    private void stubNewApplicationAggregate() {
+        when(eventSource.getStreamById(any())).thenReturn(eventStream);
+        when(aggregateService.get(eventStream, ApplicationAggregate.class)).thenReturn(new ApplicationAggregate());
+    }
+
+    private Metadata metadataNamed(final String name) {
+        return Envelope.metadataBuilder().withName(name).withId(randomUUID()).build();
+    }
+
+    private CourtApplication buildApplicationWithPleaAndVerdict(final boolean isSjp, final UUID applicationTypeId) {
+        return courtApplication()
+                .withId(randomUUID())
+                .withType(courtApplicationType()
+                        .withId(applicationTypeId)
+                        .withLinkType(LinkType.LINKED)
+                        .withProsecutorThirdPartyFlag(false)
+                        .withSummonsTemplateType(NOT_APPLICABLE)
+                        .build())
+                .withApplicant(buildCourtApplicationParty(randomUUID()))
+                .withSubject(buildCourtApplicationParty(randomUUID()))
+                .withCourtApplicationCases(singletonList(courtApplicationCase()
+                        .withIsSJP(isSjp)
+                        .withProsecutionCaseIdentifier(prosecutionCaseIdentifier().withCaseURN("TESTURN0001").build())
+                        .withCaseStatus("ACTIVE")
+                        .withOffences(singletonList(buildOffenceWithPleaAndVerdict()))
+                        .build()))
+                .build();
+    }
+
+    private Offence buildOffenceWithPleaAndVerdict() {
+        final UUID sjpOffenceId = randomUUID();
+        return Offence.offence()
+                .withId(sjpOffenceId)
+                .withOffenceDefinitionId(randomUUID())
+                .withOffenceCode(ORG_OFFENCE_CODE)
+                .withWording("Test offence wording")
+                .withStartDate(LocalDate.of(2023, 12, 1))
+                .withConvictionDate(SJP_CONVICTION_DATE)
+                .withNotifiedPlea(NotifiedPlea.notifiedPlea().withOffenceId(sjpOffenceId)
+                        .withNotifiedPleaValue(NotifiedPleaValue.NOTIFIED_GUILTY).withNotifiedPleaDate(LocalDate.of(2024, 1, 2)).build())
+                .withPlea(Plea.plea().withOffenceId(sjpOffenceId).withPleaValue("GUILTY").withPleaDate(SJP_CONVICTION_DATE).build())
+                .withVerdict(Verdict.verdict().withOffenceId(sjpOffenceId).withVerdictDate(SJP_CONVICTION_DATE)
+                        .withVerdictType(VerdictType.verdictType().withId(randomUUID()).withCategory("GUILTY")
+                                .withCategoryType("GUILTY").withSequence(1).build())
+                        .build())
+                .build();
+    }
+
+    private void assertPleaAndVerdict(final Stream<JsonEnvelope> envelopeStream, final String eventName, final boolean kept) {
+        assertThat(envelopeStream, streamContaining(jsonEnvelope(metadata().withName(eventName),
+                payload().isJson(allOf(
+                        kept ? withJsonPath(APPLICATION_OFFENCE_PATH + ".plea.pleaValue", is("GUILTY")) : hasNoJsonPath(APPLICATION_OFFENCE_PATH + ".plea"),
+                        kept ? withJsonPath(APPLICATION_OFFENCE_PATH + ".verdict.verdictType.category", is("GUILTY")) : hasNoJsonPath(APPLICATION_OFFENCE_PATH + ".verdict"),
+                        withJsonPath(APPLICATION_OFFENCE_PATH + ".convictionDate", is(SJP_CONVICTION_DATE.toString())),
+                        withJsonPath(APPLICATION_OFFENCE_PATH + ".notifiedPlea.notifiedPleaValue", is("NOTIFIED_GUILTY")))))));
     }
 }

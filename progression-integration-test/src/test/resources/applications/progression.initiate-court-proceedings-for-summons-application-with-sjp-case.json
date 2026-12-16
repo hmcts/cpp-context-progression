@@ -90,6 +90,18 @@
               "pleaDate": "2020-04-14",
               "pleaValue": "NOT_GUILTY"
             },
+            "verdict": {
+              "offenceId": "28b3d444-ae80-4920-a70f-ef01e128188e",
+              "originatingHearingId": "5914d601-7c26-4900-b3d6-e8d27bcd058d",
+              "verdictDate": "2020-04-14",
+              "verdictType": {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "sequence": 1,
+                "description": "Guilty",
+                "category": "GUILTY",
+                "categoryType": "GUILTY"
+              }
+            },
             "startDate": "2020-03-10",
             "wording": "On 01/11/2017 at Chelmsford intentionally obstructed a person authorised by the BBC in the exercise of a power conferred by virtue of a search warrant issued under section 366 of the Communications Act 2003 by Chelmsford Magistrates Court on 25/10/2017 ",
             "wordingWelsh": "On 01/11/2017 at Chelmsford intentionally obstructed a person authorised by the BBC in the exercise of a power conferred by virtue of a search warrant issued under section 366 of the Communications Act 2003 by Chelmsford Magistrates Court on 25/10/2017 "

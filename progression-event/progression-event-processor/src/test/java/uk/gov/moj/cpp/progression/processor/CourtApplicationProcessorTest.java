@@ -18,6 +18,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -98,7 +100,10 @@ import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Organisation;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
+import uk.gov.justice.core.courts.Plea;
 import uk.gov.justice.core.courts.ProsecutionCase;
+import uk.gov.justice.core.courts.Verdict;
+import uk.gov.justice.core.courts.VerdictType;
 import uk.gov.justice.core.courts.PublicProgressionCourtApplicationSummonsRejected;
 import uk.gov.justice.core.courts.SendNotificationForApplication;
 import uk.gov.justice.core.courts.SummonsRejectedOutcome;
@@ -124,6 +129,7 @@ import uk.gov.moj.cpp.progression.service.ListHearingBoxworkService;
 import uk.gov.moj.cpp.progression.service.ListingService;
 import uk.gov.moj.cpp.progression.service.NotificationService;
 import uk.gov.moj.cpp.progression.service.ProgressionService;
+import uk.gov.moj.cpp.progression.service.RefDataService;
 import uk.gov.moj.cpp.progression.service.SjpService;
 import uk.gov.moj.cpp.progression.utils.FileUtil;
 
@@ -132,9 +138,11 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -151,6 +159,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -192,6 +201,9 @@ public class CourtApplicationProcessorTest {
 
     @Mock
     private SjpService sjpService;
+
+    @Mock
+    private RefDataService referenceDataService;
 
     @Mock
     private ProgressionService progressionService;
@@ -2896,5 +2908,130 @@ public class CourtApplicationProcessorTest {
                 .withId(randomUUID())
                 .withName(eventName)
                 .withUserId(randomUUID().toString());
+    }
+
+    private static final LocalDate SJP_CONVICTION_DATE = LocalDate.of(2024, 1, 15);
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    public void should_keepPleaAndVerdictOnCopiedSjpCase_only_when_refDataGroupsApplicationTypeAsStatDecReopenOrAppeal(final boolean grouped) {
+        final UUID applicationTypeId = randomUUID();
+        when(referenceDataService.getApplicationTypeIdsInGroups(eq(List.of("statdec", "reopen", "appeal")), any()))
+                .thenReturn(grouped ? Set.of(applicationTypeId) : Set.of(randomUUID()));
+        assertCopiedSjpCasePleaAndVerdict(processSjpApplicationWithPleaAndVerdict(applicationTypeId), grouped);
+    }
+
+    private JsonEnvelope processSjpApplicationWithPleaAndVerdict(final UUID applicationTypeId) {
+        final UUID caseId = randomUUID();
+        final UUID masterDefendantId = randomUUID();
+        final CourtApplicationProceedingsInitiated initiated = buildSjpApplicationInitiated(caseId, masterDefendantId, applicationTypeId);
+        final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.court-application-proceedings-initiated"),
+                objectToJsonObjectConverter.convert(initiated));
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), CourtApplicationProceedingsInitiated.class)).thenReturn(initiated);
+        when(progressionService.caseExistsByCaseUrn(any(), any())).thenReturn(Optional.of(createObjectBuilder().build()));
+        when(sjpService.getProsecutionCase(event, caseId)).thenReturn(buildSjpCaseWithPleaAndVerdict(masterDefendantId));
+        when(progressionService.getProsecutionCase(any(), any())).thenReturn(Optional.of(
+                createObjectBuilder().add("prosecutionCase", createObjectBuilder().build()).build()));
+
+        courtApplicationProcessor.processCourtApplicationInitiated(event);
+        return event;
+    }
+
+    private CourtApplicationProceedingsInitiated buildSjpApplicationInitiated(final UUID caseId, final UUID masterDefendantId, final UUID applicationTypeId) {
+        return courtApplicationProceedingsInitiated()
+                .withCourtApplication(courtApplication()
+                        .withId(randomUUID())
+                        .withType(courtApplicationType().withId(applicationTypeId).build())
+                        .withApplicant(courtApplicationParty().withMasterDefendant(masterDefendant()
+                                .withMasterDefendantId(masterDefendantId)
+                                .withPersonDefendant(PersonDefendant.personDefendant()
+                                        .withPersonDetails(Person.person()
+                                                .withAddress(Address.address().withAddress1("Test Street").withPostcode("AA1 1AA").build())
+                                                .build())
+                                        .build())
+                                .build()).build())
+                        .withCourtApplicationCases(singletonList(courtApplicationCase()
+                                .withProsecutionCaseId(caseId)
+                                .withIsSJP(true)
+                                .withProsecutionCaseIdentifier(prosecutionCaseIdentifier().withCaseURN("TESTURN0001").build())
+                                .build()))
+                        .build())
+                .withIsSJP(true)
+                .build();
+    }
+
+    private ProsecutionCase buildSjpCaseWithPleaAndVerdict(final UUID masterDefendantId) {
+        return prosecutionCase()
+                .withId(randomUUID())
+                .withDefendants(Arrays.asList(
+                        buildSjpDefendant(masterDefendantId, 2),
+                        buildSjpDefendant(randomUUID(), 1)))
+                .withProsecutionCaseIdentifier(prosecutionCaseIdentifier()
+                        .withProsecutionAuthorityReference("TESTURN0001")
+                        .build())
+                .build();
+    }
+
+    private Defendant buildSjpDefendant(final UUID masterDefendantId, final int offenceCount) {
+        final List<Offence> offences = new ArrayList<>();
+        for (int i = 0; i < offenceCount; i++) {
+            offences.add(buildSjpOffenceWithPleaAndVerdict());
+        }
+        return Defendant.defendant()
+                .withId(masterDefendantId)
+                .withMasterDefendantId(masterDefendantId)
+                .withPersonDefendant(PersonDefendant.personDefendant()
+                        .withPersonDetails(Person.person().withFirstName("Test").withLastName("Person")
+                                .withAddress(Address.address().withAddress1("Test Road").withPostcode("AA2 2AA").build())
+                                .build())
+                        .build())
+                .withOffences(offences)
+                .build();
+    }
+
+    private Offence buildSjpOffenceWithPleaAndVerdict() {
+        final UUID offenceId = randomUUID();
+        return Offence.offence()
+                .withId(offenceId)
+                .withOffenceDefinitionId(randomUUID())
+                .withOffenceCode("TEST001")
+                .withWording("Test offence wording")
+                .withStartDate(LocalDate.of(2023, 12, 1))
+                .withConvictionDate(SJP_CONVICTION_DATE)
+                .withPlea(Plea.plea().withOffenceId(offenceId).withPleaValue("GUILTY").withPleaDate(SJP_CONVICTION_DATE).build())
+                .withVerdict(Verdict.verdict().withOffenceId(offenceId).withVerdictDate(SJP_CONVICTION_DATE)
+                        .withVerdictType(VerdictType.verdictType().withId(randomUUID()).withCategory("GUILTY")
+                                .withCategoryType("GUILTY").withSequence(1).build())
+                        .build())
+                .build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void assertCopiedSjpCasePleaAndVerdict(final JsonEnvelope event, final boolean kept) {
+        final ArgumentCaptor<List<ProsecutionCase>> casesCaptor = forClass(List.class);
+        verify(progressionService).createProsecutionCases(eq(event), casesCaptor.capture());
+        final ProsecutionCase createdCase = casesCaptor.getValue().get(0);
+        createdCase.getDefendants().stream().flatMap(defendant -> defendant.getOffences().stream()).forEach(offence -> {
+            assertThat("plea on offence of SJP case copied to CC", offence.getPlea(), kept ? is(notNullValue()) : is(nullValue()));
+            assertThat("verdict on offence of SJP case copied to CC", offence.getVerdict(), kept ? is(notNullValue()) : is(nullValue()));
+            assertThat(offence.getConvictionDate(), is(SJP_CONVICTION_DATE));
+        });
+        assertPublicSjpCaseCreatedPleaAndVerdict(kept);
+    }
+
+    private void assertPublicSjpCaseCreatedPleaAndVerdict(final boolean kept) {
+        final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
+        verify(sender, atLeastOnce()).send(captor.capture());
+        final JsonObject publicPayload = captor.getAllValues().stream()
+                .filter(envelope -> "public.progression.sjp-prosecution-case-created".equals(envelope.metadata().name()))
+                .map(envelope -> objectToJsonObjectConverter.convert(envelope.payload()))
+                .findFirst().orElseThrow(() -> new AssertionError("public.progression.sjp-prosecution-case-created not sent"));
+        publicPayload.getJsonObject("prosecutionCase").getJsonArray("defendants").getValuesAs(JsonObject.class).stream()
+                .flatMap(defendant -> defendant.getJsonArray("offences").getValuesAs(JsonObject.class).stream())
+                .forEach(offence -> {
+                    assertThat("plea in public sjp-prosecution-case-created offence", offence.containsKey("plea"), is(kept));
+                    assertThat("verdict in public sjp-prosecution-case-created offence", offence.containsKey("verdict"), is(kept));
+                    assertThat(offence.getString("convictionDate"), is(SJP_CONVICTION_DATE.toString()));
+                });
     }
 }

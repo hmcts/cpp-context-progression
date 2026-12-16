@@ -48,6 +48,15 @@ public class ReferenceDataStub {
                         .withBody(payload)));
     }
 
+    public static void stubApplicationTypeGroupsWithNoMappings() {
+        stubFor(get(urlPathMatching("/referencedata-service/query/api/rest/referencedata/application-type-groups"))
+                .willReturn(aResponse()
+                        .withStatus(SC_OK)
+                        .withHeader("CPPID", randomUUID().toString())
+                        .withHeader("Content-Type", "application/vnd.referencedata.application-type-groups+json")
+                        .withBody("{\"groups\": []}")));
+    }
+
     public static void stubQueryLocalJusticeArea(final String resourceName) {
         final JsonObject jsonObject = createReader(ReferenceDataStub.class
                         .getResourceAsStream(resourceName))

@@ -122,10 +122,16 @@ public class SummonsApplicationIT extends AbstractIT {
 
         final Matcher[] applicationMatchers = {
                 withJsonPath("$.courtApplication.id", is(applicationId)),
+                withJsonPath("$.courtApplication.courtApplicationCases[0].offences[0].id", notNullValue()),
+                hasNoJsonPath("$.courtApplication.courtApplicationCases[0].offences[0].plea"),
+                hasNoJsonPath("$.courtApplication.courtApplicationCases[0].offences[0].verdict")
         };
 
         pollProsecutionCasesProgressionFor(caseId,
-                withJsonPath("$.linkedApplicationsSummary", hasSize(1))
+                withJsonPath("$.linkedApplicationsSummary", hasSize(1)),
+                withJsonPath("$.prosecutionCase.defendants[0].offences[0].id", notNullValue()),
+                hasNoJsonPath("$.prosecutionCase.defendants[0].offences[0].plea"),
+                hasNoJsonPath("$.prosecutionCase.defendants[0].offences[0].verdict")
         );
         pollForCourtApplication(applicationId, applicationMatchers);
     }

@@ -1,5 +1,6 @@
 package uk.gov.moj.cpp.progression.handler;
 
+import static java.lang.Boolean.TRUE;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
@@ -15,6 +16,8 @@ import static uk.gov.justice.core.courts.ProsecutingAuthority.Builder;
 import static uk.gov.justice.core.courts.ProsecutingAuthority.prosecutingAuthority;
 import static uk.gov.justice.services.core.annotation.Component.COMMAND_HANDLER;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
+import static uk.gov.moj.cpp.progression.service.RefDataService.APPLICATION_TYPE_GROUP_REOPEN;
+import static uk.gov.moj.cpp.progression.service.RefDataService.APPLICATION_TYPE_GROUP_STATDEC;
 import static uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum.CLOSED;
 import static uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum.INACTIVE;
 import static uk.gov.moj.cpp.progression.enums.ApplicationSource.MH;
@@ -452,6 +455,15 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
         return StringUtils.isNotEmpty(type.getResentencingActivationCode());
     }
 
+    /**
+     * The offences of an application on an SJP case keep the SJP plea and verdict only when reference data groups
+     * the application type as STAT DEC or REOPEN.
+     */
+    private boolean isStatDecOrReopen(final CourtApplicationType applicationType) {
+        return referenceDataService.getApplicationTypeIdsInGroups(List.of(APPLICATION_TYPE_GROUP_STATDEC, APPLICATION_TYPE_GROUP_REOPEN), requester)
+                .contains(applicationType.getId());
+    }
+
     private void updateClonedOffenceApplicationCases(final CourtApplication.Builder courtApplicationBuilder, final CourtApplication courtApplication, final ApplicationSource applicationSource) {
         if (isNull(courtApplication.getCourtApplicationCases())) {
             return;
@@ -474,10 +486,11 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
                                 .withOffences(null)
                                 .build();
                     } else {
+                        final boolean dropPleaAndVerdict = TRUE.equals(courtApplicationCase.getIsSJP()) && !isStatDecOrReopen(courtApplication.getType());
                         return courtApplicationCase()
                         .withValuesFrom(courtApplicationCase)
                                 .withOffences(ofNullable(courtApplicationCase.getOffences()).stream().flatMap(Collection::stream)
-                                .map(courtApplicationOffence -> updateOffence(courtApplication.getType(), courtApplicationOffence, wordingPattern, resentencingActivationCode))
+                                .map(courtApplicationOffence -> updateOffence(courtApplication.getType(), courtApplicationOffence, wordingPattern, resentencingActivationCode, dropPleaAndVerdict))
                                 .collect(collectingAndThen(toList(), getListOrNull())))
                                 .build();
                     }
@@ -612,11 +625,16 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
         return nonNull(prosecutingAuthority) && isBlank(prosecutingAuthority.getFirstName()) && isBlank(prosecutingAuthority.getName());
     }
 
-    private Offence updateOffence(final CourtApplicationType courtApplicationType, final Offence offence, final String wordingPattern, final String resentencingActivationCode) {
+    private Offence updateOffence(final CourtApplicationType courtApplicationType, final Offence offence, final String wordingPattern,
+                                  final String resentencingActivationCode, final boolean dropPleaAndVerdict) {
         final Offence.Builder offenceBuilder = Offence.offence()
                 .withValuesFrom(offence)
                 .withJudicialResults(null)
                 .withCustodyTimeLimit(null);
+
+        if (dropPleaAndVerdict) {
+            offenceBuilder.withPlea(null).withVerdict(null);
+        }
 
         if (!offence.getOffenceCode().equals(resentencingActivationCode) && hasActivationCode(courtApplicationType)) {
             offenceBuilder.withWording(String.format(wordingPattern, offence.getOffenceCode(), offence.getWording()))
