@@ -39,6 +39,17 @@ public class ProgressionQueryApiAccessControlTest extends BaseDroolsAccessContro
             "Defence"
     );
 
+    private static final String[] PROSECUTION_CASE_USER_GROUPS = {
+            "System Users", "Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers",
+            "Probation Admin", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge",
+            "Youth Offending Service Admin", "Magistrates", "District Judge", "Second Line Support", "Police Admin", "NCES",
+            "Victims & Witness Care Admin", "Recorders", "Eject Case Group", "CPS", "Defence Lawyers", "Advocates",
+            "Non Police Prosecutors", "Operational Delivery Admin"
+    };
+
+    private static final String BULK_RESULTING_FOR_ENFORCEMENT_PERMISSION =
+            "{\"object\":\"Bulk resulting for Enforcement\",\"action\":\"Home page link\"}";
+
     @Mock
     private UserAndGroupProvider userAndGroupProvider;
 
@@ -63,7 +74,7 @@ public class ProgressionQueryApiAccessControlTest extends BaseDroolsAccessContro
 
     @Test
     public void shouldAllowUserInAuthorisedGroupToGetProsecutioncase() {
-        assertSuccessfulOutcomeOnActionForTheSuppliedGroups("progression.query.prosecutioncase", "System Users","Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "Probation Admin", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "Youth Offending Service Admin", "Magistrates",  "District Judge", "Second Line Support","Police Admin", "NCES", "Victims & Witness Care Admin","Recorders", "Eject Case Group", "CPS", "Defence Lawyers", "Advocates","Non Police Prosecutors", "Operational Delivery Admin");
+        assertSuccessfulOutcomeOnActionForTheSuppliedGroups("progression.query.prosecutioncase", PROSECUTION_CASE_USER_GROUPS);
     }
 
     @Test
@@ -72,8 +83,25 @@ public class ProgressionQueryApiAccessControlTest extends BaseDroolsAccessContro
     }
 
     @Test
-    public void shouldNotAllowUserInAuthorisedGroupToGetProsecutioncase() {
-        assertFailureOutcomeOnActionForTheSuppliedGroups("progression.query.prosecutioncase", "System Users","Court Clerks", "Crown Court Admin", "Listing Officers", "Court Administrators", "Legal Advisers", "Probation Admin", "Judiciary", "Court Associate", "Deputies", "DJMC", "Judge", "Youth Offending Service Admin", "Magistrates",  "District Judge", "Second Line Support","Police Admin", "NCES", "Victims & Witness Care Admin","Recorders", "Eject Case Group", "CPS", "Defence Lawyers", "Advocates","Non Police Prosecutors", "Operational Delivery Admin");
+    void shouldAllowUserWithBulkResultingForEnforcementPermissionToGetProsecutioncase() {
+        final Action action = createActionFor("progression.query.prosecutioncase");
+        given(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups(action, PROSECUTION_CASE_USER_GROUPS)).willReturn(false);
+        given(userAndGroupProvider.hasPermission(action, BULK_RESULTING_FOR_ENFORCEMENT_PERMISSION)).willReturn(true);
+
+        assertSuccessfulOutcome(executeRulesWith(action));
+
+        verifyProsecutionCaseGroupAndPermissionChecked(action);
+    }
+
+    @Test
+    void shouldNotAllowUserWithoutAuthorisedGroupOrPermissionToGetProsecutioncase() {
+        final Action action = createActionFor("progression.query.prosecutioncase");
+        given(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups(action, PROSECUTION_CASE_USER_GROUPS)).willReturn(false);
+        given(userAndGroupProvider.hasPermission(action, BULK_RESULTING_FOR_ENFORCEMENT_PERMISSION)).willReturn(false);
+
+        assertFailureOutcome(executeRulesWith(action));
+
+        verifyProsecutionCaseGroupAndPermissionChecked(action);
     }
 
     @Test
@@ -354,6 +382,12 @@ public class ProgressionQueryApiAccessControlTest extends BaseDroolsAccessContro
     @Test
     void shouldNotAllowUserInAuthorisedGroupToGetJudicialChildResults() {
         assertFailureOutcomeOnActionForTheSuppliedGroups("progression.query.judicial-child-results", "System Users");
+    }
+
+    private void verifyProsecutionCaseGroupAndPermissionChecked(final Action action) {
+        verify(userAndGroupProvider).isMemberOfAnyOfTheSuppliedGroups(action, PROSECUTION_CASE_USER_GROUPS);
+        verify(userAndGroupProvider).hasPermission(action, BULK_RESULTING_FOR_ENFORCEMENT_PERMISSION);
+        verifyNoMoreInteractions(userAndGroupProvider);
     }
 
     private void assertFailureOutcomeOnActionForTheSuppliedGroups(final String actionName, final String... groupNames) {

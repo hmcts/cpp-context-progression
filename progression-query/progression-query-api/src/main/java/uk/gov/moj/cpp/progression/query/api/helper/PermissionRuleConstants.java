@@ -21,4 +21,8 @@ public class PermissionRuleConstants {
     public static String ptphViewPermission() {
         return createObjectBuilder().add(OBJECT, "PTPH").add(ACTION, VIEW).build().toString();
     }
+
+    public static String bulkResultingForEnforcementAccessPermission() {
+        return createObjectBuilder().add(OBJECT, "Bulk resulting for Enforcement").add(ACTION, "Home page link").build().toString();
+    }
 }
