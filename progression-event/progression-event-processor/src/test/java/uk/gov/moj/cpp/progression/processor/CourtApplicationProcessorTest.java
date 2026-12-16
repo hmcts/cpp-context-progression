@@ -266,6 +266,13 @@ public class CourtApplicationProcessorTest {
         assertThat(captor.getAllValues().get(1).payload(), notNullValue());
         assertThat(captor.getAllValues().get(1).metadata().name(), is("public.progression.defendant-address-changed"));
         assertThat(captor.getAllValues().get(2).payload(), notNullValue());
+
+        assertThat(captor.getAllValues().get(0).metadata().name(), is("public.progression.court-application-created"));
+        final UUID applicationCreatedId = captor.getAllValues().get(0).metadata().id();
+        final UUID addressChangedId = captor.getAllValues().get(1).metadata().id();
+        assertThat(applicationCreatedId, is(not(event.metadata().id())));
+        assertThat(addressChangedId, is(not(event.metadata().id())));
+        assertThat(applicationCreatedId, is(not(addressChangedId)));
     }
 
     @Test
@@ -2198,6 +2205,12 @@ public class CourtApplicationProcessorTest {
         assertThat(currentEvents.get(1).metadata().name(), is(PUBLIC_PROGRESSION_EVENT_APPLICATION_PROCEEDINGS_EDITED));
         final JsonObject applicationProceedingsEdited = objectToJsonObjectConverter.convert(currentEvents.get(1).payload());
         assertThat(applicationProceedingsEdited.containsKey("hearingIds"), is(false));
+
+        final UUID hearingExtendedId = currentEvents.get(0).metadata().id();
+        final UUID proceedingsEditedId = currentEvents.get(1).metadata().id();
+        assertThat(hearingExtendedId, is(not(event.metadata().id())));
+        assertThat(proceedingsEditedId, is(not(event.metadata().id())));
+        assertThat(hearingExtendedId, is(not(proceedingsEditedId)));
     }
 
     @Test
