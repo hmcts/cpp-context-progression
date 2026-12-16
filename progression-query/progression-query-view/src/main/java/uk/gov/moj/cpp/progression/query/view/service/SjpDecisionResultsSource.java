@@ -1,6 +1,5 @@
 package uk.gov.moj.cpp.progression.query.view.service;
 
-import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpDecisionHearing;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 
 import java.util.List;

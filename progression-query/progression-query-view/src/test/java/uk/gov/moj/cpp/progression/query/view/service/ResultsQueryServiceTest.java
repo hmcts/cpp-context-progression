@@ -19,7 +19,6 @@ import static uk.gov.moj.cpp.progression.query.view.service.ResultsQueryService.
 import static uk.gov.moj.cpp.progression.query.view.service.ResultsQueryService.MAX_HEARING_IDS_PER_REQUEST;
 import static uk.gov.moj.cpp.progression.query.view.service.ResultsQueryService.RESULTS_GET_HEARING_DETAILS_BY_HEARING_IDS;
 
-import uk.gov.moj.cpp.progression.query.view.service.SjpModels.SjpDecisionHearing;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
 import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.justice.services.core.requester.Requester;
