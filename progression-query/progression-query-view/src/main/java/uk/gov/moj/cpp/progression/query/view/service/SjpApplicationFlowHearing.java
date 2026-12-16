@@ -30,6 +30,9 @@ import java.util.UUID;
  * {@code prosecutionCases}. CAAG reads offence results from {@code prosecutionCases} only, so the case's application
  * offences are moved onto the case's defendants. The application itself is dropped, because the results of application
  * decisions are not shown on CAAG.
+ *
+ * <p>The plea and verdict are removed from every offence of the hearing, so CAAG shows the plea and verdict held on the
+ * prosecution case and not the ones SJP published with its decision.
  */
 final class SjpApplicationFlowHearing {
 
@@ -38,11 +41,19 @@ final class SjpApplicationFlowHearing {
 
     /**
      * @param defendants the case's defendants, used to find which defendant each offence belongs to
-     * @return the hearing unchanged if it already has prosecution cases or has no applications; otherwise the hearing
-     * with the case's application offences under the case's defendants and without the applications
+     * @return the hearing, without offence pleas and verdicts, as it is if it already has prosecution cases or has no
+     * applications; otherwise with the case's application offences under the case's defendants and without the applications
      */
     static Hearing toCaseHearing(final Hearing hearing, final UUID caseId, final List<Defendant> defendants) {
-        if (isNotEmpty(hearing.getProsecutionCases()) || isEmpty(hearing.getCourtApplications())) {
+        if (isNotEmpty(hearing.getProsecutionCases())) {
+            return Hearing.hearing()
+                    .withValuesFrom(hearing)
+                    .withProsecutionCases(hearing.getProsecutionCases().stream()
+                            .map(SjpApplicationFlowHearing::withoutPleasAndVerdicts)
+                            .toList())
+                    .build();
+        }
+        if (isEmpty(hearing.getCourtApplications())) {
             return hearing;
         }
         final Map<UUID, Offence> applicationOffences = getApplicationOffences(hearing.getCourtApplications(), caseId);
@@ -69,7 +80,40 @@ final class SjpApplicationFlowHearing {
                 .map(CourtApplicationCase::getOffences)
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
+                .map(SjpApplicationFlowHearing::withoutPleaAndVerdict)
                 .collect(toMap(Offence::getId, identity(), (first, second) -> second));
+    }
+
+    private static ProsecutionCase withoutPleasAndVerdicts(final ProsecutionCase prosecutionCase) {
+        if (isEmpty(prosecutionCase.getDefendants())) {
+            return prosecutionCase;
+        }
+        return ProsecutionCase.prosecutionCase()
+                .withValuesFrom(prosecutionCase)
+                .withDefendants(prosecutionCase.getDefendants().stream()
+                        .map(SjpApplicationFlowHearing::withoutPleasAndVerdicts)
+                        .toList())
+                .build();
+    }
+
+    private static Defendant withoutPleasAndVerdicts(final Defendant defendant) {
+        if (isEmpty(defendant.getOffences())) {
+            return defendant;
+        }
+        return Defendant.defendant()
+                .withValuesFrom(defendant)
+                .withOffences(defendant.getOffences().stream()
+                        .map(SjpApplicationFlowHearing::withoutPleaAndVerdict)
+                        .toList())
+                .build();
+    }
+
+    private static Offence withoutPleaAndVerdict(final Offence offence) {
+        return Offence.offence()
+                .withValuesFrom(offence)
+                .withPlea(null)
+                .withVerdict(null)
+                .build();
     }
 
     /**

@@ -83,8 +83,9 @@ public class CaseAtAGlanceSjpDecisionIT extends AbstractIT {
                 withJsonPath(OFFENCE_RESULTS + "[0].caagResultPrompts[0].label", equalTo("Amount of fine")),
                 withJsonPath(OFFENCE_RESULTS + "[0].caagResultPrompts[0].value", equalTo("£100.00")),
 
-                withJsonPath("$.defendants[0].caagDefendantOffences[0].verdict.verdictDate", equalTo("2026-01-05")),
-                withJsonPath("$.defendants[0].caagDefendantOffences[0].verdict.verdictType.categoryType", equalTo("GUILTY_CONVICTED")),
+                // The SJP decision's verdict is not shown: CAAG falls back to the case's own, and this case has none
+                withoutJsonPath("$.defendants[0].caagDefendantOffences[0].verdict"),
+                withoutJsonPath("$.defendants[0].caagDefendantOffences[0].plea"),
 
                 withJsonPath(DEFENDANT_RESULTS + ".length()", is(1)),
                 withJsonPath(DEFENDANT_RESULTS + "[0].resultText", equalTo("Costs\nAmount of costs £85.00")),
