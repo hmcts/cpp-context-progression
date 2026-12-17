@@ -12,7 +12,7 @@
               "arrestDate": "2020-02-09",
               "chargeDate": "2020-02-09",
               "count": 0,
-              "id": "10e888c9-6af3-42bd-8165-8687aceab6e1",
+              "id": "OFFENCE_ID",
               "isDisposed": true,
               "modeOfTrial": "Summary",
               "offenceCode": "CJO3522",
@@ -25,7 +25,7 @@
               "wording": "Resentenced Original code : CA03010, Original details: Has a violent past and fear that he will commit further offences and\n                interfere with witnesse",
               "wordingWelsh": "Resentenced Original code : CA03010, Original details: null"
             },
-            "prosecutionCaseId": "59d26220-aa82-4cde-8cec-95e134a42fe0",
+            "prosecutionCaseId": "CASE_ID",
             "prosecutionCaseIdentifier": {
               "majorCreditorCode": "PF45",
               "prosecutionAuthorityCode": "CPS-SE",
@@ -40,7 +40,7 @@
               "arrestDate": "2020-02-09",
               "chargeDate": "2020-02-09",
               "count": 0,
-              "id": "6a4f3c1e-2b7d-4e8a-9c5f-1d2e3f4a5b6c",
+              "id": "SECOND_COURT_ORDER_OFFENCE",
               "isDisposed": true,
               "modeOfTrial": "Summary",
               "offenceCode": "TH68010",
@@ -52,7 +52,7 @@
               "startDate": "2020-03-15",
               "wording": "Stole goods from a shop"
             },
-            "prosecutionCaseId": "7b1e2d3c-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+            "prosecutionCaseId": "SECOND_PROSECUTION_CASE",
             "prosecutionCaseIdentifier": {
               "majorCreditorCode": "PF45",
               "prosecutionAuthorityCode": "CPS-SE",
@@ -71,7 +71,7 @@
         "isSJPOrder": false,
         "judicialResultTypeId": "418b3aa7-65ab-4a4a-bab9-2f96b698118c",
         "label": "Community order England / Wales",
-        "masterDefendantId": "c46ca4a8-39ae-440d-9016-e12e936313e3",
+        "masterDefendantId": "MASTER_DEFENDANT_ID",
         "orderDate": "2021-01-22",
         "orderingCourt": {
           "address": {

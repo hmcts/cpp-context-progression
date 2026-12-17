@@ -34,6 +34,11 @@
     },
     "issueDate": {
       "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/datePattern"
+    },
+    "expectedOrderIndexAssignments": {
+      "description": "Internal: the number of prosecution cases asked to assign order indexes to the cloned court order offences; the proceedings are held until all are received",
+      "type": "integer",
+      "minimum": 0
     }
   },
   "required": [

@@ -12,11 +12,13 @@ import static uk.gov.moj.cpp.progression.applications.applicationHelper.Applicat
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addProsecutionCaseToCrownCourt;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollCaseAndGetHearingForDefendant;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionFor;
+import static uk.gov.moj.cpp.progression.stub.HearingStub.stubApplicationTimelineWithNoHearings;
 import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubQueryProsecutorData;
 
 import uk.gov.justice.services.common.converter.StringToJsonObjectConverter;
 import uk.gov.moj.cpp.progression.AbstractIT;
 
+import io.restassured.path.json.JsonPath;
 import org.hamcrest.Matcher;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeAll;
@@ -37,8 +39,10 @@ public class LinkedApplicationExtractIT extends AbstractIT {
         addProsecutionCaseToCrownCourt(caseId, masterDefendantId);
 
         final String hearingId = pollCaseAndGetHearingForDefendant(caseId, masterDefendantId);
+        // the breached court order is on the case's offence: the case assigns its order index
+        final String offenceId = new JsonPath(pollProsecutionCasesProgressionFor(caseId)).getString("prosecutionCase.defendants[0].offences[0].id");
 
-        addBreachApplicationForExistingHearing(hearingId, masterDefendantId, "applications/progression.add-breach-application.json");
+        addBreachApplicationForExistingHearing(hearingId, masterDefendantId, caseId, offenceId, "applications/progression.add-breach-application.json");
         final String casePayload = pollProsecutionCasesProgressionFor(caseId, withJsonPath("$.linkedApplicationsSummary", hasSize(1)));
         final String applicationId = new StringToJsonObjectConverter().convert(casePayload).getJsonArray("linkedApplicationsSummary").getJsonObject(0).getString("applicationId");
 
@@ -52,10 +56,15 @@ public class LinkedApplicationExtractIT extends AbstractIT {
                 withJsonPath("$.courtApplication.subject.id", notNullValue()),
                 withJsonPath("$.courtApplication.respondents[0].id", notNullValue()),
                 withJsonPath("$.courtApplication.courtOrder", notNullValue()),
+                // the case assigns the cloned offence the next order index after the seed (499): the offence's own index is replaced
+                withJsonPath("$.courtApplication.courtOrder.courtOrderOffences[0].offence.id", is(offenceId)),
+                withJsonPath("$.courtApplication.courtOrder.courtOrderOffences[0].offence.orderIndex", is(500)),
         };
 
         pollForCourtApplication(applicationId, applicationMatchers);
 
+        // the court order offence is cloned from the case, so the extract asks the hearing context for the application's hearings
+        stubApplicationTimelineWithNoHearings(applicationId);
         final String linkedApplicationExtractPdf = getLinkedApplicationExtractPdf(applicationId, masterDefendantId, hearingId);
         assertThat(linkedApplicationExtractPdf, Matchers.is(Matchers.notNullValue()));
     }

@@ -360,7 +360,8 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
                 .withIsAmended(initiateCourtProceedingsForApplication.getIsAmended())
                 .withOldApplicationId(initiateCourtProceedingsForApplication.getOldApplicationId())
                 .withIsWelshTranslationRequired(initiateCourtProceedingsForApplication.getIsWelshTranslationRequired())
-                .withIssueDate(initiateCourtProceedingsForApplication.getIssueDate());
+                .withIssueDate(initiateCourtProceedingsForApplication.getIssueDate())
+                .withExpectedOrderIndexAssignments(initiateCourtProceedingsForApplication.getExpectedOrderIndexAssignments());
 
         if (nonNull(initiateCourtProceedingsForApplication.getBoxHearing())) {
             initiateCourtProceedingsForApplicationBuilder

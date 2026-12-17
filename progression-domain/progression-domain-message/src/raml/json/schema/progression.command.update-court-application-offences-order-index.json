@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "http://justice.gov.uk/progression/courts/update-court-application-offences-order-index.json",
+  "description": "Instruction to update the order index of the matching offences of a court application",
+  "type": "object",
+  "properties": {
+    "applicationId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid",
+      "description": "The court application whose offences are renumbered"
+    },
+    "hearingId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid",
+      "description": "The hearing the breach application was raised from"
+    },
+    "caseId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid",
+      "description": "The prosecution case that assigned the order indexes"
+    },
+    "offenceOrderIndexes": {
+      "description": "The offences to renumber and their new order index; empty when none of the court order offences was found on the case",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/offenceOrderIndex"
+      }
+    }
+  },
+  "required": [
+    "applicationId",
+    "hearingId",
+    "caseId",
+    "offenceOrderIndexes"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "offenceOrderIndex": {
+      "type": "object",
+      "properties": {
+        "offenceId": {
+          "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+        },
+        "orderIndex": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "offenceId",
+        "orderIndex"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
