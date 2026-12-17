@@ -1,0 +1,46 @@
+{
+  "defendants": [
+    {
+      "id": "${addedDefendantId}",
+      "masterDefendantId": "${addedDefendantId}",
+      "prosecutionCaseId": "${caseId}",
+      "courtProceedingsInitiated": "${nowUtc}",
+      "offences": [
+        {
+          "id": "${addedOffenceId}",
+          "offenceDefinitionId": "bfd0a307-7c59-43f9-8713-d568fa4e4fff",
+          "offenceCode": "TFL123",
+          "offenceTitle": "TFL Ticket Dodger",
+          "wording": "TFL ticket dodged",
+          "startDate": "2019-05-01",
+          "count": 0
+        }
+      ]
+    }
+  ],
+  "listHearingRequests": [
+    {
+      "hearingType": {
+        "id": "6a7e9f2b-db71-4a78-b688-244f4d611b70",
+        "description": "TO_JAIL"
+      },
+      "jurisdictionType": "MAGISTRATES",
+      "courtCentre": {
+        "id": "3d2cf089-63ec-4bbf-a330-402540f200ba",
+        "name": "Court Name 5"
+      },
+      "estimateMinutes": 20,
+      "earliestStartDateTime": "${earliestStartDateTime}",
+      "listedStartDateTime": "${listedStartDateTime}",
+      "listDefendantRequests": [
+        {
+          "prosecutionCaseId": "${caseId}",
+          "defendantId": "${addedDefendantId}",
+          "defendantOffences": [
+            "${addedOffenceId}"
+          ]
+        }
+      ]
+    }
+  ]
+}

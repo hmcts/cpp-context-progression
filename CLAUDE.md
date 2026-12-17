@@ -54,7 +54,7 @@ This is a multi-module Maven project (`progression-parent/pom.xml`). The bounded
 | `progression-eventprocessorstore/` | Event processor state: Liquibase migrations + JPA entities |
 | `progression-service/` | WAR artifact — bundles all modules for deployment |
 | `progression-integration-test/` | Full integration test suite (failsafe, alphabetical order) |
-| `progression-performance-test/` | JMeter load tests with Lightning validation |
+| `progression-performance-test/` | JMeter load test for the context-performance-test pipeline (`jmeter.progression.*` properties; WireMock stubs, command → viewstore lag, stuck streams) |
 | `progression-test-utilities/` | POJO generation helpers for tests |
 | `progression-refdata-service/` | Reference data / material data lookups |
 | `progression-healthchecks/` | Health check endpoints |

@@ -1,40 +1,48 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <parent>
         <groupId>uk.gov.moj.cpp.progression</groupId>
         <artifactId>progression-parent</artifactId>
         <version>17.104.323-PEG-3778-SNAPSHOT</version>
     </parent>
-
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>progression-performance-test</artifactId>
 
     <properties>
-        <target.jdbc.url>jdbc:postgresql://localhost:5432/progression-view-store-db
-        </target.jdbc.url>
-        <target.jdbc.username>postgres</target.jdbc.username>
-        <target.jdbc.password>postgres</target.jdbc.password>
-        <target.jdbc.settingsKey />
-
         <jmeter.test.file>*.jmx</jmeter.test.file>
         <!-- Performance tests don't need compilation -->
         <maven.test.skip>true</maven.test.skip>
         <jacoco.skip>true</jacoco.skip>
-    </properties>
 
-    <dependencies>
-        <dependency>
-            <groupId>org.dbunit</groupId>
-            <artifactId>dbunit</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <scope>test</scope>
-        </dependency>
-    </dependencies>
+        <maven.build.timestamp.format>yyyyMMdd</maven.build.timestamp.format>
+
+        <!-- Defaults for everything the context-performance-test pipeline does not pass. The pipeline's job reaches the
+             validation namespace (ns-vld-progression-<branch>-<buildId>) through an Istio sidecar that binds the
+             namespace's gateway (WildFly and WireMock) to 127.0.0.1:8080 and its postgres to 127.0.0.1:5432, so
+             localhost is right both there and against a local docker environment. -->
+        <jmeter.progression.numberOfThreads>1</jmeter.progression.numberOfThreads>
+        <jmeter.progression.loopCount>1</jmeter.progression.loopCount>
+        <jmeter.progression.rampUpPeriod>1</jmeter.progression.rampUpPeriod>
+        <jmeter.progression.protocol>http</jmeter.progression.protocol>
+        <jmeter.progression.hostName>localhost</jmeter.progression.hostName>
+        <jmeter.progression.port>8080</jmeter.progression.port>
+        <jmeter.progression.userId>7a04cabb-102a-4737-9ae1-a703dcf62cff</jmeter.progression.userId>
+        <jmeter.progression.dbHost>localhost</jmeter.progression.dbHost>
+        <jmeter.progression.dbPort>5432</jmeter.progression.dbPort>
+        <jmeter.progression.dbUserName>postgres</jmeter.progression.dbUserName>
+        <jmeter.progression.dbPassword>postgres</jmeter.progression.dbPassword>
+        <jmeter.progression.metricsIntervalInMs>10000</jmeter.progression.metricsIntervalInMs>
+        <jmeter.progression.pollerTimeout>10000</jmeter.progression.pollerTimeout>
+        <jmeter.progression.pollInterval>100</jmeter.progression.pollInterval>
+        <jmeter.progression.resultDir>${project.build.directory}/jmeter/results</jmeter.progression.resultDir>
+        <!-- Stuck stream check after the load: wait at most 10 minutes for the listener to catch up, and count a
+             stream as stuck once its next event has sat in stream_buffer unchanged for 2 minutes -->
+        <jmeter.progression.stuckStreamSettleMs>600000</jmeter.progression.stuckStreamSettleMs>
+        <jmeter.progression.stuckStreamConfirmMs>120000</jmeter.progression.stuckStreamConfirmMs>
+    </properties>
 
     <profiles>
         <profile>
@@ -45,111 +53,106 @@
             <build>
                 <plugins>
                     <plugin>
-                        <groupId>org.codehaus.mojo</groupId>
-                        <artifactId>dbunit-maven-plugin</artifactId>
-                        <version>${dbunit-maven-plugin.version}</version>
-                        <configuration>
-                            <driver>org.postgresql.Driver</driver>
-                            <dataTypeFactoryName>
-                                org.dbunit.ext.postgresql.PostgresqlDataTypeFactory
-                            </dataTypeFactoryName>
-                            <format>csv</format>
-                            <password>${target.jdbc.password}</password>
-                            <settingsKey>${target.jdbc.settingsKey}</settingsKey>
-                            <src>src/test/data</src>
-                            <type>CLEAN_INSERT</type>
-                            <url>${target.jdbc.url}</url>
-                            <username>${target.jdbc.username}</username>
-                        </configuration>
+                        <artifactId>maven-resources-plugin</artifactId>
                         <executions>
                             <execution>
-                                <id>load-performance-test-data</id>
-                                <phase>pre-integration-test</phase>
+                                <id>copy-jmeter-resources</id>
+                                <phase>process-test-resources</phase>
                                 <goals>
-                                    <goal>operation</goal>
+                                    <goal>copy-resources</goal>
                                 </goals>
+                                <configuration>
+                                    <outputDirectory>${project.build.directory}/jmeter/data</outputDirectory>
+                                    <resources>
+                                        <resource>
+                                            <directory>src/test/data</directory>
+                                            <includes>
+                                                <include>**/*.json</include>
+                                            </includes>
+                                        </resource>
+                                    </resources>
+                                </configuration>
                             </execution>
                         </executions>
-                        <dependencies>
-                            <dependency>
-                                <groupId>org.dbunit</groupId>
-                                <artifactId>dbunit</artifactId>
-                                <version>${dbunit.version}</version>
-                            </dependency>
-                            <dependency>
-                                <groupId>org.postgresql</groupId>
-                                <artifactId>postgresql</artifactId>
-                                <version>${postgresql.driver.version}</version>
-                            </dependency>
-                        </dependencies>
                     </plugin>
                     <plugin>
                         <groupId>com.lazerycode.jmeter</groupId>
                         <artifactId>jmeter-maven-plugin</artifactId>
                         <version>${jmeter-maven-plugin.version}</version>
+                        <configuration>
+                            <errorRateThresholdInPercent>100</errorRateThresholdInPercent>
+                        </configuration>
                         <executions>
                             <execution>
+                                <id>configuration</id>
+                                <goals>
+                                    <goal>configure</goal>
+                                </goals>
+                                <configuration>
+                                    <testPlanLibraries>
+                                        <artifact>org.postgresql:postgresql:42.7.7</artifact>
+                                        <artifact>org.wiremock:wiremock:3.0.1</artifact>
+                                    </testPlanLibraries>
+                                    <propertiesJMeter>
+                                        <jmeter.save.saveservice.response_data>true</jmeter.save.saveservice.response_data>
+                                        <jmeter.save.saveservice.samplerData>true</jmeter.save.saveservice.samplerData>
+                                        <jmeter.save.saveservice.requestHeaders>true</jmeter.save.saveservice.requestHeaders>
+                                        <jmeter.save.saveservice.url>true</jmeter.save.saveservice.url>
+                                        <jmeter.save.saveservice.responseHeaders>true</jmeter.save.saveservice.responseHeaders>
+                                        <jmeter.reportgenerator.exporter.html.property.output_dir>${project.build.directory}/testresults/</jmeter.reportgenerator.exporter.html.property.output_dir>
+
+                                        <jmeter.progression.loopCount>${jmeter.progression.loopCount}</jmeter.progression.loopCount>
+                                        <jmeter.progression.numberOfThreads>${jmeter.progression.numberOfThreads}</jmeter.progression.numberOfThreads>
+                                        <jmeter.progression.rampUpPeriod>${jmeter.progression.rampUpPeriod}</jmeter.progression.rampUpPeriod>
+                                        <jmeter.progression.protocol>${jmeter.progression.protocol}</jmeter.progression.protocol>
+                                        <jmeter.progression.hostName>${jmeter.progression.hostName}</jmeter.progression.hostName>
+                                        <jmeter.progression.port>${jmeter.progression.port}</jmeter.progression.port>
+                                        <jmeter.progression.userId>${jmeter.progression.userId}</jmeter.progression.userId>
+                                        <jmeter.progression.dbHost>${jmeter.progression.dbHost}</jmeter.progression.dbHost>
+                                        <jmeter.progression.dbPort>${jmeter.progression.dbPort}</jmeter.progression.dbPort>
+                                        <jmeter.progression.dbUserName>${jmeter.progression.dbUserName}</jmeter.progression.dbUserName>
+                                        <jmeter.progression.dbPassword>${jmeter.progression.dbPassword}</jmeter.progression.dbPassword>
+                                        <jmeter.progression.metricsIntervalInMs>${jmeter.progression.metricsIntervalInMs}</jmeter.progression.metricsIntervalInMs>
+                                        <jmeter.progression.pollerTimeout>${jmeter.progression.pollerTimeout}</jmeter.progression.pollerTimeout>
+                                        <jmeter.progression.pollInterval>${jmeter.progression.pollInterval}</jmeter.progression.pollInterval>
+                                        <jmeter.progression.resultDir>${jmeter.progression.resultDir}</jmeter.progression.resultDir>
+                                        <jmeter.progression.stuckStreamSettleMs>${jmeter.progression.stuckStreamSettleMs}</jmeter.progression.stuckStreamSettleMs>
+                                        <jmeter.progression.stuckStreamConfirmMs>${jmeter.progression.stuckStreamConfirmMs}</jmeter.progression.stuckStreamConfirmMs>
+                                    </propertiesJMeter>
+                                    <resultsFileFormat>xml</resultsFileFormat>
+                                    <generateReports>false</generateReports>
+                                    <resultsFileNameDateFormat>${maven.build.timestamp.format}</resultsFileNameDateFormat>
+                                </configuration>
+                            </execution>
+                            <!-- Run JMeter tests -->
+                            <execution>
                                 <id>jmeter-tests</id>
-                                <phase>integration-test</phase>
                                 <goals>
                                     <goal>jmeter</goal>
                                 </goals>
-                                <configuration>
-                                    <jmeterPlugins>
-                                        <plugin>
-                                            <groupId>kg.apc</groupId>
-                                            <artifactId>jmeter-plugins-standard</artifactId>
-                                        </plugin>
-                                    </jmeterPlugins>
-                                    <customPropertiesFile>
-                                        ${project.build.testOutputDirectory}/jmeter/properties/${target.properties}
-                                    </customPropertiesFile>
-                                    <testResultsTimestamp>false</testResultsTimestamp>
-                                    <resultsFileFormat>csv</resultsFileFormat>
-                                    <propertiesJMeter>
-                                        <jmeter.save.saveservice.print_field_names>true
-                                        </jmeter.save.saveservice.print_field_names>
-                                        <jmeter.save.saveservice.successful>true
-                                        </jmeter.save.saveservice.successful>
-                                        <jmeter.save.saveservice.label>true
-                                        </jmeter.save.saveservice.label>
-                                        <jmeter.save.saveservice.time>true
-                                        </jmeter.save.saveservice.time>
-                                        <server>${target.host}</server>
-                                        <port>${target.port}</port>
-                                        <jmeter.get.progression.read.test.threads>
-                                            ${jmeter.get.progression.read.test.threads}
-                                        </jmeter.get.progression.read.test.threads>
-                                    </propertiesJMeter>
-                                    <testFilesIncluded>
-                                        <jMeterTestFile>${jmeter.test.file}</jMeterTestFile>
-                                    </testFilesIncluded>
-                                </configuration>
+                            </execution>
+                            <!-- Fail build on errors in test -->
+                            <execution>
+                                <id>jmeter-check-results</id>
+                                <goals>
+                                    <goal>results</goal>
+                                </goals>
                             </execution>
                         </executions>
-                        <dependencies>
-                            <dependency>
-                                <groupId>kg.apc</groupId>
-                                <artifactId>jmeter-plugins-standard</artifactId>
-                                <version>${jmeter-plugins-standard.version}</version>
-                            </dependency>
-                        </dependencies>
                     </plugin>
                     <plugin>
-                        <groupId>uk.co.automatictester</groupId>
-                        <artifactId>jmeter-lightning-maven-plugin</artifactId>
-                        <version>${jmeter-lightning-maven-plugin}</version>
+                        <groupId>com.lazerycode.jmeter</groupId>
+                        <artifactId>jmeter-analysis-maven-plugin</artifactId>
+                        <version>1.0.6</version>
                         <executions>
                             <execution>
+                                <phase>verify</phase>
                                 <goals>
-                                    <goal>lightning</goal>
+                                    <goal>analyze</goal>
                                 </goals>
                                 <configuration>
-                                    <mode>verify</mode>
-                                    <testSetXml>src/test/resources/ci/lightning.xml</testSetXml>
-                                    <jmeterCsv>
-                                        target/jmeter/results/progression-performance-test.csv
-                                    </jmeterCsv>
+                                    <source>${project.build.directory}/**/*.jtl</source>
+                                    <targetDirectory>${project.build.directory}/testresults/</targetDirectory>
                                 </configuration>
                             </execution>
                         </executions>
@@ -157,6 +160,6 @@
                 </plugins>
             </build>
         </profile>
-
     </profiles>
+
 </project>

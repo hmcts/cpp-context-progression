@@ -1,0 +1,94 @@
+[
+  {
+    "name": "usersgroups: groups and organisation of any user (access control for the user and progression's system user; logged-in-user groups in the court document processor)",
+    "request": {
+      "method": "GET",
+      "urlPathPattern": "/usersgroups-service/query/api/rest/usersgroups/users/.*"
+    },
+    "bodyFile": "stubs/usersgroups.get-groups-by-user.json"
+  },
+  {
+    "name": "unifiedsearchquery: defendant matching finds no existing defendant (initiate court proceedings command handler)",
+    "request": {
+      "method": "GET",
+      "urlPath": "/unifiedsearchquery-service/query/api/rest/unifiedsearchquery/defendant-cases"
+    },
+    "body": {
+      "totalResults": 0,
+      "cases": []
+    }
+  },
+  {
+    "name": "referencedataoffences: offences by CJS offence code (court proceedings and add defendants)",
+    "request": {
+      "method": "GET",
+      "urlPath": "/referencedataoffences-service/query/api/rest/referencedataoffences/offences"
+    },
+    "bodyFile": "stubs/referencedataoffences.get-offences-by-offence-code.json"
+  },
+  {
+    "name": "referencedata: document type access (court document access control and command handler)",
+    "request": {
+      "method": "GET",
+      "urlPathPattern": "/referencedata-service/query/api/rest/referencedata/document-type-access/.*"
+    },
+    "bodyFile": "stubs/ref-data-document-type.json"
+  },
+  {
+    "name": "referencedata: prosecutors (CPS prosecutor lookup by OU code after a CPS court document)",
+    "request": {
+      "method": "GET",
+      "urlPathPattern": "/referencedata-service/query/api/rest/referencedata/prosecutors.*"
+    },
+    "bodyFile": "stubs/referencedata.query.prosecutor.json"
+  },
+  {
+    "name": "listing: any-allocation hearings search, empty (add defendants when the hearing request has no listed date)",
+    "request": {
+      "method": "GET",
+      "urlPath": "/listing-service/query/api/rest/listing/hearings/any-allocation"
+    },
+    "bodyFile": "stubs/listing.any-allocation.search.hearings.empty.json"
+  },
+  {
+    "name": "listing: list court hearing",
+    "request": {
+      "method": "POST",
+      "urlPath": "/listing-service/command/api/rest/listing/cases"
+    },
+    "status": 202
+  },
+  {
+    "name": "notification-cms: transform and send to CPS (CPS court documents)",
+    "request": {
+      "method": "POST",
+      "urlPath": "/notification-cms/v1/transformAndSendCms"
+    },
+    "status": 200
+  },
+  {
+    "name": "probation: hearing details",
+    "request": {
+      "method": "POST",
+      "urlPath": "/probation/api/v1/hearing/details"
+    },
+    "status": 202
+  },
+  {
+    "name": "vep: hearing details",
+    "request": {
+      "method": "POST",
+      "urlPath": "/vep/api/v1/hearing/details"
+    },
+    "status": 202
+  },
+  {
+    "name": "fallback: accept any other command sent to another context, so an unforeseen outbound command is accepted rather than a 404",
+    "priority": 10,
+    "request": {
+      "method": "POST",
+      "urlPathPattern": "/(?!progression-service/).*-service/command/api/rest/.*"
+    },
+    "status": 202
+  }
+]

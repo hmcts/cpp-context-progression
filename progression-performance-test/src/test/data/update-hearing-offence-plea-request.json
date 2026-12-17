@@ -1,0 +1,29 @@
+{
+  "hearingId": "${hearingId}",
+  "pleaModel": {
+    "offenceId": "${offenceId}",
+    "prosecutionCaseId": "${caseId}",
+    "defendantId": "${defendantId}",
+    "allocationDecision": {
+      "offenceId": "${offenceId}",
+      "originatingHearingId": "${hearingId}",
+      "allocationDecisionDate": "${todayDate}",
+      "motReasonId": "78efce20-8a52-3272-9d22-2e7e6e3e565e",
+      "motReasonDescription": "No mode of Trial - Either way offence",
+      "motReasonCode": "7",
+      "sequenceNumber": 70
+    },
+    "indicatedPlea": {
+      "indicatedPleaDate": "${todayDate}",
+      "indicatedPleaValue": "INDICATED_GUILTY",
+      "offenceId": "${offenceId}",
+      "source": "IN_COURT"
+    },
+    "plea": {
+      "offenceId": "${offenceId}",
+      "originatingHearingId": "${pleaOriginatingHearingId}",
+      "pleaDate": "${todayDate}",
+      "pleaValue": "GUILTY"
+    }
+  }
+}

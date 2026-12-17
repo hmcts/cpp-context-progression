@@ -1,0 +1,1189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  PEG-3778: load on progression's event listener, run by the context-performance-test pipeline.
+
+  setUp: resets WireMock and stubs every outbound call the flows below make (src/test/data/wiremock-stubs.json),
+  then starts custom-metrics.csv. Each scenario thread group drives one new prosecution case per iteration through
+  the command API and, after each command, polls the viewstore over JDBC until the listener has written the result.
+  How long after the command each result appeared (command to viewstore lag) goes into custom-metrics.csv per metrics
+  interval and into a per-step summary at the end. The tearDown group writes that summary and counts stuck streams.
+-->
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Progression Performance Test">
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+        <collectionProp name="Arguments.arguments">
+          <elementProp name="numberOfThreads" elementType="Argument">
+            <stringProp name="Argument.name">numberOfThreads</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.numberOfThreads,1)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="loopCount" elementType="Argument">
+            <stringProp name="Argument.name">loopCount</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.loopCount,1)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="rampUpPeriod" elementType="Argument">
+            <stringProp name="Argument.name">rampUpPeriod</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.rampUpPeriod,1)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="protocol" elementType="Argument">
+            <stringProp name="Argument.name">protocol</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.protocol,http)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="hostName" elementType="Argument">
+            <stringProp name="Argument.name">hostName</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.hostName,localhost)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="port" elementType="Argument">
+            <stringProp name="Argument.name">port</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.port,8080)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="userId" elementType="Argument">
+            <stringProp name="Argument.name">userId</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.userId,7a04cabb-102a-4737-9ae1-a703dcf62cff)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="dbHost" elementType="Argument">
+            <stringProp name="Argument.name">dbHost</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.dbHost,localhost)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="dbPort" elementType="Argument">
+            <stringProp name="Argument.name">dbPort</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.dbPort,5432)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="dbUserName" elementType="Argument">
+            <stringProp name="Argument.name">dbUserName</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.dbUserName,postgres)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="dbPassword" elementType="Argument">
+            <stringProp name="Argument.name">dbPassword</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.dbPassword,postgres)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="metricsIntervalInMs" elementType="Argument">
+            <stringProp name="Argument.name">metricsIntervalInMs</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.metricsIntervalInMs,10000)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="resultDir" elementType="Argument">
+            <stringProp name="Argument.name">resultDir</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.resultDir,results)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="pollerTimeout" elementType="Argument">
+            <stringProp name="Argument.name">pollerTimeout</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.pollerTimeout,10000)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="pollInterval" elementType="Argument">
+            <stringProp name="Argument.name">pollInterval</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.pollInterval,100)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="courtDocumentsPerCase" elementType="Argument">
+            <stringProp name="Argument.name">courtDocumentsPerCase</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.courtDocumentsPerCase,3)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="waitAfterEachCommand" elementType="Argument">
+            <stringProp name="Argument.name">waitAfterEachCommand</stringProp>
+            <stringProp name="Argument.value">200</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="stuckStreamSettleMs" elementType="Argument">
+            <stringProp name="Argument.name">stuckStreamSettleMs</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.stuckStreamSettleMs,600000)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="stuckStreamConfirmMs" elementType="Argument">
+            <stringProp name="Argument.name">stuckStreamConfirmMs</stringProp>
+            <stringProp name="Argument.value">${__P(jmeter.progression.stuckStreamConfirmMs,120000)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+        </collectionProp>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <JDBCDataSource guiclass="TestBeanGUI" testclass="JDBCDataSource" testname="ViewStoreJDBCConfig">
+        <boolProp name="autocommit">true</boolProp>
+        <stringProp name="checkQuery"></stringProp>
+        <stringProp name="connectionAge">5000</stringProp>
+        <stringProp name="connectionProperties"></stringProp>
+        <stringProp name="dataSource">progressionviewstore</stringProp>
+        <stringProp name="dbUrl">jdbc:postgresql://${dbHost}:${dbPort}/progressionviewstore</stringProp>
+        <stringProp name="driver">org.postgresql.Driver</stringProp>
+        <stringProp name="initQuery"></stringProp>
+        <boolProp name="keepAlive">true</boolProp>
+        <stringProp name="password">${dbPassword}</stringProp>
+        <stringProp name="poolMax">50</stringProp>
+        <boolProp name="preinit">false</boolProp>
+        <stringProp name="timeout">10000</stringProp>
+        <stringProp name="transactionIsolation">DEFAULT</stringProp>
+        <stringProp name="trimInterval">60000</stringProp>
+        <stringProp name="username">${dbUserName}</stringProp>
+      </JDBCDataSource>
+      <hashTree/>
+      <JDBCDataSource guiclass="TestBeanGUI" testclass="JDBCDataSource" testname="EventStoreJDBCConfig">
+        <boolProp name="autocommit">true</boolProp>
+        <stringProp name="checkQuery"></stringProp>
+        <stringProp name="connectionAge">5000</stringProp>
+        <stringProp name="connectionProperties"></stringProp>
+        <stringProp name="dataSource">progressioneventstore</stringProp>
+        <stringProp name="dbUrl">jdbc:postgresql://${dbHost}:${dbPort}/progressioneventstore</stringProp>
+        <stringProp name="driver">org.postgresql.Driver</stringProp>
+        <stringProp name="initQuery"></stringProp>
+        <boolProp name="keepAlive">true</boolProp>
+        <stringProp name="password">${dbPassword}</stringProp>
+        <stringProp name="poolMax">10</stringProp>
+        <boolProp name="preinit">false</boolProp>
+        <stringProp name="timeout">10000</stringProp>
+        <stringProp name="transactionIsolation">DEFAULT</stringProp>
+        <stringProp name="trimInterval">60000</stringProp>
+        <stringProp name="username">${dbUserName}</stringProp>
+      </JDBCDataSource>
+      <hashTree/>
+      <ConfigTestElement guiclass="HttpDefaultsGui" testclass="ConfigTestElement" testname="HTTP Request Defaults">
+        <stringProp name="HTTPSampler.domain">${hostName}</stringProp>
+        <stringProp name="HTTPSampler.port">${port}</stringProp>
+        <stringProp name="HTTPSampler.protocol">${protocol}</stringProp>
+        <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+          <collectionProp name="Arguments.arguments"/>
+        </elementProp>
+        <stringProp name="HTTPSampler.implementation">HttpClient4</stringProp>
+      </ConfigTestElement>
+      <hashTree/>
+      <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="User Header">
+        <collectionProp name="HeaderManager.headers">
+          <elementProp name="" elementType="Header">
+            <stringProp name="Header.name">CJSCPPUID</stringProp>
+            <stringProp name="Header.value">${userId}</stringProp>
+          </elementProp>
+        </collectionProp>
+      </HeaderManager>
+      <hashTree/>
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="setUp Thread Group">
+        <intProp name="ThreadGroup.num_threads">1</intProp>
+        <intProp name="ThreadGroup.ramp_time">1</intProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </SetupThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Initialise Shared Test State">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">// Shared by every thread: where the request files are, how to load one, and how to poll the viewstore.
+// The scenario samplers call the closures stored here so the polling and lag recording live in one place.
+import org.apache.jmeter.engine.util.CompoundVariable
+import org.apache.jmeter.protocol.jdbc.config.DataSourceElement
+import org.apache.jmeter.services.FileServer
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
+
+final File dataDirectory = new File(new File(FileServer.getFileServer().getBaseDir()).getParentFile(), 'data')
+props.put('DATA_DIR', dataDirectory.getAbsolutePath())
+new File(vars.get('resultDir')).mkdirs()
+log.info('DATA_DIR -> ' + dataDirectory.getAbsolutePath() + ', resultDir -> ' + vars.get('resultDir'))
+
+final def lagsByCheck = new ConcurrentHashMap()
+final def timeoutsByCheck = new ConcurrentHashMap()
+final def lagsSinceLastMetrics = new ConcurrentLinkedQueue()
+final def timeoutsSinceLastMetrics = new AtomicLong()
+props.put('viewstoreLagsByCheck', lagsByCheck)
+props.put('viewstoreTimeoutsByCheck', timeoutsByCheck)
+props.put('viewstoreLagsSinceLastMetrics', lagsSinceLastMetrics)
+props.put('viewstoreTimeoutsSinceLastMetrics', timeoutsSinceLastMetrics)
+
+// Reads a request from the data directory and replaces its ${...} references with the calling thread's variables
+props.put('loadRequest', { String fileName -&gt;
+    final File requestFile = new File(dataDirectory, fileName)
+    if (!requestFile.exists()) {
+        throw new FileNotFoundException('Request file not found: ' + requestFile.getAbsolutePath())
+    }
+    return new CompoundVariable(requestFile.getText('UTF-8')).execute()
+})
+
+// Borrows a connection for one query only: holding one through a whole poll (sleeps included) starves the shared pool
+final def queryFirstValue = { String sql, List parameters -&gt;
+    final def connection = DataSourceElement.getConnection('progressionviewstore')
+    try {
+        final def statement = connection.prepareStatement(sql)
+        try {
+            parameters.eachWithIndex { parameter, index -&gt; statement.setString(index + 1, parameter.toString()) }
+            final def resultSet = statement.executeQuery()
+            return resultSet.next() ? Optional.ofNullable(resultSet.getString(1)) : Optional.empty()
+        } finally {
+            statement.close()
+        }
+    } finally {
+        connection.close()
+    }
+}
+
+// Polls the viewstore until the query returns a row or pollerTimeout passes, and records how long after the command
+// was sent the row appeared (command to viewstore lag). Returns the first column of the first row, if any.
+props.put('pollViewstore', { def threadVariables, def sampleResult, String checkName, String sql, List parameters, long commandSentAt -&gt;
+    final long timeoutMillis = Long.parseLong(threadVariables.get('pollerTimeout').trim())
+    final long intervalMillis = Long.parseLong(threadVariables.get('pollInterval').trim())
+    final long pollStarted = System.currentTimeMillis()
+    Optional&lt;String&gt; value = queryFirstValue(sql, parameters)
+    while (!value.isPresent() &amp;&amp; System.currentTimeMillis() - pollStarted &lt; timeoutMillis) {
+        Thread.sleep(intervalMillis)
+        value = queryFirstValue(sql, parameters)
+    }
+    if (value.isPresent()) {
+        final long lagMillis = System.currentTimeMillis() - commandSentAt
+        lagsByCheck.computeIfAbsent(checkName, { new ConcurrentLinkedQueue() }).add(lagMillis)
+        lagsSinceLastMetrics.add(lagMillis)
+        sampleResult.setResponseMessage(checkName + ': in the viewstore ' + lagMillis + 'ms after the command was sent')
+    } else {
+        timeoutsByCheck.computeIfAbsent(checkName, { new AtomicLong() }).incrementAndGet()
+        timeoutsSinceLastMetrics.incrementAndGet()
+        sampleResult.setSuccessful(false)
+        sampleResult.setResponseCode('500')
+        sampleResult.setResponseMessage(checkName + ': not in the viewstore within ' + timeoutMillis + 'ms ' + parameters)
+        log.error(checkName + ': not in the viewstore within ' + timeoutMillis + 'ms ' + parameters)
+    }
+    return value
+})</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="WireMock: Reset">
+          <stringProp name="HTTPSampler.path">/__admin/reset</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">false</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+            <collectionProp name="Arguments.arguments"/>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="WireMock: Stub Outbound Calls">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">// Registers every stub in data/wiremock-stubs.json with WireMock's admin API. Each entry names a WireMock request
+// matcher and either a response body file (under data/stubs, taken from progression-integration-test) or an inline body.
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+final File dataDirectory = new File(props.get('DATA_DIR'))
+final def stubs = new JsonSlurper().parse(new File(dataDirectory, 'wiremock-stubs.json'))
+final String mappingsUrl = vars.get('protocol') + '://' + vars.get('hostName') + ':' + vars.get('port') + '/__admin/mappings'
+final def failures = []
+
+stubs.each { stub -&gt;
+    final def response = [status: stub.status ?: 200, headers: ['Content-Type': stub.contentType ?: 'application/json', 'CPPID': UUID.randomUUID().toString()]]
+    if (stub.bodyFile) {
+        String body = new File(dataDirectory, stub.bodyFile).getText('UTF-8')
+        (stub.replacements ?: [:]).each { placeholder, replacement -&gt; body = body.replace(placeholder, replacement) }
+        response.body = body
+    } else if (stub.body) {
+        response.body = stub.body instanceof String ? stub.body : JsonOutput.toJson(stub.body)
+    }
+    final def mapping = [name: stub.name, priority: stub.priority ?: 5, request: stub.request, response: response]
+
+    final def connection = new URL(mappingsUrl).openConnection()
+    connection.setRequestMethod('POST')
+    connection.setDoOutput(true)
+    connection.setRequestProperty('Content-Type', 'application/json')
+    connection.getOutputStream().withWriter('UTF-8') { it.write(JsonOutput.toJson(mapping)) }
+    final int status = connection.getResponseCode()
+    if (status != 201) {
+        failures.add(stub.name + ' -&gt; HTTP ' + status)
+    }
+    connection.disconnect()
+}
+
+log.info('WireMock stubs registered: ' + (stubs.size() - failures.size()) + ' of ' + stubs.size())
+SampleResult.setResponseMessage('WireMock stubs registered: ' + (stubs.size() - failures.size()) + ' of ' + stubs.size())
+if (!failures.isEmpty()) {
+    SampleResult.setSuccessful(false)
+    SampleResult.setResponseCode('500')
+    SampleResult.setResponseData(failures.join('\n'), 'UTF-8')
+    log.error('WireMock stubs not registered: ' + failures)
+}</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Init Custom Metrics File">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">// The first eight columns match hearing's custom-metrics.csv. The viewstore columns cover the polls that finished in
+// each interval: how many found their row, how many timed out, and the average and maximum command to viewstore lag.
+new File(vars.get('resultDir') + '/custom-metrics.csv').append('timestamp,eventLogCount,publishedEventCount,notLinked,' +
+        'sumPositionsEventListener,sumLatestKnownPositionEventListener,sumPositionsEventIndexer,sumLatestKnownPositionEventIndexer,' +
+        'erroredStreams,viewstorePolls,viewstorePollTimeouts,averageViewstoreLagMs,maxViewstoreLagMs\n')
+SampleResult.setIgnore()</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <ResultCollector guiclass="SimpleDataWriter" testclass="ResultCollector" testname="Setup Error Writer">
+          <boolProp name="ResultCollector.error_logging">true</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <threadName>true</threadName>
+              <dataType>true</dataType>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <responseData>false</responseData>
+              <samplerData>false</samplerData>
+              <xml>false</xml>
+              <fieldNames>true</fieldNames>
+              <responseHeaders>false</responseHeaders>
+              <requestHeaders>false</requestHeaders>
+              <responseDataOnError>false</responseDataOnError>
+              <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+              <assertionsResultsToSave>0</assertionsResultsToSave>
+              <bytes>true</bytes>
+              <sentBytes>true</sentBytes>
+              <url>true</url>
+              <threadCounts>true</threadCounts>
+              <idleTime>true</idleTime>
+              <connectTime>true</connectTime>
+            </value>
+          </objProp>
+          <stringProp name="filename">${resultDir}/errors.csv</stringProp>
+        </ResultCollector>
+        <hashTree/>
+      </hashTree>
+      <!-- Scenario 1: one case per iteration, then more events on its case stream and on the hearing streams progression
+           creates for it. A failed step skips the rest of the iteration, since later steps need its result. -->
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="CaseWithAddedAndUpdatedDefendantsAndHearingUpdates">
+        <stringProp name="ThreadGroup.num_threads">${numberOfThreads}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">${rampUpPeriod}</stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">startnextloop</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <stringProp name="LoopController.loops">${loopCount}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Initiate Court Proceedings">
+          <stringProp name="HTTPSampler.path">/progression-service/command/api/rest/progression/initiatecourtproceedings</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${requestBody}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Content Type">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">Content-Type</stringProp>
+                <stringProp name="Header.value">application/vnd.progression.initiate-court-proceedings+json</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="New Case Request">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">// A new case, defendant and offence per iteration, with a magistrates' hearing request listed two weeks ahead
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+final DateTimeFormatter utcTimestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
+final ZonedDateTime now = ZonedDateTime.now(ZoneOffset.UTC)
+vars.put('caseId', UUID.randomUUID().toString())
+vars.put('defendantId', UUID.randomUUID().toString())
+vars.put('offenceId', UUID.randomUUID().toString())
+vars.put('initialFeeId', UUID.randomUUID().toString())
+vars.put('contestedFeeId', UUID.randomUUID().toString())
+vars.put('caseUrn', UUID.randomUUID().toString().replace('-', '').substring(0, 8))
+vars.put('defendantDateOfBirth', LocalDate.now(ZoneOffset.UTC).minusYears(30).toString())
+vars.put('todayDate', LocalDate.now(ZoneOffset.UTC).toString())
+vars.put('nowUtc', utcTimestamp.format(now))
+vars.put('earliestStartDateTime', utcTimestamp.format(now.plusWeeks(1)))
+vars.put('listedStartDateTime', utcTimestamp.format(now.plusWeeks(2)))
+vars.put('requestBody', props.get('loadRequest').call('initiate-court-proceedings-request.json'))
+vars.put('commandSentAt', String.valueOf(System.currentTimeMillis()))
+vars.put('caseInitiatedAt', vars.get('commandSentAt'))</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+        </hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Poll Prosecution Case Created">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">props.get('pollViewstore').call(vars, SampleResult, 'prosecution case created',
+        'SELECT id::text FROM prosecution_case WHERE id = ?::uuid',
+        [vars.get('caseId')], Long.parseLong(vars.get('caseInitiatedAt')))</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Poll Hearing Created For Defendant">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">// The processor generates the hearing id; the listener links it to the case once the listing status is recorded
+final Optional&lt;String&gt; hearingId = props.get('pollViewstore').call(vars, SampleResult, 'hearing created for the defendant',
+        'SELECT hearing_id::text FROM case_defendant_hearing WHERE case_id = ?::uuid AND defendant_id = ?::uuid LIMIT 1',
+        [vars.get('caseId'), vars.get('defendantId')], Long.parseLong(vars.get('caseInitiatedAt')))
+hearingId.ifPresent { vars.put('hearingId', it) }</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait After Command">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">${waitAfterEachCommand}</stringProp>
+        </TestAction>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Add Defendants To Court Proceedings">
+          <stringProp name="HTTPSampler.path">/progression-service/command/api/rest/progression/adddefendantstocourtproceedings</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${requestBody}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Content Type">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">Content-Type</stringProp>
+                <stringProp name="Header.value">application/vnd.progression.add-defendants-to-court-proceedings+json</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Add Defendants Request">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">// A second defendant with a hearing request at a different court centre, so progression creates a new hearing for it
+vars.put('addedDefendantId', UUID.randomUUID().toString())
+vars.put('addedOffenceId', UUID.randomUUID().toString())
+vars.put('requestBody', props.get('loadRequest').call('add-defendants-to-court-proceedings-request.json'))
+vars.put('commandSentAt', String.valueOf(System.currentTimeMillis()))</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+        </hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Poll Added Defendant On Case">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">props.get('pollViewstore').call(vars, SampleResult, 'added defendant on the case',
+        'SELECT id::text FROM prosecution_case WHERE id = ?::uuid AND strpos(payload, ?) &gt; 0',
+        [vars.get('caseId'), vars.get('addedDefendantId')], Long.parseLong(vars.get('commandSentAt')))</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Poll Hearing Created For Added Defendant">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">props.get('pollViewstore').call(vars, SampleResult, 'hearing created for the added defendant',
+        'SELECT hearing_id::text FROM case_defendant_hearing WHERE case_id = ?::uuid AND defendant_id = ?::uuid LIMIT 1',
+        [vars.get('caseId'), vars.get('addedDefendantId')], Long.parseLong(vars.get('commandSentAt')))</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait After Command">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">${waitAfterEachCommand}</stringProp>
+        </TestAction>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Update Defendant">
+          <stringProp name="HTTPSampler.path">/progression-service/command/api/rest/progression/prosecutioncases/${caseId}/defendants/${defendantId}</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${requestBody}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Content Type">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">Content-Type</stringProp>
+                <stringProp name="Header.value">application/vnd.progression.update-defendant-for-prosecution-case+json</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Update Defendant Request">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">// A first name nobody else has, so the poll can tell when this update reached the case
+vars.put('updatedFirstName', 'Updated' + UUID.randomUUID().toString().replace('-', '').substring(0, 12))
+vars.put('requestBody', props.get('loadRequest').call('update-defendant-for-prosecution-case-request.json'))
+vars.put('commandSentAt', String.valueOf(System.currentTimeMillis()))</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+        </hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Poll Updated Defendant On Case">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">props.get('pollViewstore').call(vars, SampleResult, 'updated defendant on the case',
+        'SELECT id::text FROM prosecution_case WHERE id = ?::uuid AND strpos(payload, ?) &gt; 0',
+        [vars.get('caseId'), vars.get('updatedFirstName')], Long.parseLong(vars.get('commandSentAt')))</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait After Command">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">${waitAfterEachCommand}</stringProp>
+        </TestAction>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Add Hearing Defence Counsel">
+          <stringProp name="HTTPSampler.path">/progression-service/command/api/rest/progression/hearing/${hearingId}/defence-counsel</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${requestBody}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Content Type">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">Content-Type</stringProp>
+                <stringProp name="Header.value">application/vnd.progression.add-hearing-defence-counsel+json</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Add Hearing Defence Counsel Request">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">vars.put('defenceCounselId', UUID.randomUUID().toString())
+vars.put('requestBody', props.get('loadRequest').call('add-hearing-defence-counsel-request.json'))
+vars.put('commandSentAt', String.valueOf(System.currentTimeMillis()))</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+        </hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Poll Defence Counsel On Hearing">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">props.get('pollViewstore').call(vars, SampleResult, 'defence counsel on the hearing',
+        'SELECT hearing_id::text FROM hearing WHERE hearing_id = ?::uuid AND strpos(payload, ?) &gt; 0',
+        [vars.get('hearingId'), vars.get('defenceCounselId')], Long.parseLong(vars.get('commandSentAt')))</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait After Command">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">${waitAfterEachCommand}</stringProp>
+        </TestAction>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Update Hearing Offence Plea">
+          <stringProp name="HTTPSampler.path">/progression-service/command/api/rest/progression/hearing/${hearingId}/plea</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${requestBody}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Content Type">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">Content-Type</stringProp>
+                <stringProp name="Header.value">application/vnd.progression.update-hearing-offence-plea+json</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Update Hearing Offence Plea Request">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">// The plea is for the case's own offence (otherwise the hearing ignores it); its originating hearing id is unique
+// so the poll can tell when this plea reached the hearing
+vars.put('pleaOriginatingHearingId', UUID.randomUUID().toString())
+vars.put('requestBody', props.get('loadRequest').call('update-hearing-offence-plea-request.json'))
+vars.put('commandSentAt', String.valueOf(System.currentTimeMillis()))</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+        </hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Poll Plea On Hearing">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">props.get('pollViewstore').call(vars, SampleResult, 'plea on the hearing',
+        'SELECT hearing_id::text FROM hearing WHERE hearing_id = ?::uuid AND strpos(payload, ?) &gt; 0',
+        [vars.get('hearingId'), vars.get('pleaOriginatingHearingId')], Long.parseLong(vars.get('commandSentAt')))</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait After Command">
+          <intProp name="ActionProcessor.action">1</intProp>
+          <intProp name="ActionProcessor.target">0</intProp>
+          <stringProp name="ActionProcessor.duration">${waitAfterEachCommand}</stringProp>
+        </TestAction>
+        <hashTree/>
+        <ResultCollector guiclass="SimpleDataWriter" testclass="ResultCollector" testname="Error Writer">
+          <boolProp name="ResultCollector.error_logging">true</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <threadName>true</threadName>
+              <dataType>true</dataType>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <responseData>false</responseData>
+              <samplerData>false</samplerData>
+              <xml>false</xml>
+              <fieldNames>true</fieldNames>
+              <responseHeaders>false</responseHeaders>
+              <requestHeaders>false</requestHeaders>
+              <responseDataOnError>false</responseDataOnError>
+              <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+              <assertionsResultsToSave>0</assertionsResultsToSave>
+              <bytes>true</bytes>
+              <sentBytes>true</sentBytes>
+              <url>true</url>
+              <threadCounts>true</threadCounts>
+              <idleTime>true</idleTime>
+              <connectTime>true</connectTime>
+            </value>
+          </objProp>
+          <stringProp name="filename">${resultDir}/errors.csv</stringProp>
+        </ResultCollector>
+        <hashTree/>
+      </hashTree>
+      <!-- Scenario 2: one case per iteration, then several court documents for its defendant. Each document is its own
+           stream and also updates the case (CPS prosecutor), so the case stream gets a run of events too. -->
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="CaseWithCourtDocuments">
+        <stringProp name="ThreadGroup.num_threads">${numberOfThreads}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">${rampUpPeriod}</stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">startnextloop</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <stringProp name="LoopController.loops">${loopCount}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Initiate Court Proceedings">
+          <stringProp name="HTTPSampler.path">/progression-service/command/api/rest/progression/initiatecourtproceedings</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${requestBody}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Content Type">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">Content-Type</stringProp>
+                <stringProp name="Header.value">application/vnd.progression.initiate-court-proceedings+json</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="New Case Request">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">// A new case, defendant and offence per iteration, with a magistrates' hearing request listed two weeks ahead
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+final DateTimeFormatter utcTimestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
+final ZonedDateTime now = ZonedDateTime.now(ZoneOffset.UTC)
+vars.put('caseId', UUID.randomUUID().toString())
+vars.put('defendantId', UUID.randomUUID().toString())
+vars.put('offenceId', UUID.randomUUID().toString())
+vars.put('initialFeeId', UUID.randomUUID().toString())
+vars.put('contestedFeeId', UUID.randomUUID().toString())
+vars.put('caseUrn', UUID.randomUUID().toString().replace('-', '').substring(0, 8))
+vars.put('defendantDateOfBirth', LocalDate.now(ZoneOffset.UTC).minusYears(30).toString())
+vars.put('todayDate', LocalDate.now(ZoneOffset.UTC).toString())
+vars.put('nowUtc', utcTimestamp.format(now))
+vars.put('earliestStartDateTime', utcTimestamp.format(now.plusWeeks(1)))
+vars.put('listedStartDateTime', utcTimestamp.format(now.plusWeeks(2)))
+vars.put('requestBody', props.get('loadRequest').call('initiate-court-proceedings-request.json'))
+vars.put('commandSentAt', String.valueOf(System.currentTimeMillis()))
+vars.put('caseInitiatedAt', vars.get('commandSentAt'))</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+        </hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Poll Prosecution Case Created">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">props.get('pollViewstore').call(vars, SampleResult, 'prosecution case created',
+        'SELECT id::text FROM prosecution_case WHERE id = ?::uuid',
+        [vars.get('caseId')], Long.parseLong(vars.get('caseInitiatedAt')))</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <LoopController guiclass="LoopControlPanel" testclass="LoopController" testname="For Each Court Document">
+          <stringProp name="LoopController.loops">${courtDocumentsPerCase}</stringProp>
+          <boolProp name="LoopController.continue_forever">true</boolProp>
+        </LoopController>
+        <hashTree>
+          <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Wait After Command">
+            <intProp name="ActionProcessor.action">1</intProp>
+            <intProp name="ActionProcessor.target">0</intProp>
+            <stringProp name="ActionProcessor.duration">${waitAfterEachCommand}</stringProp>
+          </TestAction>
+          <hashTree/>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Add Court Document">
+            <stringProp name="HTTPSampler.path">/progression-service/command/api/rest/progression/courtdocument/${courtDocumentId}</stringProp>
+            <stringProp name="HTTPSampler.method">POST</stringProp>
+            <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+            <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+            <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+              <collectionProp name="Arguments.arguments">
+                <elementProp name="" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                  <stringProp name="Argument.value">${requestBody}</stringProp>
+                  <stringProp name="Argument.metadata">=</stringProp>
+                </elementProp>
+              </collectionProp>
+            </elementProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Content Type">
+              <collectionProp name="HeaderManager.headers">
+                <elementProp name="" elementType="Header">
+                  <stringProp name="Header.name">Content-Type</stringProp>
+                  <stringProp name="Header.value">application/vnd.progression.add-court-document+json</stringProp>
+                </elementProp>
+              </collectionProp>
+            </HeaderManager>
+            <hashTree/>
+            <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Add Court Document Request">
+              <stringProp name="scriptLanguage">groovy</stringProp>
+              <stringProp name="parameters"></stringProp>
+              <stringProp name="filename"></stringProp>
+              <stringProp name="cacheKey">true</stringProp>
+              <stringProp name="script">import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+vars.put('courtDocumentId', UUID.randomUUID().toString())
+vars.put('materialId', UUID.randomUUID().toString())
+vars.put('nowUtc', DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").format(ZonedDateTime.now(ZoneOffset.UTC)))
+vars.put('requestBody', props.get('loadRequest').call('add-court-document-request.json'))
+vars.put('commandSentAt', String.valueOf(System.currentTimeMillis()))</stringProp>
+            </JSR223PreProcessor>
+            <hashTree/>
+          </hashTree>
+          <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Poll Court Document Added">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">props.get('pollViewstore').call(vars, SampleResult, 'court document added',
+        'SELECT id::text FROM court_document WHERE id = ?::uuid',
+        [vars.get('courtDocumentId')], Long.parseLong(vars.get('commandSentAt')))</stringProp>
+          </JSR223Sampler>
+          <hashTree/>
+        </hashTree>
+        <ResultCollector guiclass="SimpleDataWriter" testclass="ResultCollector" testname="Error Writer">
+          <boolProp name="ResultCollector.error_logging">true</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <threadName>true</threadName>
+              <dataType>true</dataType>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <responseData>false</responseData>
+              <samplerData>false</samplerData>
+              <xml>false</xml>
+              <fieldNames>true</fieldNames>
+              <responseHeaders>false</responseHeaders>
+              <requestHeaders>false</requestHeaders>
+              <responseDataOnError>false</responseDataOnError>
+              <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+              <assertionsResultsToSave>0</assertionsResultsToSave>
+              <bytes>true</bytes>
+              <sentBytes>true</sentBytes>
+              <url>true</url>
+              <threadCounts>true</threadCounts>
+              <idleTime>true</idleTime>
+              <connectTime>true</connectTime>
+            </value>
+          </objProp>
+          <stringProp name="filename">${resultDir}/errors.csv</stringProp>
+        </ResultCollector>
+        <hashTree/>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Metrics Collection Thread Group">
+        <intProp name="ThreadGroup.num_threads">1</intProp>
+        <intProp name="ThreadGroup.ramp_time">1</intProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <intProp name="LoopController.loops">-1</intProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Collect Metrics">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">// Appends one row to custom-metrics.csv per metrics interval. Not a test sample, so it is left out of the results.
+import org.apache.jmeter.protocol.jdbc.config.DataSourceElement
+
+SampleResult.setIgnore()
+
+final def queryRows = { String dataSourceName, String sql -&gt;
+    final def connection = DataSourceElement.getConnection(dataSourceName)
+    try {
+        final def resultSet = connection.createStatement().executeQuery(sql)
+        final def metaData = resultSet.getMetaData()
+        final def rows = []
+        while (resultSet.next()) {
+            rows.add((1..metaData.getColumnCount()).collectEntries { [(metaData.getColumnLabel(it)): resultSet.getObject(it)] })
+        }
+        return rows
+    } finally {
+        connection.close()
+    }
+}
+
+// Keeps WireMock's request journal from growing for the whole run
+try {
+    final def connection = new URL(vars.get('protocol') + '://' + vars.get('hostName') + ':' + vars.get('port') + '/__admin/requests').openConnection()
+    connection.setRequestMethod('DELETE')
+    connection.getResponseCode()
+    connection.disconnect()
+} catch (Exception journalFailure) {
+    log.warn('Could not clear the WireMock request journal: ' + journalFailure.getMessage())
+}
+
+final def eventLog = queryRows('progressioneventstore', '''
+    SELECT count(*) AS event_log_count,
+           count(*) FILTER (WHERE is_published IS TRUE) AS published_events,
+           count(*) FILTER (WHERE event_number IS NULL) AS not_linked
+    FROM event_log''')[0]
+final def streamStatusByComponent = queryRows('progressionviewstore', '''
+    SELECT component,
+           coalesce(sum(position), 0) AS sum_position,
+           coalesce(sum(latest_known_position), 0) AS sum_latest_known_position,
+           count(*) FILTER (WHERE stream_error_id IS NOT NULL) AS errored_streams
+    FROM stream_status
+    GROUP BY component''').collectEntries { [(it.component): it] }
+final def listener = streamStatusByComponent.getOrDefault('EVENT_LISTENER', [sum_position: 0, sum_latest_known_position: 0, errored_streams: 0])
+final def indexer = streamStatusByComponent.getOrDefault('EVENT_INDEXER', [sum_position: 0, sum_latest_known_position: 0, errored_streams: 0])
+final long erroredStreams = streamStatusByComponent.values().sum { it.errored_streams as long } ?: 0L
+
+// Only this thread takes from the queue, so everything counted by size() is there to take
+final def lagsSinceLastMetrics = props.get('viewstoreLagsSinceLastMetrics')
+final int lagCount = lagsSinceLastMetrics.size()
+final List&lt;Long&gt; lags = (0..&lt;lagCount).collect { lagsSinceLastMetrics.poll() as long }
+final long timeouts = props.get('viewstoreTimeoutsSinceLastMetrics').getAndSet(0L)
+final long averageLag = lags.isEmpty() ? 0L : (lags.sum() as long).intdiv(lags.size())
+final long maxLag = lags.isEmpty() ? 0L : lags.max()
+
+final String row = [System.currentTimeMillis(), eventLog.event_log_count, eventLog.published_events, eventLog.not_linked,
+                    listener.sum_position, listener.sum_latest_known_position, indexer.sum_position, indexer.sum_latest_known_position,
+                    erroredStreams, lags.size(), timeouts, averageLag, maxLag].join(',')
+new File(vars.get('resultDir') + '/custom-metrics.csv').append(row + '\n')
+println('custom metrics: ' + row)</stringProp>
+        </JSR223Sampler>
+        <hashTree>
+          <ConstantTimer guiclass="ConstantTimerGui" testclass="ConstantTimer" testname="Metrics Interval">
+            <stringProp name="ConstantTimer.delay">${metricsIntervalInMs}</stringProp>
+          </ConstantTimer>
+          <hashTree/>
+        </hashTree>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="Check if the test is completed">
+          <stringProp name="IfController.condition">${__groovy((org.apache.jmeter.threads.JMeterContextService.getThreadCounts().activeThreads == 1 &amp;&amp; vars.getIteration() &gt; 1),)}</stringProp>
+          <boolProp name="IfController.evaluateAll">false</boolProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController>
+        <hashTree>
+          <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Terminate current thread">
+            <intProp name="ActionProcessor.action">2</intProp>
+            <intProp name="ActionProcessor.target">0</intProp>
+            <stringProp name="ActionProcessor.duration">0</stringProp>
+          </TestAction>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+      <PostThreadGroup guiclass="PostThreadGroupGui" testclass="PostThreadGroup" testname="tearDown Thread Group">
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+          <stringProp name="LoopController.loops">1</stringProp>
+        </elementProp>
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">1</stringProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.duration"></stringProp>
+        <stringProp name="ThreadGroup.delay"></stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+      </PostThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Command To Viewstore Lag Summary">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">// One line per poll step for the whole run: how many results reached the viewstore, how many timed out, and the
+// command to viewstore lag distribution. Goes to errors.csv (as this sample's message) and viewstore-lag.csv.
+final def lagsByCheck = props.get('viewstoreLagsByCheck')
+final def timeoutsByCheck = props.get('viewstoreTimeoutsByCheck')
+final def percentile = { List&lt;Long&gt; sortedLags, double fraction -&gt;
+    sortedLags.isEmpty() ? 0L : sortedLags[Math.max(0, (int) Math.ceil(fraction * sortedLags.size()) - 1)]
+}
+
+final def checkNames = ((lagsByCheck.keySet() + timeoutsByCheck.keySet()) as Set).sort()
+final def summaries = checkNames.collect { String checkName -&gt;
+    final List&lt;Long&gt; sortedLags = (lagsByCheck.getOrDefault(checkName, []) as List&lt;Long&gt;).sort()
+    final long timeouts = timeoutsByCheck.containsKey(checkName) ? timeoutsByCheck.get(checkName).get() : 0L
+    final long averageLag = sortedLags.isEmpty() ? 0L : (sortedLags.sum() as long).intdiv(sortedLags.size())
+    [checkName: checkName, found: sortedLags.size(), timedOut: timeouts, averageMs: averageLag,
+     medianMs: percentile(sortedLags, 0.5d), p95Ms: percentile(sortedLags, 0.95d), maxMs: sortedLags.isEmpty() ? 0L : sortedLags.last()]
+}
+
+final File lagFile = new File(vars.get('resultDir') + '/viewstore-lag.csv')
+lagFile.text = 'check,found,timedOut,averageMs,medianMs,p95Ms,maxMs\n' +
+        summaries.collect { [it.checkName, it.found, it.timedOut, it.averageMs, it.medianMs, it.p95Ms, it.maxMs].join(',') + '\n' }.join('')
+
+final String message = summaries.collect {
+    it.checkName + ': found ' + it.found + ' timed out ' + it.timedOut + ' lag ms average ' + it.averageMs + ' median ' + it.medianMs +
+            ' p95 ' + it.p95Ms + ' max ' + it.maxMs
+}.join(' | ')
+println('Command to viewstore lag: ' + message)
+log.info('Command to viewstore lag: ' + message)
+SampleResult.setResponseMessage(message)
+SampleResult.setResponseData(lagFile.text, 'UTF-8')</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="Stuck Streams">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script">// Counts stuck streams once the load has finished (as hearing's PEG-3764 check does).
+// A stream is stuck when its next event (stream_status.position + 1) is sitting in stream_buffer, the stream has
+// no stream error, and that stays the same for stuckStreamConfirmMs. A healthy listener drains that event within
+// the same delivery, so it should never stay. Waits up to stuckStreamSettleMs for the listener to catch up.
+import org.apache.jmeter.protocol.jdbc.config.DataSourceElement
+
+final String candidatesQuery = '''
+    SELECT s.stream_id::text AS stream_id, s.source, s.component, s.position
+    FROM stream_status s
+    JOIN stream_buffer b
+      ON b.stream_id = s.stream_id AND b.source = s.source AND b.component = s.component AND b.position = s.position + 1
+    WHERE s.stream_error_id IS NULL'''
+
+final String summaryQuery = '''
+    SELECT (SELECT count(*) FROM stream_buffer) AS buffered_events,
+           (SELECT count(*) FROM (SELECT DISTINCT stream_id, source, component FROM stream_buffer) streams) AS buffered_streams,
+           (SELECT count(*) FROM stream_status WHERE stream_error_id IS NOT NULL) AS errored_streams,
+           (SELECT coalesce(sum(coalesce(latest_known_position, position) - position), 0)
+              FROM stream_status WHERE component = 'EVENT_LISTENER') AS listener_backlog,
+           (SELECT setting FROM pg_settings WHERE name = 'max_connections') AS max_connections,
+           (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend') AS connections_in_use'''
+
+final def query = { String sql -&gt;
+    final def connection = DataSourceElement.getConnection('progressionviewstore')
+    try {
+        final def resultSet = connection.createStatement().executeQuery(sql)
+        final def metaData = resultSet.getMetaData()
+        final def rows = []
+        while (resultSet.next()) {
+            rows.add((1..metaData.getColumnCount()).collectEntries { [(metaData.getColumnLabel(it)): resultSet.getObject(it)] })
+        }
+        return rows
+    } finally {
+        connection.close()
+    }
+}
+
+final long settleMs = Long.parseLong(vars.get('stuckStreamSettleMs').trim())
+final long confirmMs = Long.parseLong(vars.get('stuckStreamConfirmMs').trim())
+final long checkIntervalMs = 15000L
+final long started = System.currentTimeMillis()
+final def firstSeen = [:]
+def candidates = [] as Set
+def stuck = [] as Set
+def summary = [:]
+
+while (true) {
+    final long now = System.currentTimeMillis()
+    candidates = query(candidatesQuery).collect { "${it.stream_id} ${it.source} ${it.component} position ${it.position}".toString() } as Set
+    firstSeen.keySet().retainAll(candidates)
+    candidates.each { firstSeen.putIfAbsent(it, now) }
+    stuck = candidates.findAll { now - firstSeen[it] &gt;= confirmMs } as Set
+    summary = query(summaryQuery)[0]
+    final boolean listenerCaughtUp = summary.listener_backlog.toString() == '0'
+    final boolean candidatesSettled = candidates.isEmpty() || stuck.size() == candidates.size()
+    log.info("Stuck stream check: candidates ${candidates.size()}, confirmed ${stuck.size()}, listener backlog ${summary.listener_backlog}")
+    if ((listenerCaughtUp &amp;&amp; candidatesSettled) || now - started &gt;= settleMs) {
+        break
+    }
+    Thread.sleep(checkIntervalMs)
+}
+
+final int unconfirmed = candidates.size() - stuck.size()
+final long waitedSeconds = (System.currentTimeMillis() - started).intdiv(1000)
+final String message = "stuck streams: ${stuck.size()}; next event buffered but not yet confirmed stuck: ${unconfirmed}; " +
+        "buffered events: ${summary.buffered_events} in ${summary.buffered_streams} streams; " +
+        "streams with a stream error: ${summary.errored_streams}; listener backlog: ${summary.listener_backlog}; waited ${waitedSeconds}s; " +
+        "postgres connections in use: ${summary.connections_in_use} of ${summary.max_connections}"
+println('Stuck stream check: ' + message)
+log.info('Stuck stream check: ' + message)
+
+SampleResult.setSuccessful(stuck.isEmpty())
+SampleResult.setResponseCode(stuck.isEmpty() ? '200' : '500')
+SampleResult.setResponseMessage(message)
+return stuck.sort().take(100).join('\n')</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+        <!-- Always records the tearDown samples, pass or fail, so their messages reach the published Errors.csv artifact -->
+        <ResultCollector guiclass="SimpleDataWriter" testclass="ResultCollector" testname="tearDown Writer">
+          <boolProp name="ResultCollector.error_logging">false</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <threadName>true</threadName>
+              <dataType>true</dataType>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <responseData>false</responseData>
+              <samplerData>false</samplerData>
+              <xml>false</xml>
+              <fieldNames>true</fieldNames>
+              <responseHeaders>false</responseHeaders>
+              <requestHeaders>false</requestHeaders>
+              <responseDataOnError>false</responseDataOnError>
+              <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+              <assertionsResultsToSave>0</assertionsResultsToSave>
+              <bytes>true</bytes>
+              <sentBytes>true</sentBytes>
+              <url>true</url>
+              <threadCounts>true</threadCounts>
+              <idleTime>true</idleTime>
+              <connectTime>true</connectTime>
+            </value>
+          </objProp>
+          <stringProp name="filename">${resultDir}/errors.csv</stringProp>
+        </ResultCollector>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
