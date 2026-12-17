@@ -12,7 +12,7 @@
     <groupId>uk.gov.moj.cpp.progression</groupId>
     <artifactId>progression-parent</artifactId>
     <!-- PEG-3778: test branch version, so this branch's WAR and image are not shared with main -->
-    <version>17.104.323-PEG-3778-SNAPSHOT</version>
+    <version>17.104.324-PEG-3778-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Progression services application</name>
