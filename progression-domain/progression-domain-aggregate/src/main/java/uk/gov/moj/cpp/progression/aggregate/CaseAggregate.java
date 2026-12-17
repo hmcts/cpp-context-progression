@@ -2,6 +2,7 @@ package uk.gov.moj.cpp.progression.aggregate;
 
 import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
+import static java.lang.Math.max;
 import static java.lang.String.format;
 import static java.time.ZonedDateTime.now;
 import static java.util.Arrays.asList;
@@ -46,6 +47,8 @@ import static uk.gov.justice.domain.aggregate.matcher.EventSwitcher.match;
 import static uk.gov.justice.domain.aggregate.matcher.EventSwitcher.otherwiseDoNothing;
 import static uk.gov.justice.domain.aggregate.matcher.EventSwitcher.when;
 import static uk.gov.justice.progression.courts.CaseRetentionLengthCalculated.caseRetentionLengthCalculated;
+import static uk.gov.justice.progression.courts.CourtOrderOffencesOrderIndexAssigned.courtOrderOffencesOrderIndexAssigned;
+import static uk.gov.justice.progression.courts.DefendantOffenceOrderIndexes.defendantOffenceOrderIndexes;
 import static uk.gov.justice.progression.courts.HearingEventLogsDocumentCreated.hearingEventLogsDocumentCreated;
 import static uk.gov.justice.progression.courts.RetentionPolicy.retentionPolicy;
 import static uk.gov.moj.cpp.progression.aggregate.rules.RetentionPolicyPriorityHelper.getRetentionPolicyByPriority;
@@ -200,8 +203,10 @@ import uk.gov.justice.progression.courts.CaseInsertedBdf;
 import uk.gov.justice.progression.courts.CaseInsertedBdfV2;
 import uk.gov.justice.progression.courts.CaseRetentionLengthCalculated;
 import uk.gov.justice.progression.courts.CaseStatusUpdatedBdf;
+import uk.gov.justice.progression.courts.CourtOrderOffencesOrderIndexAssigned;
 import uk.gov.justice.progression.courts.CustodyTimeLimitExtended;
 import uk.gov.justice.progression.courts.DefendantLegalaidStatusUpdatedV2;
+import uk.gov.justice.progression.courts.DefendantOffenceOrderIndexes;
 import uk.gov.justice.progression.courts.DefendantsAndListingHearingRequestsStored;
 import uk.gov.justice.progression.courts.HearingDeletedForProsecutionCase;
 import uk.gov.justice.progression.courts.HearingEventLogsDocumentCreated;
@@ -317,12 +322,13 @@ import org.slf4j.LoggerFactory;
 @SuppressWarnings({"squid:S3776", "squid:MethodCyclomaticComplexity", "squid:S1948", "squid:S3457", "squid:S1192", "squid:CallToDeprecatedMethod", "squid:S1188", "squid:S2384", "pmd:NullAssignment", "squid:S134", "squid:S1312", "squid:S1612", "pmd:NullAssignment"})
 public class CaseAggregate implements Aggregate {
 
-    private static final long serialVersionUID = -2092381865833271662L;
+    private static final long serialVersionUID = -2092381865833271663L;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter ZONE_DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm a");
     protected static final Logger LOGGER = LoggerFactory.getLogger(CaseAggregate.class);
+    private static final int CLONED_COURT_ORDER_OFFENCE_ORDER_INDEX_SEED = 499;
     private static final String CASE_STATUS_EJECTED = "EJECTED";
     private static final String LAA_WITHDRAW_STATUS_CODE = "WD";
     public static final String EMAIL_NOT_FOUND = "Email for the prosecutor not found!";
@@ -359,6 +365,8 @@ public class CaseAggregate implements Aggregate {
 
     //offence collections
     private final Map<UUID, List<uk.gov.justice.core.courts.Offence>> defendantCaseOffences = new HashMap<>();
+    // last order index assigned to a cloned court order offence of a breach application, keyed by defendant id of this case
+    private final Map<UUID, Integer> lastCourtOrderOffenceOrderIndexByDefendantId = new HashMap<>();
     private final Map<UUID, List<uk.gov.justice.core.courts.Offence>> offenceProceedingConcluded = new HashMap<>();
 
     private final Map<UUID, Map<UUID, uk.gov.justice.core.courts.Offence>> defendantOffencesResultedOffenceLevel = new HashMap<>();
@@ -564,6 +572,7 @@ public class CaseAggregate implements Aggregate {
                 when(DefendantCustodialEstablishmentRemoved.class).apply(e ->
                         this.defendantCustodialEstablishmentMap.remove(e.getDefendantId())
                 ),
+                when(CourtOrderOffencesOrderIndexAssigned.class).apply(this::onCourtOrderOffencesOrderIndexAssigned),
                 otherwiseDoNothing());
     }
 
@@ -4230,6 +4239,61 @@ public class CaseAggregate implements Aggregate {
 
     public Map<UUID, Map<UUID, Boolean>> getDefendantProceedingConcluded() {
         return Map.copyOf(defendantProceedingConcluded);
+    }
+
+    /**
+     * Numbers the cloned court order offences of a breach application that belong to this case.
+     * An offence not found on the case (or a case that does not exist) is skipped and keeps the order
+     * index the application was created with; the event is raised regardless, possibly with no
+     * order indexes, so the held application is never left waiting for this case.
+     */
+    public Stream<Object> assignCourtOrderOffencesOrderIndex(final UUID applicationId, final UUID hearingId, final UUID caseId, final List<UUID> offenceIds) {
+        final Map<UUID, Integer> lastOrderIndexByDefendantId = new HashMap<>();
+        final List<DefendantOffenceOrderIndexes> defendantOffenceOrderIndexes = new ArrayList<>();
+        for (final UUID offenceId : offenceIds) {
+            final Optional<UUID> defendantIdOfOffence = findDefendantIdByOffenceId(offenceId);
+            if (defendantIdOfOffence.isEmpty()) {
+                continue;
+            }
+            final UUID defendantId = defendantIdOfOffence.get();
+            final int orderIndex = lastOrderIndexByDefendantId.containsKey(defendantId)
+                    ? lastOrderIndexByDefendantId.get(defendantId) + 1
+                    : lastUsedCourtOrderOffenceOrderIndex(defendantId) + 1;
+            lastOrderIndexByDefendantId.put(defendantId, orderIndex);
+            defendantOffenceOrderIndexes.add(defendantOffenceOrderIndexes()
+                    .withDefendantId(defendantId)
+                    .withOffenceId(offenceId)
+                    .withOrderIndex(orderIndex)
+                    .build());
+        }
+        return apply(Stream.of(courtOrderOffencesOrderIndexAssigned()
+                .withApplicationId(applicationId)
+                .withHearingId(hearingId)
+                .withCaseId(caseId)
+                .withDefendantOffenceOrderIndexes(defendantOffenceOrderIndexes)
+                .build()));
+    }
+
+    private Optional<UUID> findDefendantIdByOffenceId(final UUID offenceId) {
+        return this.defendantCaseOffences.entrySet().stream()
+                .filter(entry -> entry.getValue().stream().anyMatch(offence -> offenceId.equals(offence.getId())))
+                .map(Map.Entry::getKey)
+                .findFirst();
+    }
+
+    private int lastUsedCourtOrderOffenceOrderIndex(final UUID defendantId) {
+        final int maxOrderIndexOfDefendantOffences = this.defendantCaseOffences.get(defendantId).stream()
+                .mapToInt(offence -> ofNullable(offence.getOrderIndex()).orElse(0))
+                .max()
+                .orElse(0);
+        final int clonedOrderIndex = ofNullable(this.lastCourtOrderOffenceOrderIndexByDefendantId.get(defendantId)).orElse(CLONED_COURT_ORDER_OFFENCE_ORDER_INDEX_SEED);
+        return max(maxOrderIndexOfDefendantOffences, clonedOrderIndex);
+    }
+
+    private void onCourtOrderOffencesOrderIndexAssigned(final CourtOrderOffencesOrderIndexAssigned courtOrderOffencesOrderIndexAssigned) {
+        courtOrderOffencesOrderIndexAssigned.getDefendantOffenceOrderIndexes().stream()
+                .collect(toMap(DefendantOffenceOrderIndexes::getDefendantId, DefendantOffenceOrderIndexes::getOrderIndex, Math::max))
+                .forEach(this.lastCourtOrderOffenceOrderIndexByDefendantId::put);
     }
 
     private static String getReference(final ProsecutionCase prosecutionCase) {

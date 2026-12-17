@@ -1,0 +1,15 @@
+{
+  "applicationId": "88cdf36e-93e4-41b0-8277-17d9dba7f06f",
+  "hearingId": "a09ac0cb-e3ab-422e-91d3-0a5b34f68ae8",
+  "caseId": "5b1f3a7e-2c4d-4e8f-9a0b-1c2d3e4f5a6b",
+  "offenceOrderIndexes": [
+    {
+      "offenceId": "3789ab16-0bb7-4ef1-87ef-c936bf0364f1",
+      "orderIndex": 500
+    },
+    {
+      "offenceId": "9b2b7f0e-2f7a-4d3c-9b1e-1b5c0b9f6a11",
+      "orderIndex": 501
+    }
+  ]
+}

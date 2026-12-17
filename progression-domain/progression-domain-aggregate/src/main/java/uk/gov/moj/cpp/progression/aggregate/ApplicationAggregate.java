@@ -27,6 +27,7 @@ import static uk.gov.justice.core.courts.CourtApplication.courtApplication;
 import static uk.gov.justice.core.courts.CourtApplicationCase.courtApplicationCase;
 import static uk.gov.justice.core.courts.CourtApplicationCreated.courtApplicationCreated;
 import static uk.gov.justice.core.courts.CourtApplicationParty.courtApplicationParty;
+import static uk.gov.justice.core.courts.CourtApplicationProceedingsInitiated.courtApplicationProceedingsInitiated;
 import static uk.gov.justice.core.courts.CourtApplicationSummonsApproved.courtApplicationSummonsApproved;
 import static uk.gov.justice.core.courts.CourtApplicationSummonsRejected.courtApplicationSummonsRejected;
 import static uk.gov.justice.core.courts.HearingResultedApplicationUpdated.hearingResultedApplicationUpdated;
@@ -37,6 +38,8 @@ import static uk.gov.justice.core.courts.RemoveDefendantCustodialEstablishmentRe
 import static uk.gov.justice.domain.aggregate.matcher.EventSwitcher.match;
 import static uk.gov.justice.domain.aggregate.matcher.EventSwitcher.otherwiseDoNothing;
 import static uk.gov.justice.domain.aggregate.matcher.EventSwitcher.when;
+import static uk.gov.justice.progression.courts.CourtApplicationOffencesOrderIndexReceived.courtApplicationOffencesOrderIndexReceived;
+import static uk.gov.justice.progression.courts.CourtApplicationProceedingsInitiationHeld.courtApplicationProceedingsInitiationHeld;
 import static uk.gov.justice.progression.courts.SendStatdecAppointmentLetter.sendStatdecAppointmentLetter;
 import static uk.gov.moj.cpp.progression.application.ApplicationCaseDefendantOrganisation.applicationCaseDefendantOrganisation;
 import static uk.gov.moj.cpp.progression.domain.aggregate.utils.CourtApplicationHelper.getCourtApplicationWithConvictionDate;
@@ -45,6 +48,8 @@ import static uk.gov.moj.cpp.progression.events.ApplicationLaaAssociated.applica
 import static uk.gov.moj.cpp.progression.events.CourtApplicationDocumentUpdated.courtApplicationDocumentUpdated;
 import static uk.gov.moj.cpp.progression.events.DefendantDefenceOrganisationAssociated.defendantDefenceOrganisationAssociated;
 import static uk.gov.moj.cpp.progression.events.DefendantDefenceOrganisationDisassociated.defendantDefenceOrganisationDisassociated;
+import static uk.gov.moj.cpp.progression.util.CourtApplicationOffenceOrderIndexHelper.toOrderIndexByOffenceId;
+import static uk.gov.moj.cpp.progression.util.CourtApplicationOffenceOrderIndexHelper.updateCourtOrderOffencesOrderIndex;
 import static uk.gov.moj.cpp.progression.util.ReportingRestrictionHelper.dedupAllReportingRestrictions;
 
 import uk.gov.justice.core.courts.Address;
@@ -120,7 +125,10 @@ import uk.gov.justice.core.courts.SummonsRejectedOutcome;
 import uk.gov.justice.core.courts.FinancialDataAdded;
 import uk.gov.justice.core.courts.Material;
 import uk.gov.justice.domain.aggregate.Aggregate;
+import uk.gov.justice.progression.courts.CourtApplicationOffencesOrderIndexReceived;
+import uk.gov.justice.progression.courts.CourtApplicationProceedingsInitiationHeld;
 import uk.gov.justice.progression.courts.HearingDeletedForCourtApplication;
+import uk.gov.justice.progression.courts.OffenceOrderIndexes;
 import uk.gov.moj.cpp.progression.application.ApplicationCaseDefendantOrganisation;
 import uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum;
 import uk.gov.moj.cpp.progression.domain.Notification;
@@ -145,6 +153,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -161,13 +170,17 @@ import org.slf4j.LoggerFactory;
 public class ApplicationAggregate implements Aggregate {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ApplicationAggregate.class);
-    private static final long serialVersionUID = 1331113876243908503L;
+    private static final long serialVersionUID = 1331113876243908504L;
     private static final String APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_CODE = "MC80527";
     private static final String APPEARANCE_TO_MAKE_STATUTORY_DECLARATION_CODE_SJP = "MC80528";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private ApplicationStatus applicationStatus = DRAFT;
     private boolean summonsPreviouslyApproved;
     private InitiateCourtApplicationProceedings initiateCourtApplicationProceedings;
+    // breach application proceedings held until the order indexes of their cloned court order offences are received
+    private CourtApplicationProceedingsInitiated heldCourtApplicationProceedingsInitiated;
+    private int expectedOrderIndexAssignments;
+    private final Map<UUID, List<OffenceOrderIndexes>> receivedOrderIndexesByCaseId = new LinkedHashMap<>();
     private CourtApplication courtApplication;
     private List<ApplicationCaseDefendantOrganisation> applicationCaseDefendantOrganisations = new ArrayList<>();
     private UUID boxHearingId;
@@ -182,10 +195,17 @@ public class ApplicationAggregate implements Aggregate {
     public Object apply(final Object event) {
         return match(event).with(
                 when(CourtApplicationProceedingsInitiated.class).apply(courtApplicationProceedingsInitiated -> {
+                    clearHeldProceedingsInitiation();
                     handleCourtApplicationProceedings(courtApplicationProceedingsInitiated);
                     setApplicationCaseDefendants(courtApplicationProceedingsInitiated.getCourtApplication());
                     setLaaReference(fetchLaaReferenceFromOffence(courtApplicationProceedingsInitiated.getCourtApplication()));
                 }),
+                when(CourtApplicationProceedingsInitiationHeld.class).apply(e -> {
+                    this.heldCourtApplicationProceedingsInitiated = toCourtApplicationProceedingsInitiated(e);
+                    this.expectedOrderIndexAssignments = e.getExpectedOrderIndexAssignments();
+                }),
+                when(CourtApplicationOffencesOrderIndexReceived.class).apply(e ->
+                        this.receivedOrderIndexesByCaseId.put(e.getCaseId(), e.getOffenceOrderIndexes())),
                 when(ApplicationReferredToCourt.class).apply(e -> this.applicationStatus = LISTED),
                 when(CourtApplicationCreated.class).apply(e -> {
                     this.applicationStatus = DRAFT;
@@ -602,7 +622,7 @@ public class ApplicationAggregate implements Aggregate {
                                                               final boolean applicationCreatedForSJPCase,
                                                               final ProsecutionCase courtApplicationCase) {
         LOGGER.debug("Initiated Court Application Proceedings");
-        if (isNull(this.courtApplication)) {
+        if (isNull(this.courtApplication) && isNull(this.heldCourtApplicationProceedingsInitiated)) {
             CourtApplication updatedCourtApplication = updateCourtApplicationReference(initiateCourtApplicationProceedings.getCourtApplication());
             if (toBoolean(initiateCourtApplicationProceedings.getSummonsApprovalRequired()) && nonNull(initiateCourtApplicationProceedings.getCourtHearing())) {
                 updatedCourtApplication = updateCourtApplicationWithFutureSummonsHearing(updatedCourtApplication, initiateCourtApplicationProceedings.getCourtHearing());
@@ -615,8 +635,8 @@ public class ApplicationAggregate implements Aggregate {
                 }
                 updatedCourtApplication = updateCourtApplicatonWithFeeType(updatedCourtApplication, isCivil);
             }
-            return apply(
-                    Stream.of(CourtApplicationProceedingsInitiated.courtApplicationProceedingsInitiated()
+            final CourtApplicationProceedingsInitiated courtApplicationProceedingsInitiated =
+                    courtApplicationProceedingsInitiated()
                             .withCourtApplication(updatedCourtApplication)
                             .withCourtHearing(initiateCourtApplicationProceedings.getCourtHearing())
                             .withBoxHearing(initiateCourtApplicationProceedings.getBoxHearing())
@@ -627,11 +647,102 @@ public class ApplicationAggregate implements Aggregate {
                             .withOldApplicationId(initiateCourtApplicationProceedings.getOldApplicationId())
                             .withIsWelshTranslationRequired(initiateCourtApplicationProceedings.getIsWelshTranslationRequired())
                             .withIssueDate(initiateCourtApplicationProceedings.getIssueDate())
-                            .build()));
+                            .build();
+            return apply(Stream.of(initiateOrHold(courtApplicationProceedingsInitiated, initiateCourtApplicationProceedings.getExpectedOrderIndexAssignments())));
         } else {
             LOGGER.debug("Initiated Court Application Event not raised as it is a duplicate request");
             return ignoreApplicationProceedings(initiateCourtApplicationProceedings);
         }
+    }
+
+    /**
+     * A breach application created from Manage Hearing numbers its cloned court order offences on
+     * their prosecution cases. Its proceedings are held until every case has returned the order
+     * indexes, so the application is initiated with the final numbering. Any other application
+     * (no expected assignments) is initiated straight away, exactly as before.
+     */
+    private Object initiateOrHold(final CourtApplicationProceedingsInitiated courtApplicationProceedingsInitiated, final Integer expectedAssignments) {
+        if (isNull(expectedAssignments) || expectedAssignments <= 0) {
+            return courtApplicationProceedingsInitiated;
+        }
+        if (this.receivedOrderIndexesByCaseId.size() >= expectedAssignments) {
+            return withReceivedOrderIndexes(courtApplicationProceedingsInitiated, this.receivedOrderIndexesByCaseId.values());
+        }
+        return courtApplicationProceedingsInitiationHeld()
+                .withApplicationId(courtApplicationProceedingsInitiated.getCourtApplication().getId())
+                .withExpectedOrderIndexAssignments(expectedAssignments)
+                .withCourtApplication(courtApplicationProceedingsInitiated.getCourtApplication())
+                .withBoxHearing(courtApplicationProceedingsInitiated.getBoxHearing())
+                .withCourtHearing(courtApplicationProceedingsInitiated.getCourtHearing())
+                .withSummonsApprovalRequired(courtApplicationProceedingsInitiated.getSummonsApprovalRequired())
+                .withApplicationReferredToNewHearing(courtApplicationProceedingsInitiated.getApplicationReferredToNewHearing())
+                .withIsSJP(courtApplicationProceedingsInitiated.getIsSJP())
+                .withIsAmended(courtApplicationProceedingsInitiated.getIsAmended())
+                .withOldApplicationId(courtApplicationProceedingsInitiated.getOldApplicationId())
+                .withIsWelshTranslationRequired(courtApplicationProceedingsInitiated.getIsWelshTranslationRequired())
+                .withIssueDate(courtApplicationProceedingsInitiated.getIssueDate())
+                .build();
+    }
+
+    private static CourtApplicationProceedingsInitiated toCourtApplicationProceedingsInitiated(final CourtApplicationProceedingsInitiationHeld held) {
+        return courtApplicationProceedingsInitiated()
+                .withCourtApplication(held.getCourtApplication())
+                .withBoxHearing(held.getBoxHearing())
+                .withCourtHearing(held.getCourtHearing())
+                .withSummonsApprovalRequired(held.getSummonsApprovalRequired())
+                .withApplicationReferredToNewHearing(held.getApplicationReferredToNewHearing())
+                .withIsSJP(held.getIsSJP())
+                .withIsAmended(held.getIsAmended())
+                .withOldApplicationId(held.getOldApplicationId())
+                .withIsWelshTranslationRequired(held.getIsWelshTranslationRequired())
+                .withIssueDate(held.getIssueDate())
+                .build();
+    }
+
+    /**
+     * Records the order indexes one prosecution case assigned to the cloned court order offences and,
+     * once every expected case has answered, releases the held proceedings with the final numbering.
+     * Late or repeated answers change nothing.
+     */
+    public Stream<Object> updateCourtApplicationOffencesOrderIndex(final UUID applicationId, final UUID hearingId, final UUID caseId,
+                                                                   final List<OffenceOrderIndexes> offenceOrderIndexes) {
+        if (nonNull(this.courtApplication) || this.receivedOrderIndexesByCaseId.containsKey(caseId)) {
+            return Stream.empty();
+        }
+        final Stream.Builder<Object> events = builder();
+        events.add(courtApplicationOffencesOrderIndexReceived()
+                .withApplicationId(applicationId)
+                .withHearingId(hearingId)
+                .withCaseId(caseId)
+                .withOffenceOrderIndexes(offenceOrderIndexes)
+                .build());
+        if (nonNull(this.heldCourtApplicationProceedingsInitiated)
+                && this.receivedOrderIndexesByCaseId.size() + 1 >= this.expectedOrderIndexAssignments) {
+            final List<List<OffenceOrderIndexes>> allOrderIndexes = new ArrayList<>(this.receivedOrderIndexesByCaseId.values());
+            allOrderIndexes.add(offenceOrderIndexes);
+            events.add(withReceivedOrderIndexes(this.heldCourtApplicationProceedingsInitiated, allOrderIndexes));
+        }
+        return apply(events.build());
+    }
+
+    /**
+     * Once the proceedings are initiated the held event and the received order indexes are no longer
+     * needed: later answers are ignored because the court application exists.
+     */
+    private void clearHeldProceedingsInitiation() {
+        this.heldCourtApplicationProceedingsInitiated = null;
+        this.expectedOrderIndexAssignments = 0;
+        this.receivedOrderIndexesByCaseId.clear();
+    }
+
+    private static CourtApplicationProceedingsInitiated withReceivedOrderIndexes(final CourtApplicationProceedingsInitiated courtApplicationProceedingsInitiated,
+                                                                                 final Collection<List<OffenceOrderIndexes>> receivedOrderIndexes) {
+        final Map<UUID, Integer> orderIndexByOffenceId = new HashMap<>();
+        receivedOrderIndexes.forEach(offenceOrderIndexes -> orderIndexByOffenceId.putAll(toOrderIndexByOffenceId(offenceOrderIndexes)));
+        return courtApplicationProceedingsInitiated()
+                .withValuesFrom(courtApplicationProceedingsInitiated)
+                .withCourtApplication(updateCourtOrderOffencesOrderIndex(courtApplicationProceedingsInitiated.getCourtApplication(), orderIndexByOffenceId))
+                .build();
     }
 
     private CourtApplication updateCourtApplicatonWithFeeType(final CourtApplication courtApplication, final Boolean isCivil) {

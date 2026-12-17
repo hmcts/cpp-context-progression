@@ -329,6 +329,9 @@ subscriptions_descriptor:
         - name: progression.event.breach-application-creation-requested
           schema_uri: http://justice.gov.uk/core/courts/breach-application-creation-requested.json
 
+        - name: progression.event.court-order-offences-order-index-assigned
+          schema_uri: http://justice.gov.uk/progression/courts/court-order-offences-order-index-assigned.json
+
         - name: progression.event.initiate-court-hearing-after-summons-approved
           schema_uri: http://justice.gov.uk/progression/courts/initiate-court-hearing-after-summons-approved.json
 

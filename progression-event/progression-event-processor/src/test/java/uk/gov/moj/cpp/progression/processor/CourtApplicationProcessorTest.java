@@ -3,10 +3,13 @@ package uk.gov.moj.cpp.progression.processor;
 import static com.google.common.io.Resources.getResource;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.*;
 import static java.nio.charset.Charset.defaultCharset;
+import static java.util.Arrays.asList;
+import static java.util.Collections.emptyList;
 import static java.time.LocalDate.of;
 import static java.util.Collections.singletonList;
 import static java.util.UUID.fromString;
 import static java.util.UUID.randomUUID;
+import static uk.gov.justice.core.courts.CourtOrderOffence.courtOrderOffence;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.apache.commons.lang3.RandomStringUtils.randomAlphabetic;
@@ -91,6 +94,7 @@ import uk.gov.justice.core.courts.CourtApplicationSummonsApproved;
 import uk.gov.justice.core.courts.CourtApplicationSummonsRejected;
 import uk.gov.justice.core.courts.CourtApplicationType;
 import uk.gov.justice.core.courts.CourtOrder;
+import uk.gov.justice.core.courts.CourtOrderOffence;
 import uk.gov.justice.core.courts.CreateHearingApplicationRequest;
 import uk.gov.justice.core.courts.CustodialEstablishment;
 import uk.gov.justice.core.courts.DefendantCase;
@@ -2351,6 +2355,57 @@ public class CourtApplicationProcessorTest {
     }
 
     @Test
+    public void shouldNotSendCommandsWhenBreachHearingIsNotFound() {
+        final UUID hearingId = randomUUID();
+        final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
+                .withHearingId(hearingId)
+                .withMasterDefendantId(randomUUID())
+                .withBreachedApplications(breachedApplications().withCourtOrder(courtOrderWithOffence(randomUUID(), randomUUID())).build())
+                .build();
+        final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.breach-application-creation-requested"),
+                objectToJsonObjectConverter.convert(breachApplicationCreationRequested));
+        when(progressionService.getHearing(any(JsonEnvelope.class), eq(hearingId.toString()))).thenReturn(Optional.empty());
+
+        courtApplicationProcessor.processBreachApplicationCreationRequested(event);
+
+        verify(sender, never()).send(any());
+    }
+
+    @Test
+    public void shouldNotSendCommandsWhenBreachDefendantIsNotOnAnyCaseOfHearing() {
+        final UUID hearingId = randomUUID();
+        final UUID caseId = randomUUID();
+        final Hearing hearing = hearing()
+                .withId(hearingId)
+                .withProsecutionCases(singletonList(prosecutionCase()
+                        .withId(caseId)
+                        .withDefendants(singletonList(defendant()
+                                .withId(randomUUID())
+                                .withProsecutionCaseId(caseId)
+                                .withMasterDefendantId(randomUUID())
+                                .build()))
+                        .withProsecutionCaseIdentifier(prosecutionCaseIdentifier()
+                                .withProsecutionAuthorityCode(STRING.next())
+                                .withProsecutionAuthorityId(randomUUID())
+                                .build())
+                        .build()))
+                .build();
+        final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
+                .withHearingId(hearingId)
+                .withMasterDefendantId(randomUUID())
+                .withBreachedApplications(breachedApplications().withCourtOrder(courtOrderWithOffence(caseId, randomUUID())).build())
+                .build();
+        final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.breach-application-creation-requested"),
+                objectToJsonObjectConverter.convert(breachApplicationCreationRequested));
+        final JsonObject hearingResponse = createObjectBuilder().add("hearing", objectToJsonObjectConverter.convert(hearing)).build();
+        when(progressionService.getHearing(any(JsonEnvelope.class), eq(hearingId.toString()))).thenReturn(Optional.of(hearingResponse));
+
+        courtApplicationProcessor.processBreachApplicationCreationRequested(event);
+
+        verify(sender, never()).send(any());
+    }
+
+    @Test
     public void shouldProcessHearingBreachedApplicationAdded() {
         final MetadataBuilder metadataBuilder = getMetadata("progression.event.breach-application-creation-requested");
         final UUID hearingId = UUID.fromString("d89679d9-4179-4783-9646-5036a420caca");
@@ -2383,7 +2438,7 @@ public class CourtApplicationProcessorTest {
                 .build();
         final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(breachedApplications().withApplicationType(courtApplicationType()
+                .withBreachedApplications(breachedApplications().withCourtOrder(courtOrderWithOffence(caseId, offenceId)).withApplicationType(courtApplicationType()
                         .withBreachType(COMMISSION_OF_NEW_OFFENCE_BREACH).build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
@@ -2398,8 +2453,10 @@ public class CourtApplicationProcessorTest {
         courtApplicationProcessor.processBreachApplicationCreationRequested(event);
 
         final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
-        verify(sender).send(captor.capture());
-        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getValue().payload());
+        verify(sender, times(2)).send(captor.capture());
+        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getAllValues().get(0).payload());
+        assertThat(actual.getInt("expectedOrderIndexAssignments"), is(1));
+        verifyAssignCourtOrderOffencesOrderIndexSent(captor.getAllValues().get(1), hearingId, caseId, offenceId);
         assertThat(actual.getJsonObject("courtApplication"), Matchers.notNullValue());
         assertThat(actual.getJsonObject("courtApplication").getJsonArray("respondents").getJsonObject(0).getJsonObject("masterDefendant").getJsonArray("defendantCase").getJsonObject(0), Matchers.notNullValue());
         assertThat(actual.getJsonObject("courtHearing"), Matchers.notNullValue());
@@ -2484,8 +2541,12 @@ public class CourtApplicationProcessorTest {
 
         final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
         verify(sender, atLeast(1)).send(captor.capture());
-        final Envelope<?> command = captor.getValue();
-        assertThat(command.metadata().name(), is("progression.command.initiate-court-proceedings-for-application"));
+        // the initiate command is followed by an assign-court-order-offences-order-index command per case,
+        // and the sender mock accumulates across calls within a test: take the latest initiate command
+        final Envelope<?> command = captor.getAllValues().stream()
+                .filter(envelope -> "progression.command.initiate-court-proceedings-for-application".equals(envelope.metadata().name()))
+                .reduce((first, second) -> second)
+                .orElseThrow(() -> new AssertionError("progression.command.initiate-court-proceedings-for-application was not sent"));
         return objectToJsonObjectConverter.convert(command.payload());
     }
 
@@ -2794,7 +2855,7 @@ public class CourtApplicationProcessorTest {
                 .build();
         final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(breachedApplications()
+                .withBreachedApplications(breachedApplications().withCourtOrder(courtOrderWithOffence(caseId, offenceId))
                         .withApplicationType(courtApplicationType().build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
@@ -2808,10 +2869,97 @@ public class CourtApplicationProcessorTest {
         courtApplicationProcessor.processBreachApplicationCreationRequested(event);
 
         final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
-        verify(sender).send(captor.capture());
-        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getValue().payload());
+        verify(sender, times(2)).send(captor.capture());
+        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getAllValues().get(0).payload());
+        assertThat(actual.getInt("expectedOrderIndexAssignments"), is(1));
+        verifyAssignCourtOrderOffencesOrderIndexSent(captor.getAllValues().get(1), hearingId, caseId, offenceId);
         assertThat(actual.getJsonObject("courtApplication").getJsonArray("courtApplicationCases")
                 .getJsonObject(0).getJsonArray("offences"), is(Matchers.nullValue()));
+    }
+
+    @Test
+    public void shouldExpectOneOrderIndexAssignmentPerCaseOfCourtOrderOffences() {
+        final UUID hearingId = randomUUID();
+        final UUID masterDefendantId = randomUUID();
+        final UUID caseId = randomUUID();
+        final UUID otherCaseId = randomUUID();
+        final UUID firstOffenceId = randomUUID();
+        final UUID secondOffenceId = randomUUID();
+        final UUID otherCaseOffenceId = randomUUID();
+        final CourtOrder courtOrder = courtOrder()
+                .withCourtOrderOffences(asList(
+                        caseCourtOrderOffence(caseId, firstOffenceId),
+                        caseCourtOrderOffence(otherCaseId, otherCaseOffenceId),
+                        caseCourtOrderOffence(caseId, secondOffenceId)))
+                .build();
+
+        final List<Envelope> sent = processBreachApplicationCreationRequested(hearingId, masterDefendantId, caseId, courtOrder, 3);
+
+        final JsonObject initiate = objectToJsonObjectConverter.convert(sent.get(0).payload());
+        assertThat(sent.get(0).metadata().name(), is("progression.command.initiate-court-proceedings-for-application"));
+        assertThat(initiate.getInt("expectedOrderIndexAssignments"), is(2));
+        final JsonObject firstAssign = objectToJsonObjectConverter.convert(sent.get(1).payload());
+        assertThat(firstAssign.getString("caseId"), is(caseId.toString()));
+        assertThat(firstAssign.getJsonArray("offenceIds").getString(0), is(firstOffenceId.toString()));
+        assertThat(firstAssign.getJsonArray("offenceIds").getString(1), is(secondOffenceId.toString()));
+        verifyAssignCourtOrderOffencesOrderIndexSent(sent.get(2), hearingId, otherCaseId, otherCaseOffenceId);
+    }
+
+    @Test
+    public void shouldExpectNoOrderIndexAssignmentWhenCourtOrderHasNoOffences() {
+        final UUID hearingId = randomUUID();
+        final UUID caseId = randomUUID();
+        final CourtOrder courtOrder = courtOrder().withCourtOrderOffences(emptyList()).build();
+
+        final List<Envelope> sent = processBreachApplicationCreationRequested(hearingId, randomUUID(), caseId, courtOrder, 1);
+
+        final JsonObject initiate = objectToJsonObjectConverter.convert(sent.get(0).payload());
+        assertThat(initiate.getInt("expectedOrderIndexAssignments"), is(0));
+    }
+
+    private List<Envelope> processBreachApplicationCreationRequested(final UUID hearingId, final UUID masterDefendantId, final UUID caseId,
+                                                                     final CourtOrder courtOrder, final int expectedSends) {
+        final Hearing hearing = hearing()
+                .withId(hearingId)
+                .withProsecutionCases(singletonList(prosecutionCase()
+                        .withId(caseId)
+                        .withCaseStatus("ACTIVE")
+                        .withDefendants(singletonList(defendant()
+                                .withId(masterDefendantId)
+                                .withProsecutionCaseId(caseId)
+                                .withMasterDefendantId(masterDefendantId)
+                                .build()))
+                        .withProsecutionCaseIdentifier(prosecutionCaseIdentifier()
+                                .withProsecutionAuthorityCode(STRING.next())
+                                .withProsecutionAuthorityId(randomUUID())
+                                .withProsecutionAuthorityReference(STRING.next())
+                                .build())
+                        .build()))
+                .build();
+        final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
+                .withHearingId(hearingId)
+                .withBreachedApplications(breachedApplications().withId(randomUUID()).withCourtOrder(courtOrder)
+                        .withApplicationType(courtApplicationType().build()).build())
+                .withMasterDefendantId(masterDefendantId)
+                .build();
+        final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.breach-application-creation-requested"),
+                objectToJsonObjectConverter.convert(breachApplicationCreationRequested));
+        final JsonObject jsonObjectHearing = createObjectBuilder().add("hearing", objectToJsonObjectConverter.convert(hearing)).build();
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), BreachApplicationCreationRequested.class)).thenReturn(breachApplicationCreationRequested);
+        when(progressionService.getHearing(any(JsonEnvelope.class), any(String.class))).thenReturn(Optional.of(jsonObjectHearing));
+
+        courtApplicationProcessor.processBreachApplicationCreationRequested(event);
+
+        final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
+        verify(sender, times(expectedSends)).send(captor.capture());
+        return captor.getAllValues();
+    }
+
+    private static CourtOrderOffence caseCourtOrderOffence(final UUID caseId, final UUID offenceId) {
+        return courtOrderOffence()
+                .withProsecutionCaseId(caseId)
+                .withOffence(offence().withId(offenceId).build())
+                .build();
     }
 
     @Test
@@ -2841,7 +2989,7 @@ public class CourtApplicationProcessorTest {
                 .build();
         final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(breachedApplications()
+                .withBreachedApplications(breachedApplications().withCourtOrder(courtOrderWithOffence(caseId, offenceId))
                         .withApplicationType(courtApplicationType().build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
@@ -2855,8 +3003,10 @@ public class CourtApplicationProcessorTest {
         courtApplicationProcessor.processBreachApplicationCreationRequested(event);
 
         final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
-        verify(sender).send(captor.capture());
-        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getValue().payload());
+        verify(sender, times(2)).send(captor.capture());
+        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getAllValues().get(0).payload());
+        assertThat(actual.getInt("expectedOrderIndexAssignments"), is(1));
+        verifyAssignCourtOrderOffencesOrderIndexSent(captor.getAllValues().get(1), hearingId, caseId, offenceId);
         assertThat(actual.getJsonObject("courtApplication").getJsonArray("courtApplicationCases")
                 .getJsonObject(0).getJsonArray("offences"), is(Matchers.nullValue()));
     }
@@ -2888,7 +3038,7 @@ public class CourtApplicationProcessorTest {
                 .build();
         final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(breachedApplications()
+                .withBreachedApplications(breachedApplications().withCourtOrder(courtOrderWithOffence(caseId, offenceId))
                         .withApplicationType(courtApplicationType().build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
@@ -2902,8 +3052,10 @@ public class CourtApplicationProcessorTest {
         courtApplicationProcessor.processBreachApplicationCreationRequested(event);
 
         final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
-        verify(sender).send(captor.capture());
-        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getValue().payload());
+        verify(sender, times(2)).send(captor.capture());
+        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getAllValues().get(0).payload());
+        assertThat(actual.getInt("expectedOrderIndexAssignments"), is(1));
+        verifyAssignCourtOrderOffencesOrderIndexSent(captor.getAllValues().get(1), hearingId, caseId, offenceId);
         assertThat(actual.getJsonObject("courtApplication").getJsonArray("courtApplicationCases")
                 .getJsonObject(0).getJsonArray("offences"), is(Matchers.nullValue()));
     }
@@ -2914,6 +3066,7 @@ public class CourtApplicationProcessorTest {
         final UUID hearingId = randomUUID();
         final UUID masterDefendantId = randomUUID();
         final UUID caseId = randomUUID();
+        final UUID offenceId = randomUUID();
         final Hearing hearing = hearing()
                 .withId(hearingId)
                 .withProsecutionCases(singletonList(prosecutionCase()
@@ -2933,7 +3086,7 @@ public class CourtApplicationProcessorTest {
                 .build();
         final BreachApplicationCreationRequested breachApplicationCreationRequested = breachApplicationCreationRequested()
                 .withHearingId(hearingId)
-                .withBreachedApplications(breachedApplications()
+                .withBreachedApplications(breachedApplications().withCourtOrder(courtOrderWithOffence(caseId, offenceId))
                         .withApplicationType(courtApplicationType().build()).build())
                 .withMasterDefendantId(masterDefendantId)
                 .build();
@@ -2947,8 +3100,10 @@ public class CourtApplicationProcessorTest {
         courtApplicationProcessor.processBreachApplicationCreationRequested(event);
 
         final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
-        verify(sender).send(captor.capture());
-        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getValue().payload());
+        verify(sender, times(2)).send(captor.capture());
+        final JsonObject actual = objectToJsonObjectConverter.convert(captor.getAllValues().get(0).payload());
+        assertThat(actual.getInt("expectedOrderIndexAssignments"), is(1));
+        verifyAssignCourtOrderOffencesOrderIndexSent(captor.getAllValues().get(1), hearingId, caseId, offenceId);
         assertThat(actual.getJsonObject("courtApplication").getJsonArray("courtApplicationCases")
                 .getJsonObject(0).getString("caseStatus"), is("ACTIVE"));
     }
@@ -3043,5 +3198,23 @@ public class CourtApplicationProcessorTest {
                 .withId(randomUUID())
                 .withName(eventName)
                 .withUserId(randomUUID().toString());
+    }
+
+    private static CourtOrder courtOrderWithOffence(final UUID caseId, final UUID offenceId) {
+        return courtOrder()
+                .withCourtOrderOffences(singletonList(courtOrderOffence()
+                        .withProsecutionCaseId(caseId)
+                        .withOffence(offence().withId(offenceId).build())
+                        .build()))
+                .build();
+    }
+
+    private void verifyAssignCourtOrderOffencesOrderIndexSent(final Envelope envelope, final UUID hearingId, final UUID caseId, final UUID offenceId) {
+        assertThat(envelope.metadata().name(), is("progression.command.assign-court-order-offences-order-index"));
+        final JsonObject payload = objectToJsonObjectConverter.convert(envelope.payload());
+        assertThat(payload.getString("hearingId"), is(hearingId.toString()));
+        assertThat(payload.getString("caseId"), is(caseId.toString()));
+        assertThat(payload.getJsonArray("offenceIds").size(), is(1));
+        assertThat(payload.getJsonArray("offenceIds").getString(0), is(offenceId.toString()));
     }
 }

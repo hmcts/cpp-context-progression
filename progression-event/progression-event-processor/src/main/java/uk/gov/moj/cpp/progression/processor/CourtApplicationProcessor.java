@@ -11,7 +11,10 @@ import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 import static java.util.UUID.fromString;
 import static java.util.UUID.randomUUID;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
+import static uk.gov.justice.progression.courts.AssignCourtOrderOffencesOrderIndex.assignCourtOrderOffencesOrderIndex;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.apache.commons.collections.CollectionUtils.isEmpty;
@@ -109,6 +112,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -962,18 +966,49 @@ public class CourtApplicationProcessor {
                             .withId(hearing.getId())
                             .build();
 
+                    final Map<UUID, List<UUID>> courtOrderOffenceIdsByCaseId = courtOrderOffenceIdsByCaseId(courtApplication);
                     final JsonObject command = createObjectBuilder()
                             .add("courtApplication", objectToJsonObjectConverter.convert(courtApplication))
                             .add("courtHearing", objectToJsonObjectConverter.convert(courtHearingRequest))
+                            .add("expectedOrderIndexAssignments", courtOrderOffenceIdsByCaseId.size())
                             .build();
 
                     sender.send(
                             envelop(command)
                                     .withName("progression.command.initiate-court-proceedings-for-application")
                                     .withMetadataFrom(event));
+
+                    sendAssignCourtOrderOffencesOrderIndex(event, hearingId, courtApplication.getId(), courtOrderOffenceIdsByCaseId);
                 }
             }
         }
+    }
+
+    /**
+     * The cloned court order offences of a breach application, grouped by the prosecution case that
+     * numbers them. The initiate command's expected assignment count and the assign commands both
+     * come from this one map, so they always agree.
+     */
+    private static Map<UUID, List<UUID>> courtOrderOffenceIdsByCaseId(final CourtApplication courtApplication) {
+        if (isNull(courtApplication.getCourtOrder()) || isNull(courtApplication.getCourtOrder().getCourtOrderOffences())) {
+            return new LinkedHashMap<>();
+        }
+        return courtApplication.getCourtOrder().getCourtOrderOffences().stream()
+                .collect(groupingBy(CourtOrderOffence::getProsecutionCaseId, LinkedHashMap::new,
+                        mapping(courtOrderOffence -> courtOrderOffence.getOffence().getId(), toList())));
+    }
+
+    private void sendAssignCourtOrderOffencesOrderIndex(final JsonEnvelope event, final UUID hearingId, final UUID applicationId,
+                                                        final Map<UUID, List<UUID>> courtOrderOffenceIdsByCaseId) {
+        courtOrderOffenceIdsByCaseId.forEach((caseId, offenceIds) -> sender.send(
+                envelop(objectToJsonObjectConverter.convert(assignCourtOrderOffencesOrderIndex()
+                        .withHearingId(hearingId)
+                        .withApplicationId(applicationId)
+                        .withCaseId(caseId)
+                        .withOffenceIds(offenceIds)
+                        .build()))
+                        .withName("progression.command.assign-court-order-offences-order-index")
+                        .withMetadataFrom(event)));
     }
 
     private static String breachApplicationParticulars(final BreachedApplications breachedApplication) {

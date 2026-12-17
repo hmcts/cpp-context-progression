@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "http://justice.gov.uk/progression/courts/court-application-proceedings-initiation-held.json",
+  "description": "Court application proceedings are initiated but held until the order indexes of all cloned court order offences have been assigned. Carries the fully prepared content of progression.event.court-application-proceedings-initiated, raised on release",
+  "type": "object",
+  "properties": {
+    "applicationId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "expectedOrderIndexAssignments": {
+      "description": "The number of prosecution cases whose order index assignment must be received before the proceedings are released",
+      "type": "integer",
+      "minimum": 1
+    },
+    "courtApplication": {
+      "$ref": "http://justice.gov.uk/core/courts/courtApplication.json#"
+    },
+    "boxHearing": {
+      "description": "The details of the required box hearing including agreed appointment details where necessary",
+      "$ref": "http://justice.gov.uk/core/courts/boxHearingRequest.json#"
+    },
+    "courtHearing": {
+      "description": "The details of a new court hearing that are required to be listed",
+      "$ref": "http://justice.gov.uk/core/courts/courtHearingRequest.json#"
+    },
+    "summonsApprovalRequired": {
+      "description": "Indicates that the summons approval process is required to be initiated",
+      "type": "boolean"
+    },
+    "applicationReferredToNewHearing": {
+      "type": "boolean"
+    },
+    "isSJP": {
+      "type": "boolean"
+    },
+    "isAmended": {
+      "type": "boolean"
+    },
+    "oldApplicationId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "isWelshTranslationRequired": {
+      "type": "boolean"
+    },
+    "issueDate": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/datePattern"
+    }
+  },
+  "required": [
+    "applicationId",
+    "expectedOrderIndexAssignments",
+    "courtApplication",
+    "isSJP"
+  ],
+  "additionalProperties": false
+}

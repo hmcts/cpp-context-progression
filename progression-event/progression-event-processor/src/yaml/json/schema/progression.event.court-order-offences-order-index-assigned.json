@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "http://justice.gov.uk/progression/courts/court-order-offences-order-index-assigned.json",
+  "description": "Order indexes have been assigned to cloned court order offences of a court application, per defendant of one prosecution case",
+  "type": "object",
+  "properties": {
+    "applicationId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "hearingId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "caseId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid",
+      "description": "The prosecution case that assigned the order indexes"
+    },
+    "defendantOffenceOrderIndexes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/defendantOffenceOrderIndex"
+      }
+    }
+  },
+  "required": [
+    "applicationId",
+    "hearingId",
+    "caseId",
+    "defendantOffenceOrderIndexes"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "defendantOffenceOrderIndex": {
+      "type": "object",
+      "properties": {
+        "defendantId": {
+          "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+        },
+        "offenceId": {
+          "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+        },
+        "orderIndex": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "defendantId",
+        "offenceId",
+        "orderIndex"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

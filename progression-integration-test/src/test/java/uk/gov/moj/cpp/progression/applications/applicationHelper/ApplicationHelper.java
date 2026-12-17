@@ -92,10 +92,20 @@ public class ApplicationHelper {
                 getCourtApplicationJson(applicationId, caseId, hearingId, null, fileName));
     }
 
-    public static Response addBreachApplicationForExistingHearing(final String hearingId, final String masterDefendantId, final String fileName) throws IOException {
+    public static Response addBreachApplicationForExistingHearing(final String hearingId, final String masterDefendantId, final String caseId,
+                                                                  final String offenceId, final String fileName) throws IOException {
         return postCommand(getWriteUrl("/add-breach-application"),
                 "application/vnd.progression.add-breach-application+json",
-                getCourtApplicationJson(null, null, hearingId, masterDefendantId, fileName));
+                getCourtApplicationJson(null, caseId, hearingId, masterDefendantId, fileName).replace("OFFENCE_ID", offenceId));
+    }
+
+    public static Response addBreachApplicationForExistingHearing(final String hearingId, final String masterDefendantId, final String caseId, final String offenceId, final String secondCaseId, final String secondOffenceId, final String fileName) throws IOException {
+        return postCommand(getWriteUrl("/add-breach-application"),
+                "application/vnd.progression.add-breach-application+json",
+                getCourtApplicationJson(null, caseId, hearingId, masterDefendantId, fileName)
+                        .replace("OFFENCE_ID", offenceId)
+                        .replace("SECOND_PROSECUTION_CASE", secondCaseId)
+                        .replace("SECOND_COURT_ORDER_OFFENCE", secondOffenceId));
     }
 
     public static String pollForCourtApplication(final String applicationId, final Matcher... matchers) {
