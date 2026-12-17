@@ -11,7 +11,7 @@
 
     <groupId>uk.gov.moj.cpp.progression</groupId>
     <artifactId>progression-parent</artifactId>
-    <version>17.104.323-CCT-1981-REL-SNAPSHOT</version>
+    <version>17.104.324-CCT-1981-REL-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Progression services application</name>
