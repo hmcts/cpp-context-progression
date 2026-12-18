@@ -308,7 +308,8 @@ public class ApplicationAtAGlanceIT extends AbstractIT {
                 withJsonPath("$.linkedCases[0].prosecutionCaseIdentifier.prosecutionAuthorityCode", equalTo(prosecutionAuthorityCode)),
                 withJsonPath("$.linkedCases[0].prosecutionCaseIdentifier.prosecutionAuthorityReference", equalTo(prosecutionAuthorityReference)),
                 withJsonPath("$.linkedCases[0].offences[0].orderIndex", equalTo(1)),
-                withJsonPath("$.linkedCases[0].offences[0].offenceCode", notNullValue())
+                withJsonPath("$.linkedCases[0].offences[0].offenceCode", notNullValue()),
+                withJsonPath("$.linkedCases[0].offences[0].indicatedPlea.indicatedPleaValue", equalTo("INDICATED_GUILTY"))
         );
     }
 

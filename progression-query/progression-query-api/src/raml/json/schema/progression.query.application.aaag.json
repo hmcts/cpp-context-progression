@@ -260,6 +260,9 @@
         "allocationDecision": {
           "$ref": "http://justice.gov.uk/core/courts/allocationDecision.json"
         },
+        "indicatedPlea": {
+          "$ref": "http://justice.gov.uk/core/courts/indicatedPlea.json"
+        },
         "plea": {
           "$ref": "http://justice.gov.uk/core/courts/plea.json"
         },
