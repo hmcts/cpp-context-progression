@@ -430,6 +430,12 @@
             "chargeDate": "2016-01-01",
             "count": 0,
             "id": "a3e2c582-9220-4de2-89e5-80a2d90cd944",
+            "indicatedPlea": {
+              "offenceId": "a3e2c582-9220-4de2-89e5-80a2d90cd944",
+              "indicatedPleaDate": "2016-01-01",
+              "indicatedPleaValue": "INDICATED_GUILTY",
+              "source": "ONLINE"
+            },
             "modeOfTrial": "Summary",
             "offenceCode": "CA03014",
             "offenceDefinitionId": "d6bd72ad-37bf-330d-bcc6-215728949d3e",

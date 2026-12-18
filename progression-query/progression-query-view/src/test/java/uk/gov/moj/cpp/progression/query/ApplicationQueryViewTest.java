@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atMostOnce;
@@ -39,6 +40,8 @@ import uk.gov.justice.core.courts.CourtApplicationType;
 import uk.gov.justice.core.courts.CourtDocument;
 import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.DefendantCase;
+import uk.gov.justice.core.courts.IndicatedPlea;
+import uk.gov.justice.core.courts.IndicatedPleaValue;
 import uk.gov.justice.core.courts.InitiationCode;
 import uk.gov.justice.core.courts.LaaReference;
 import uk.gov.justice.core.courts.JurisdictionType;
@@ -52,6 +55,7 @@ import uk.gov.justice.core.courts.ProsecutingAuthority;
 import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.ProsecutionCaseIdentifier;
 import uk.gov.justice.courts.progression.query.ApplicationDetails;
+import uk.gov.justice.courts.progression.query.LinkedCases;
 import uk.gov.justice.progression.courts.ApplicantDetails;
 import uk.gov.justice.progression.query.laa.ApplicationLaa;
 import uk.gov.justice.progression.query.laa.LaaApplnReference;
@@ -404,10 +408,14 @@ public class ApplicationQueryViewTest {
         final CourtApplicationEntity courtApplicationEntity = new CourtApplicationEntity();
         courtApplicationEntity.setPayload("{\"id\": \"9aec6dcc-564c-11ea-8e2d-0242ac130003\"}");
 
+        final IndicatedPlea indicatedPlea = IndicatedPlea.indicatedPlea()
+                .withIndicatedPleaValue(IndicatedPleaValue.INDICATED_GUILTY)
+                .build();
         final List<Offence> offences = new ArrayList<>();
         offences.add(Offence.offence()
                 .withId(randomUUID())
                 .withOrderIndex(2)
+                .withIndicatedPlea(indicatedPlea)
                 .build());
 
         final CourtApplicationCase courtApplicationCase = CourtApplicationCase.courtApplicationCase()
@@ -470,6 +478,8 @@ public class ApplicationQueryViewTest {
         assertThat(response.payloadAsJsonObject().getJsonArray("linkedCases").getJsonObject(0), is(notNullValue()));
         assertThat(response.payloadAsJsonObject().getJsonArray("linkedCases").getJsonObject(0).getJsonArray("offences").getJsonObject(0).getInt("orderIndex"), is(2));
         assertThat(response.payloadAsJsonObject().containsKey("laaApplnReference"), is(true));
+        verify(objectToJsonObjectConverter).convert(argThat(source -> source instanceof LinkedCases
+                && ((LinkedCases) source).getOffences().get(0).getIndicatedPlea() == indicatedPlea));
         verify(prosecutionCaseMock, atMostOnce()).getCaseStatus();
         verify(prosecutionCaseMock, atMostOnce()).getInitiationCode();
         verify(prosecutionCaseMock, atMostOnce()).getInitiationCode();

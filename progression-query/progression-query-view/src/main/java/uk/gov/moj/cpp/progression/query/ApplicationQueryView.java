@@ -597,6 +597,7 @@ public class ApplicationQueryView {
         offenceBuilder.withCount(offence.getCount());
         ofNullable(offence.getOrderIndex()).ifPresent(offenceBuilder::withOrderIndex);
         offenceBuilder.withAllocationDecision(offence.getAllocationDecision());
+        ofNullable(offence.getIndicatedPlea()).ifPresent(offenceBuilder::withIndicatedPlea);
         ofNullable(offence.getPlea()).ifPresent(offenceBuilder::withPlea);
         ofNullable(offence.getVerdict()).ifPresent(offenceBuilder::withVerdict);
         offenceBuilder.withCustodyTimeLimit(offence.getCustodyTimeLimit());
