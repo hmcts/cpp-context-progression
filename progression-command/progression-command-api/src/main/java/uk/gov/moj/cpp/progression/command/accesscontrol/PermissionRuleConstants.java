@@ -3,6 +3,7 @@ package uk.gov.moj.cpp.progression.command.accesscontrol;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.moj.cpp.accesscontrol.drools.ExpectedPermission.builder;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.moj.cpp.accesscontrol.drools.ExpectedPermission;
 
@@ -80,5 +81,12 @@ public class PermissionRuleConstants {
 
     public static String adhocHearingCreatePermission() {
         return createObjectBuilder().add(OBJECT, "AdhocHearing").add(ACTION, CREATE).build().toString();
+    }
+
+    public static String bulkResultingForEnforcementAccessPermission() {
+        return JsonNodeFactory.instance.objectNode()
+                .put(OBJECT, "Bulk resulting for Enforcement")
+                .put(ACTION, "Home page link")
+                .toString();
     }
 }

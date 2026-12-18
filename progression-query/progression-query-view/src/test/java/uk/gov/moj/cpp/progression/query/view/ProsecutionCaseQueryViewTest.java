@@ -295,6 +295,33 @@ public class ProsecutionCaseQueryViewTest {
     }
 
     @Test
+    void shouldReturnRelatedUrnOfProsecutionCaseWhenPopulated() {
+        final UUID caseId = randomUUID();
+        final String accountNumber = "24000123X";
+        final JsonEnvelope jsonEnvelope = JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(randomUUID()).withName("progression.query.prosecutioncase-v2").build(),
+                createObjectBuilder().add("caseId", caseId.toString()).build());
+        final ProsecutionCase prosecutionCase = ProsecutionCase.prosecutionCase()
+                .withDefendants(asList(Defendant.defendant().withMasterDefendantId(randomUUID()).build()))
+                .withRelatedUrn(accountNumber)
+                .build();
+        final ProsecutionCaseEntity prosecutionCaseEntity = new ProsecutionCaseEntity();
+        prosecutionCaseEntity.setPayload(objectToJsonObjectConverter.convert(prosecutionCase).toString());
+
+        when(prosecutionCaseRepository.findByCaseId(caseId)).thenReturn(prosecutionCaseEntity);
+        when(matchDefendantCaseHearingRepository.findByMasterDefendantId(anyList())).thenReturn(new ArrayList<>());
+        when(hearingAtAGlanceService.getHearingAtAGlance(caseId)).thenReturn(getHearingsAtAGlance()
+                .withHearings(asList(hearings().build()))
+                .withDefendantHearings(asList(DefendantHearings.defendantHearings().build()))
+                .withId(randomUUID())
+                .build());
+
+        final JsonEnvelope response = prosecutionCaseQuery.getProsecutionCase(jsonEnvelope);
+
+        assertThat(response.payloadAsJsonObject().getJsonObject("prosecutionCase").getString("relatedUrn"), is(accountNumber));
+    }
+
+    @Test
     public void shouldReturnNumberOfGroupCasesForProsecutionCaseInGroup() {
         final UUID caseId = randomUUID();
         final UUID groupId = randomUUID();

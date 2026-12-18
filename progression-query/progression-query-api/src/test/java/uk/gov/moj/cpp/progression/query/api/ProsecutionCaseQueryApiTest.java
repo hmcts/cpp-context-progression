@@ -7,6 +7,7 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static uk.gov.QueryClientTestBase.readJson;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
@@ -453,6 +454,25 @@ public class ProsecutionCaseQueryApiTest {
         final JsonEnvelope actualProsecutionCaseResponse = prosecutionCaseQueryApi.getCaseProsecutionCaseV2(queryEnvelope);
 
         assertThat(actualProsecutionCaseResponse.payloadAsJsonObject(), equalTo(casePayload));
+    }
+
+    @Test
+    void shouldReturnRelatedUrnFromProsecutionCaseV2QueryWithoutCallingCourtOrders() {
+        final String accountNumber = "24000123X";
+        final JsonObject prosecutionCase = createObjectBuilder(readJson(PROSECUTION_CASE_QUERY_VIEW_JSON, JsonObject.class).getJsonObject("prosecutionCase"))
+                .add("relatedUrn", accountNumber)
+                .build();
+        final Metadata metadata = QueryClientTestBase.metadataFor(PROSECUTION_CASE_QUERY_V2, randomUUID());
+        final JsonEnvelope envelope = envelopeFrom(metadata, createObjectBuilder().add("prosecutionCase", prosecutionCase).build());
+        final JsonEnvelope queryEnvelope = envelopeFrom(metadata, createObjectBuilder().add(CASE_ID, randomUUID().toString()).build());
+        when(prosecutionCaseQuery.getProsecutionCase(queryEnvelope)).thenReturn(envelope);
+
+        final JsonObject actualProsecutionCase = prosecutionCaseQueryApi.getCaseProsecutionCaseV2(queryEnvelope)
+                .payloadAsJsonObject().getJsonObject("prosecutionCase");
+
+        assertThat(actualProsecutionCase.getJsonArray("defendants").isEmpty(), is(false));
+        assertThat(actualProsecutionCase.getString("relatedUrn"), is(accountNumber));
+        verifyNoInteractions(courtOrderService);
     }
 
     @Test
