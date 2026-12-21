@@ -418,7 +418,7 @@ public class CaseAggregate implements Aggregate {
         return match(event).with(
                 when(CaseEjected.class)
                         .apply(e ->
-                                this.caseStatus = CASE_STATUS_EJECTED
+                                applyCaseStatus(CASE_STATUS_EJECTED)
                         ),
                 when(ProsecutionCaseCreated.class)
                         .apply(e -> {
@@ -996,6 +996,7 @@ public class CaseAggregate implements Aggregate {
             previousNotInactiveCaseStatus = pc.getCaseStatus();
         }
 
+        applyCaseStatus(currentProsecutionCaseStatus);
     }
 
     private void addToDefendantCaseOffences(final UUID defendantId, final List<Offence> concludedPlusOngoingOffences) {
@@ -1112,10 +1113,23 @@ public class CaseAggregate implements Aggregate {
             return updateProsecutionCaseWithCivilFeesIdAndFeeTypeOnly(prosecutionCase, effectiveCivilFeesForTheCase);
         } else {
             return apply(Stream.of(ProsecutionCaseCreated.prosecutionCaseCreated()
-                    .withProsecutionCase(markMigratedCaseInActive(prosecutionCase))
+                    .withProsecutionCase(ensureCaseStatusOnCreate(prosecutionCase))
                     .build()));
         }
 
+    }
+
+    private ProsecutionCase ensureCaseStatusOnCreate(final ProsecutionCase prosecutionCase) {
+        if (isMigratedCaseInActive(prosecutionCase)) {
+            return markMigratedCaseInActive(prosecutionCase);
+        }
+        if (isBlank(prosecutionCase.getCaseStatus())) {
+            return ProsecutionCase.prosecutionCase()
+                    .withValuesFrom(prosecutionCase)
+                    .withCaseStatus(ACTIVE.getDescription())
+                    .build();
+        }
+        return prosecutionCase;
     }
 
     private ProsecutionCase markMigratedCaseInActive(final ProsecutionCase prosecutionCase) {
@@ -1169,7 +1183,9 @@ public class CaseAggregate implements Aggregate {
                 .withValuesFrom(prosecutionCase)
                 .withCivilFees(civilFeesWithFeeIdAndFeeType)
                 .build();
-        return apply(Stream.of(ProsecutionCaseCreated.prosecutionCaseCreated().withProsecutionCase(updatedProsecutionCase).build()));
+        return apply(Stream.of(ProsecutionCaseCreated.prosecutionCaseCreated()
+                .withProsecutionCase(ensureCaseStatusOnCreate(updatedProsecutionCase))
+                .build()));
     }
 
     private List<CivilFees> buildCivilFeesFromFeeIds(final List<CivilFees> effectiveFeesForTheCase) {
@@ -3139,7 +3155,20 @@ public class CaseAggregate implements Aggregate {
     }
 
     private void hearingConfirmedCaseStatusUpdated(final HearingConfirmedCaseStatusUpdated hearingConfirmedCaseStatusUpdated) {
-        this.caseStatus = hearingConfirmedCaseStatusUpdated.getProsecutionCase().getCaseStatus();
+        applyCaseStatus(hearingConfirmedCaseStatusUpdated.getCaseStatus());
+    }
+
+    private void applyCaseStatus(final String status) {
+        if (isNull(status)) {
+            return;
+        }
+        this.caseStatus = status;
+        if (nonNull(this.prosecutionCase)) {
+            this.prosecutionCase = ProsecutionCase.prosecutionCase()
+                    .withValuesFrom(this.prosecutionCase)
+                    .withCaseStatus(status)
+                    .build();
+        }
     }
 
     private void removeDefendantAssociatedDefenceOrganisation(final DefendantDefenceOrganisationDisassociated defendantDefenceOrganisationDisassociated) {
@@ -3999,6 +4028,7 @@ public class CaseAggregate implements Aggregate {
                                     .build();
                         })
                         .toList())
+                .withCaseStatus(resolveCaseStatusForAdhocHearing())
                 .build();
 
         final Stream.Builder<Object> streamBuilder = Stream.builder();
@@ -4008,6 +4038,16 @@ public class CaseAggregate implements Aggregate {
                 .withSendNotificationToParties(sendNotificationToParties)
                 .build());
         return apply(streamBuilder.build());
+    }
+
+    private String resolveCaseStatusForAdhocHearing() {
+        if (!isBlank(this.getProsecutionCase().getCaseStatus())) {
+            return this.getProsecutionCase().getCaseStatus();
+        }
+        if (!isBlank(this.caseStatus)) {
+            return this.caseStatus;
+        }
+        return ACTIVE.getDescription();
     }
 
     private Optional<String> getProsecutorEmail() {
