@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -24,6 +25,8 @@ import static uk.gov.justice.core.courts.CourtApplicationCase.courtApplicationCa
 import static uk.gov.justice.core.courts.CourtApplicationParty.courtApplicationParty;
 import static uk.gov.justice.core.courts.CourtApplicationType.courtApplicationType;
 import static uk.gov.justice.core.courts.CourtDocument.courtDocument;
+import static uk.gov.justice.core.courts.CourtOrder.courtOrder;
+import static uk.gov.justice.core.courts.CourtOrderOffence.courtOrderOffence;
 import static uk.gov.justice.core.courts.Organisation.organisation;
 import static uk.gov.justice.core.courts.ProsecutingAuthority.prosecutingAuthority;
 import static uk.gov.justice.core.courts.ProsecutionCaseIdentifier.prosecutionCaseIdentifier;
@@ -38,6 +41,7 @@ import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtDocument;
+import uk.gov.justice.core.courts.CourtOrderOffence;
 import uk.gov.justice.core.courts.SummonsOutcome;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
 import uk.gov.justice.services.common.converter.ObjectToJsonObjectConverter;
@@ -246,7 +250,30 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
         assertThat(payload.getJsonObject("addressee").getString("name"), is(PROSECUTOR_NAME));
         assertThat(payload.getString("applicationOutcome"), is("Summons rejected"));
         assertThat(payload.getString("applicantType"), is("Prosecutor"));
-        assertThat(payload.getJsonArray("reasons").getString(0), is("Insufficient information"));
+        assertThat(payload.getString("reasons"), is("Insufficient information"));
+    }
+
+    @Test
+    public void shouldJoinReasonsOnePerLineAndSkipBlankOnesForTheTemplate() {
+        final CourtApplication application = breachApplication(probationApplicant(), linkedCase(CASE_ID, "TESTURN0001"));
+        final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.REJECTED, ApplicantRole.PROBATION, false,
+                List.of("Insufficient information", "  ", " Out of time ")), "2026-12-14T10:00:00Z");
+        givenApplicationAndDocuments(recordedEvent, application);
+
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
+
+        assertThat(renderedPayload(recordedEvent, "Probation - Summons REJECTED - by Email").getString("reasons"), is("Insufficient information\nOut of time"));
+    }
+
+    @Test
+    public void shouldOmitReasonsWhenAllRecordedReasonsAreBlank() {
+        final CourtApplication application = breachApplication(probationApplicant(), linkedCase(CASE_ID, "TESTURN0001"));
+        final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.REJECTED, ApplicantRole.PROBATION, false, List.of(" ")), "2026-12-14T10:00:00Z");
+        givenApplicationAndDocuments(recordedEvent, application);
+
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
+
+        assertThat(renderedPayload(recordedEvent, "Probation - Summons REJECTED - by Email").containsKey("reasons"), is(false));
     }
 
     @Test
@@ -307,6 +334,57 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
         breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         assertThat(renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email").getString("caseUrn"), is("TESTREF0001"));
+    }
+
+    // ---- breach application linked to its case only through the breached court order (STE ste27 finding) ----
+
+    @Test
+    public void shouldUseCourtOrderCaseUrnAndStoreInThatCaseWhenApplicationHasNoLinkedCases() {
+        final CourtApplication application = courtOrderBreachApplication(probationApplicant(), "TESTAPPREF0001",
+                breachedOffence(CASE_ID, "TESTURN0003"), breachedOffence(CASE_ID, "TESTURN0003"), breachedOffence(SECOND_CASE_ID, "TESTURN0004"));
+        final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
+        givenApplicationAndDocuments(recordedEvent, application);
+
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
+
+        final String title = "Probation - Summons APPROVED - by Email";
+        assertThat(renderedPayload(recordedEvent, title).getString("caseUrn"), is("TESTURN0003"));
+        verify(hearingNotificationHelper).addCourtDocument(eq(recordedEvent), eq(CASE_ID), any(UUID.class), eq(title));
+        verify(hearingNotificationHelper).addCourtDocument(eq(recordedEvent), eq(SECOND_CASE_ID), any(UUID.class), eq(title));
+        verify(hearingNotificationHelper, times(2)).addCourtDocument(any(), any(), any(), any());
+    }
+
+    @Test
+    public void shouldFallBackToApplicationReferenceWhenNoLinkedCaseHasAReference() {
+        final CourtApplication application = courtOrderBreachApplication(probationApplicant(), "TESTAPPREF0001");
+        final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.REJECTED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
+        givenApplicationAndDocuments(recordedEvent, application);
+
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
+
+        assertThat(renderedPayload(recordedEvent, "Probation - Summons REJECTED - by Email").getString("caseUrn"), is("TESTAPPREF0001"));
+        verify(hearingNotificationHelper, never()).addCourtDocument(any(), any(), any(), any());
+    }
+
+    @Test
+    public void shouldOmitCaseUrnWhenThereIsNoCaseOrApplicationReference() {
+        final CourtApplication application = courtOrderBreachApplication(probationApplicant(), null);
+        final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
+        givenApplicationAndDocuments(recordedEvent, application);
+
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
+
+        assertThat(renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email").containsKey("caseUrn"), is(false));
+    }
+
+    @Test
+    public void shouldRequestOutcomeNotificationForProsecutorOfTheBreachedOrdersCase() {
+        breachSummonsOutcomeNotificationDocumentService.requestRecord(sourceEvent("progression.event.summons-data-prepared"),
+                courtOrderBreachApplication(prosecutorApplicant(PROSECUTION_AUTHORITY_ID), "TESTAPPREF0001", breachedOffence(CASE_ID, "TESTURN0003")),
+                SummonsOutcome.APPROVED, PROMPT_EMAIL, null);
+
+        verify(sender).send(commandCaptor.capture());
+        assertThat(commandCaptor.getValue().payload().getString("applicantRole"), is("PROSECUTOR"));
     }
 
     @Test
@@ -413,6 +491,21 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
                 .withSubject(respondent())
                 .withRespondents(singletonList(respondent()))
                 .withCourtApplicationCases(List.of(cases))
+                .build();
+    }
+
+    private CourtApplication courtOrderBreachApplication(final CourtApplicationParty applicant, final String applicationReference, final CourtOrderOffence... offences) {
+        return courtApplication().withValuesFrom(breachApplication(applicant, new CourtApplicationCase[0]))
+                .withCourtApplicationCases(null)
+                .withApplicationReference(applicationReference)
+                .withCourtOrder(courtOrder().withId(randomUUID()).withOrderDate(ORDER_DATE).withCourtOrderOffences(List.of(offences)).build())
+                .build();
+    }
+
+    private CourtOrderOffence breachedOffence(final UUID caseId, final String urn) {
+        return courtOrderOffence()
+                .withProsecutionCaseId(caseId)
+                .withProsecutionCaseIdentifier(prosecutionCaseIdentifier().withProsecutionAuthorityId(PROSECUTION_AUTHORITY_ID).withCaseURN(urn).build())
                 .build();
     }
 

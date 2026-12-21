@@ -6,6 +6,7 @@ import static java.util.Objects.nonNull;
 import static java.util.Optional.empty;
 import static java.util.Optional.ofNullable;
 import static java.util.UUID.randomUUID;
+import static java.util.stream.Collectors.joining;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
@@ -18,9 +19,9 @@ import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.ApplicantRole;
 import uk.gov.justice.core.courts.BreachSummonsOutcomeNotificationRecorded;
 import uk.gov.justice.core.courts.CourtApplication;
-import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtDocument;
+import uk.gov.justice.core.courts.CourtOrder;
 import uk.gov.justice.core.courts.SummonsOutcome;
 import uk.gov.justice.core.courts.ProsecutionCaseIdentifier;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
@@ -34,7 +35,9 @@ import uk.gov.moj.cpp.progression.service.ProgressionService;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,6 +47,7 @@ import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
 
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 
 /**
@@ -123,8 +127,8 @@ public class BreachSummonsOutcomeNotificationDocumentService {
         final CourtDocument applicationDocument = courtDocumentObjectService.buildApplicationCourtDocument(
                 courtApplication.getId(), materialId, title, recordedEvent);
         progressionService.createCourtDocument(recordedEvent, singletonList(applicationDocument));
-        linkedCases(courtApplication).forEach(linkedCase ->
-                hearingNotificationHelper.addCourtDocument(recordedEvent, linkedCase.getProsecutionCaseId(), materialId, title));
+        linkedCases(courtApplication).keySet().forEach(caseId ->
+                hearingNotificationHelper.addCourtDocument(recordedEvent, caseId, materialId, title));
     }
 
     private Optional<ApplicantRole> resolveApplicantRole(final CourtApplication courtApplication) {
@@ -143,8 +147,7 @@ public class BreachSummonsOutcomeNotificationDocumentService {
 
     private boolean isOriginalCaseProsecutor(final CourtApplicationParty applicant, final CourtApplication courtApplication) {
         final UUID authorityId = nonNull(applicant.getProsecutingAuthority()) ? applicant.getProsecutingAuthority().getProsecutionAuthorityId() : null;
-        return nonNull(authorityId) && linkedCases(courtApplication).stream()
-                .map(CourtApplicationCase::getProsecutionCaseIdentifier)
+        return nonNull(authorityId) && linkedCases(courtApplication).values().stream()
                 .anyMatch(identifier -> nonNull(identifier) && authorityId.equals(identifier.getProsecutionAuthorityId()));
     }
 
@@ -160,9 +163,7 @@ public class BreachSummonsOutcomeNotificationDocumentService {
         if (Boolean.TRUE.equals(recorded.getIsAmended())) {
             payload.add("amendmentDate", eventDate(recordedEvent).toString());
         }
-        if (isNotEmpty(recorded.getReasons())) {
-            payload.add("reasons", toJsonArray(recorded.getReasons()));
-        }
+        reasonsText(recorded.getReasons()).ifPresent(text -> payload.add("reasons", text));
         return payload.build();
     }
 
@@ -209,12 +210,17 @@ public class BreachSummonsOutcomeNotificationDocumentService {
         return respondents;
     }
 
+    /**
+     * The first linked case's URN (or prosecution authority reference); when no linked case has
+     * either, the application reference, as on the breach summons.
+     */
     private Optional<String> caseUrn(final CourtApplication courtApplication) {
-        return linkedCases(courtApplication).stream()
-                .map(CourtApplicationCase::getProsecutionCaseIdentifier)
+        final Optional<String> caseReference = linkedCases(courtApplication).values().stream()
                 .filter(Objects::nonNull)
-                .findFirst()
-                .map(this::caseReference);
+                .map(this::caseReference)
+                .filter(StringUtils::isNotBlank)
+                .findFirst();
+        return caseReference.isPresent() ? caseReference : ofNullable(courtApplication.getApplicationReference()).filter(StringUtils::isNotBlank);
     }
 
     private String caseReference(final ProsecutionCaseIdentifier identifier) {
@@ -242,8 +248,31 @@ public class BreachSummonsOutcomeNotificationDocumentService {
         return jsonObjectToObjectConverter.convert(application.getJsonObject("courtApplication"), CourtApplication.class);
     }
 
-    private static List<CourtApplicationCase> linkedCases(final CourtApplication courtApplication) {
-        return nonNull(courtApplication.getCourtApplicationCases()) ? courtApplication.getCourtApplicationCases() : emptyList();
+    /**
+     * Cases the application relates to, keyed by prosecution case id: the application's linked cases
+     * first, then the cases of the breached court order's offences (a breach application is usually
+     * linked only through its court order). Each case appears once.
+     */
+    private static Map<UUID, ProsecutionCaseIdentifier> linkedCases(final CourtApplication courtApplication) {
+        final Map<UUID, ProsecutionCaseIdentifier> cases = new LinkedHashMap<>();
+        ofNullable(courtApplication.getCourtApplicationCases()).orElse(emptyList()).stream()
+                .filter(linkedCase -> nonNull(linkedCase.getProsecutionCaseId()))
+                .forEach(linkedCase -> cases.putIfAbsent(linkedCase.getProsecutionCaseId(), linkedCase.getProsecutionCaseIdentifier()));
+        ofNullable(courtApplication.getCourtOrder()).map(CourtOrder::getCourtOrderOffences).orElse(emptyList()).stream()
+                .filter(offence -> nonNull(offence.getProsecutionCaseId()))
+                .forEach(offence -> cases.putIfAbsent(offence.getProsecutionCaseId(), offence.getProsecutionCaseIdentifier()));
+        return cases;
+    }
+
+    /**
+     * The template prints reasons as one text field, so the recorded reasons are joined one per line.
+     */
+    private static Optional<String> reasonsText(final List<String> reasons) {
+        return ofNullable(reasons).map(values -> values.stream()
+                        .filter(StringUtils::isNotBlank)
+                        .map(String::trim)
+                        .collect(joining("\n")))
+                .filter(StringUtils::isNotBlank);
     }
 
     private static JsonArrayBuilder toJsonArray(final List<String> values) {
