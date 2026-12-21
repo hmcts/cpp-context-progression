@@ -19,6 +19,7 @@ import uk.gov.justice.core.courts.DefendantListingNeeds;
 import uk.gov.justice.core.courts.HearingListingNeeds;
 import uk.gov.justice.core.courts.HearingType;
 import uk.gov.justice.core.courts.InitiationCode;
+import uk.gov.justice.core.courts.JurisdictionType;
 import uk.gov.justice.core.courts.LegalEntityDefendant;
 import uk.gov.justice.core.courts.ListCourtHearing;
 import uk.gov.justice.core.courts.ListDefendantRequest;
@@ -34,6 +35,7 @@ import uk.gov.justice.core.courts.ReferredListHearingRequest;
 import uk.gov.justice.core.courts.RotaSlot;
 import uk.gov.justice.core.courts.SjpReferral;
 import uk.gov.justice.core.courts.SummonsType;
+import uk.gov.justice.services.common.util.UtcClock;
 import uk.gov.justice.services.core.annotation.ServiceComponent;
 import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.core.sender.Sender;
@@ -86,6 +88,9 @@ public class ListCourtHearingTransformer {
 
     @Inject
     private ListingService listingService;
+
+    @Inject
+    private UtcClock utcClock;
 
     private static final String POSTCODE_IS_MISSING = "Postcode is missing for";
     private static final String ENFORCEMENT_BUSINESS_TYPE = "ENF";
@@ -399,6 +404,13 @@ public class ListCourtHearingTransformer {
      * constrained to a session that genuinely covers that exact time - the found slot's own room is
      * used, but the hearing keeps its originally-requested exact time rather than whatever time the
      * matched session-window itself reports (that's just the availability check).
+     *
+     * <p>When that single exact date/time has already passed (a past-dated hearing, e.g. submitted
+     * for a breach that already occurred), a session matching business type "ENF" genuinely may not
+     * exist, so the search cascades: "ENF" -> "ENF_AUTO" -> no business type (still constrained to
+     * the requested courtroom, if one was requested) -> no business type and no courtroom (any room
+     * at the OU). Each step stops at the first genuinely-available slot; only once every step is
+     * exhausted is the hearing left unallocated.
      */
     private Optional<AvailableHearingSlot> resolveEnforcementSlot(final JsonEnvelope jsonEnvelope, final ListHearingRequest listHearingRequest,
                                                                    final List<ProsecutionCase> listOfProsecutionCase, final ZonedDateTime expectedListingStartDateTime) {
@@ -409,6 +421,7 @@ public class ListCourtHearingTransformer {
         final String panel = resolvePanel(expectedListingStartDateTime, listOfProsecutionCase);
         final UUID requestedCourtRoomId = listHearingRequest.getCourtCentre().getRoomId();
         final String courtRoomId = nonNull(requestedCourtRoomId) ? requestedCourtRoomId.toString() : null;
+        final JurisdictionType jurisdictionType = listHearingRequest.getJurisdictionType();
 
         final ZonedDateTime endDateTime = listHearingRequest.getListedEndDateTime();
         if (nonNull(endDateTime)) {
@@ -420,7 +433,7 @@ public class ListCourtHearingTransformer {
             return listingService.findAvailableHearingSlot(
                     jsonEnvelope,
                     ouCode,
-                    listHearingRequest.getJurisdictionType(),
+                    jurisdictionType,
                     ENFORCEMENT_AUTO_BUSINESS_TYPE,
                     panel,
                     startDateTime.toLocalDate(),
@@ -433,19 +446,38 @@ public class ListCourtHearingTransformer {
         if (isNull(exactStartDateTime)) {
             return Optional.empty();
         }
+
+        if (exactStartDateTime.isBefore(utcClock.now())) {
+            return findEnforcementSlotForExactDate(jsonEnvelope, ouCode, jurisdictionType, ENFORCEMENT_BUSINESS_TYPE, panel, courtRoomId, exactStartDateTime)
+                    .or(() -> findEnforcementSlotForExactDate(jsonEnvelope, ouCode, jurisdictionType, ENFORCEMENT_AUTO_BUSINESS_TYPE, panel, courtRoomId, exactStartDateTime))
+                    .or(() -> findEnforcementSlotForExactDate(jsonEnvelope, ouCode, jurisdictionType, null, panel, courtRoomId, exactStartDateTime))
+                    .or(() -> findEnforcementSlotForExactDate(jsonEnvelope, ouCode, jurisdictionType, null, panel, null, exactStartDateTime));
+        }
+
+        return findEnforcementSlotForExactDate(jsonEnvelope, ouCode, jurisdictionType, ENFORCEMENT_BUSINESS_TYPE, panel, courtRoomId, exactStartDateTime);
+    }
+
+    /**
+     * Searches a single exact day for a given business type (null to search across all business
+     * types) and courtroom (null to search every courtroom at the OU). The matched session only
+     * proves a genuinely-available Enforcement slot exists at this exact time and which room it's
+     * in - the hearing keeps its originally-requested exact time rather than the session-window's
+     * own (coarser) reported start time.
+     */
+    private Optional<AvailableHearingSlot> findEnforcementSlotForExactDate(final JsonEnvelope jsonEnvelope, final String ouCode,
+                                                                            final JurisdictionType jurisdictionType, final String businessType,
+                                                                            final String panel, final String courtRoomId,
+                                                                            final ZonedDateTime exactStartDateTime) {
         return listingService.findAvailableHearingSlot(
                         jsonEnvelope,
                         ouCode,
-                        listHearingRequest.getJurisdictionType(),
-                        ENFORCEMENT_BUSINESS_TYPE,
+                        jurisdictionType,
+                        businessType,
                         panel,
                         exactStartDateTime.toLocalDate(),
                         exactStartDateTime.toLocalDate(),
                         courtRoomId,
                         exactStartDateTime)
-                // The matched session only proves a genuinely-available Enforcement slot exists at
-                // this exact time and which room it's in - the hearing keeps its originally-requested
-                // exact time rather than the session-window's own (coarser) reported start time.
                 .map(slot -> new AvailableHearingSlot(slot.courtRoomId(), exactStartDateTime, slot.courtScheduleId()));
     }
 

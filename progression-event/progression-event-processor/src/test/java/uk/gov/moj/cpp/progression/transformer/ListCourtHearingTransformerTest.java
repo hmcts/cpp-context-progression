@@ -69,6 +69,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import uk.gov.justice.core.courts.*;
+import uk.gov.justice.services.common.util.UtcClock;
 import uk.gov.justice.services.core.enveloper.Enveloper;
 import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.core.sender.Sender;
@@ -159,6 +160,8 @@ public class ListCourtHearingTransformerTest {
     private ProgressionService progressionService;
     @Mock
     private ListingService listingService;
+    @Mock
+    private UtcClock utcClock;
 
 
     @Test
@@ -708,6 +711,7 @@ public class ListCourtHearingTransformerTest {
     void shouldResolveEnforcementSlotForSingleDateOtherTypeCase() {
         // no listedEndDateTime - single-date ("ENF"/hearingDetails) submission - searches the exact
         // requested date/time for business type "ENF" (distinct from the date-range "ENF_AUTO" search).
+        when(utcClock.now()).thenReturn(listedStartDateTime.plusYears(1));
         final UUID resolvedRoomId = randomUUID();
         final UUID resolvedCourtScheduleId = randomUUID();
         // the matched session's own reported time is coarser/different from the exact request - proves
@@ -738,8 +742,10 @@ public class ListCourtHearingTransformerTest {
 
     @Test
     void shouldLeaveSingleDateEnforcementCaseUnallocatedWhenNoSlotAvailable() {
-        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), eq("ENF"), eq("ADULT"),
-                eq(listedStartDateTime.toLocalDate()), eq(listedStartDateTime.toLocalDate()), isNull(), eq(listedStartDateTime)))
+        // past-dated, and every step of the ENF -> ENF_AUTO -> no-business-type -> no-business-type-and-
+        // no-courtroom cascade (see shouldCascadeThroughFallbacksForPastDatedSingleDateCase) found nothing
+        when(utcClock.now()).thenReturn(listedStartDateTime.plusYears(1));
+        when(listingService.findAvailableHearingSlot(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Optional.empty());
 
         final List<ListHearingRequest> listHearingRequest = getListHearingRequestForEnforcement(listedStartDateTime, null);
@@ -754,6 +760,132 @@ public class ListCourtHearingTransformerTest {
         final HearingListingNeeds hearing = listCourtHearing.getHearings().get(0);
         // Unallocated - no business-type-blind fallback to whatever room PCF's generic lookup resolved
         assertThat(hearing.getCourtCentre().getRoomId(), nullValue());
+        assertThat(hearing.getListedStartDateTime(), is(listedStartDateTime));
+    }
+
+    @Test
+    void shouldNotCascadeFallbacksForFutureDatedSingleDateCase() {
+        // Not in the past - keeps the original ENF-only behaviour with no fallback, even when no
+        // slot is found, so the hearing stays unallocated rather than drifting into another
+        // business type's or an unrelated room's session.
+        final ZonedDateTime futureStartDateTime = listedStartDateTime.plusYears(10);
+        when(utcClock.now()).thenReturn(listedStartDateTime);
+        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), eq("ENF"), eq("ADULT"),
+                eq(futureStartDateTime.toLocalDate()), eq(futureStartDateTime.toLocalDate()), isNull(), eq(futureStartDateTime)))
+                .thenReturn(Optional.empty());
+
+        final List<ListHearingRequest> listHearingRequest = getListHearingRequestForEnforcement(futureStartDateTime, null);
+
+        final JsonEnvelope envelopeReferral = JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(UUID.randomUUID()).withName("referral").build(),
+                Json.createObjectBuilder().build());
+
+        final ListCourtHearing listCourtHearing = listCourtHearingTransformer
+                .transform(envelopeReferral, List.of(getOtherTypeProsecutionCase()), listHearingRequest, UUID.randomUUID(), null);
+
+        final HearingListingNeeds hearing = listCourtHearing.getHearings().get(0);
+        assertThat(hearing.getCourtCentre().getRoomId(), nullValue());
+        assertThat(hearing.getListedStartDateTime(), is(futureStartDateTime));
+        verify(listingService, times(1)).findAvailableHearingSlot(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldCascadeToEnfAutoWhenNoEnfSlotForPastDatedSingleDateCase() {
+        when(utcClock.now()).thenReturn(listedStartDateTime.plusYears(1));
+        final UUID resolvedRoomId = randomUUID();
+        final UUID resolvedCourtScheduleId = randomUUID();
+        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), eq("ENF"), eq("ADULT"),
+                eq(listedStartDateTime.toLocalDate()), eq(listedStartDateTime.toLocalDate()), isNull(), eq(listedStartDateTime)))
+                .thenReturn(Optional.empty());
+        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), eq("ENF_AUTO"), eq("ADULT"),
+                eq(listedStartDateTime.toLocalDate()), eq(listedStartDateTime.toLocalDate()), isNull(), eq(listedStartDateTime)))
+                .thenReturn(Optional.of(new AvailableHearingSlot(resolvedRoomId.toString(), listedStartDateTime, resolvedCourtScheduleId.toString())));
+
+        final List<ListHearingRequest> listHearingRequest = getListHearingRequestForEnforcement(listedStartDateTime, null);
+
+        final JsonEnvelope envelopeReferral = JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(UUID.randomUUID()).withName("referral").build(),
+                Json.createObjectBuilder().build());
+
+        final ListCourtHearing listCourtHearing = listCourtHearingTransformer
+                .transform(envelopeReferral, List.of(getOtherTypeProsecutionCase()), listHearingRequest, UUID.randomUUID(), null);
+
+        final HearingListingNeeds hearing = listCourtHearing.getHearings().get(0);
+        assertThat(hearing.getCourtCentre().getRoomId(), is(resolvedRoomId));
+        assertThat(hearing.getListedStartDateTime(), is(listedStartDateTime));
+    }
+
+    @Test
+    void shouldCascadeToNoBusinessTypeKeepingCourtroomWhenNoEnfOrEnfAutoSlotForPastDatedSingleDateCase() {
+        when(utcClock.now()).thenReturn(listedStartDateTime.plusYears(1));
+        final UUID requestedCourtRoomId = randomUUID();
+        final UUID resolvedCourtScheduleId = randomUUID();
+        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), eq("ENF"), eq("ADULT"),
+                eq(listedStartDateTime.toLocalDate()), eq(listedStartDateTime.toLocalDate()), eq(requestedCourtRoomId.toString()), eq(listedStartDateTime)))
+                .thenReturn(Optional.empty());
+        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), eq("ENF_AUTO"), eq("ADULT"),
+                eq(listedStartDateTime.toLocalDate()), eq(listedStartDateTime.toLocalDate()), eq(requestedCourtRoomId.toString()), eq(listedStartDateTime)))
+                .thenReturn(Optional.empty());
+        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), isNull(), eq("ADULT"),
+                eq(listedStartDateTime.toLocalDate()), eq(listedStartDateTime.toLocalDate()), eq(requestedCourtRoomId.toString()), eq(listedStartDateTime)))
+                .thenReturn(Optional.of(new AvailableHearingSlot(requestedCourtRoomId.toString(), listedStartDateTime, resolvedCourtScheduleId.toString())));
+
+        final List<ListHearingRequest> listHearingRequest = List.of(ListHearingRequest.listHearingRequest()
+                .withCourtCentre(CourtCentre.courtCentre()
+                        .withId(courtCenterId)
+                        .withCode("B01LY00")
+                        .withName("Court Name")
+                        .withRoomId(requestedCourtRoomId)
+                        .build())
+                .withListedStartDateTime(listedStartDateTime)
+                .withEstimateMinutes(15)
+                .withHearingType(HearingType.hearingType().withId(UUID.randomUUID()).build())
+                .withJurisdictionType(JurisdictionType.MAGISTRATES)
+                .withListDefendantRequests(List.of(ListDefendantRequest.listDefendantRequest()
+                        .withProsecutionCaseId(prosecutionCaseId)
+                        .withDefendantOffences(List.of(offenceId))
+                        .withDefendantId(defendantId)
+                        .build()))
+                .build());
+
+        final JsonEnvelope envelopeReferral = JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(UUID.randomUUID()).withName("referral").build(),
+                Json.createObjectBuilder().build());
+
+        final ListCourtHearing listCourtHearing = listCourtHearingTransformer
+                .transform(envelopeReferral, List.of(getOtherTypeProsecutionCase()), listHearingRequest, UUID.randomUUID(), null);
+
+        final HearingListingNeeds hearing = listCourtHearing.getHearings().get(0);
+        assertThat(hearing.getCourtCentre().getRoomId(), is(requestedCourtRoomId));
+        assertThat(hearing.getListedStartDateTime(), is(listedStartDateTime));
+    }
+
+    @Test
+    void shouldCascadeToNoBusinessTypeAndNoCourtroomAsLastResortForPastDatedSingleDateCase() {
+        when(utcClock.now()).thenReturn(listedStartDateTime.plusYears(1));
+        final UUID anyRoomId = randomUUID();
+        final UUID resolvedCourtScheduleId = randomUUID();
+        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), eq("ENF"), eq("ADULT"),
+                eq(listedStartDateTime.toLocalDate()), eq(listedStartDateTime.toLocalDate()), isNull(), eq(listedStartDateTime)))
+                .thenReturn(Optional.empty());
+        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), eq("ENF_AUTO"), eq("ADULT"),
+                eq(listedStartDateTime.toLocalDate()), eq(listedStartDateTime.toLocalDate()), isNull(), eq(listedStartDateTime)))
+                .thenReturn(Optional.empty());
+        when(listingService.findAvailableHearingSlot(any(), eq("B01LY00"), eq(MAGISTRATES), isNull(), eq("ADULT"),
+                eq(listedStartDateTime.toLocalDate()), eq(listedStartDateTime.toLocalDate()), isNull(), eq(listedStartDateTime)))
+                .thenReturn(Optional.of(new AvailableHearingSlot(anyRoomId.toString(), listedStartDateTime, resolvedCourtScheduleId.toString())));
+
+        final List<ListHearingRequest> listHearingRequest = getListHearingRequestForEnforcement(listedStartDateTime, null);
+
+        final JsonEnvelope envelopeReferral = JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(UUID.randomUUID()).withName("referral").build(),
+                Json.createObjectBuilder().build());
+
+        final ListCourtHearing listCourtHearing = listCourtHearingTransformer
+                .transform(envelopeReferral, List.of(getOtherTypeProsecutionCase()), listHearingRequest, UUID.randomUUID(), null);
+
+        final HearingListingNeeds hearing = listCourtHearing.getHearings().get(0);
+        assertThat(hearing.getCourtCentre().getRoomId(), is(anyRoomId));
         assertThat(hearing.getListedStartDateTime(), is(listedStartDateTime));
     }
 

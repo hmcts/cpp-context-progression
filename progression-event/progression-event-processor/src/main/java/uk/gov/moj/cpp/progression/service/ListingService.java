@@ -174,6 +174,8 @@ public class ListingService {
      * filter (wire param {@code hearingStartTime}, matched against the session's start/end time),
      * used for a single specific dateOfHearing+timeOfHearing submission, where the slot must
      * genuinely cover that exact time rather than merely exist somewhere in the date range.
+     * {@code businessType}, when null, omits the filter entirely - used by the caller's
+     * business-type-blind fallback search.
      */
     public Optional<AvailableHearingSlot> findAvailableHearingSlot(final JsonEnvelope jsonEnvelope,
                                                                     final String ouCode,
@@ -190,12 +192,14 @@ public class ListingService {
             final JsonObjectBuilder jsonPayLoadBuilder = Json.createObjectBuilder()
                     .add("ouCode", ouCode)
                     .add("jurisdiction", jurisdictionType.name())
-                    .add("businessType", businessType)
                     .add("panel", panel)
                     .add("sessionStartDate", sessionStartDate.toString())
                     .add("sessionEndDate", sessionEndDate.toString())
                     .add("pageSize", String.valueOf(HEARING_SLOTS_SEARCH_PAGE_SIZE))
                     .add("pageNumber", String.valueOf(pageNumber));
+            if (nonNull(businessType)) {
+                jsonPayLoadBuilder.add("businessType", businessType);
+            }
             if (nonNull(courtRoomId)) {
                 jsonPayLoadBuilder.add("courtRoomId", courtRoomId);
             }
