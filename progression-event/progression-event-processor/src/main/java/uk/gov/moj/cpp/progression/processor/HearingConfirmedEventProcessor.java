@@ -293,22 +293,16 @@ public class HearingConfirmedEventProcessor {
 
         }
 
-        if (sendNotificationToParties && !isBulkCivilCase(confirmedHearing)) {
-            sendHearingNotificationsToDefenceAndProsecutor(jsonEnvelope, confirmedHearing, hearingInProgression);
-        } else if (isBulkCivilCase(confirmedHearing)) {
+        // CAD-1269: a hearing made up only of bulk civil cases gets no hearing notice at all.
+        // CAD-939: a bulk hearing can also hold cases extracted from the bulk; that hearing goes to
+        // HearingNotificationHelper, which skips each bulk civil case and notifies the extracted ones
+        if (isBulkCivilHearing(confirmedHearing)) {
             LOGGER.info("Hearing notice not generated or sent for bulk civil HearingId {} — generation and GOV.UK Notify dispatch are both suppressed for a civil group proceeding", confirmedHearing.getId());
+        } else if (sendNotificationToParties) {
+            sendHearingNotificationsToDefenceAndProsecutor(jsonEnvelope, confirmedHearing, hearingInProgression);
         } else {
             LOGGER.info("Notification is not sent for HearingId {}  , Notification sent flag {}", confirmedHearing.getId(), false);
         }
-    }
-
-    private boolean isBulkCivilCase(final ConfirmedHearing confirmedHearing) {
-        if (!isBulkCase(confirmedHearing)) {
-            return false;
-        }
-        return isNotEmpty(confirmedHearing.getProsecutionCases()) &&
-                confirmedHearing.getProsecutionCases().stream()
-                        .anyMatch(prosecutionCase -> nonNull(prosecutionCase.getIsCivil()) && prosecutionCase.getIsCivil());
     }
 
     private void sendApplicationNotification(final JsonEnvelope jsonEnvelope, final String hearingTypeId, final Hearing hearing,
@@ -556,6 +550,17 @@ public class HearingConfirmedEventProcessor {
         final SendNotificationForAutoApplicationInitiated sendNotificationForAutoApplication = jsonObjectConverter.convert(jsonEnvelope.payloadAsJsonObject(), SendNotificationForAutoApplicationInitiated.class);
         notificationService.sendNotificationForAutoApplication(jsonEnvelope, sendNotificationForAutoApplication);
     }
+    private boolean isBulkCivilHearing(final ConfirmedHearing confirmedHearing) {
+        return isBulkCase(confirmedHearing)
+                && isNotEmpty(confirmedHearing.getProsecutionCases())
+                && confirmedHearing.getProsecutionCases().stream().allMatch(HearingConfirmedEventProcessor::isBulkCivilCase);
+    }
+
+    private static boolean isBulkCivilCase(final ConfirmedProsecutionCase prosecutionCase) {
+        return TRUE.equals(prosecutionCase.getIsCivil())
+                && (TRUE.equals(prosecutionCase.getIsGroupMaster()) || TRUE.equals(prosecutionCase.getIsGroupMember()));
+    }
+
     private boolean isBulkCase(final ConfirmedHearing confirmedHearing) {
         return nonNull(confirmedHearing.getIsGroupProceedings()) && confirmedHearing.getIsGroupProceedings();
     }

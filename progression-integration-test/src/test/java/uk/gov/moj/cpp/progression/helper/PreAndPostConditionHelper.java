@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -416,6 +417,24 @@ public class PreAndPostConditionHelper {
                 payload);
     }
 
+
+    /**
+     * Same group as {@link #initiateCourtProceedingsForGroupCases}, whose offences are ex-parte, except that the
+     * offences of the given cases are not ex-parte.
+     */
+    public static Response initiateCourtProceedingsForGroupCases(final UUID masterCaseId, final Map<UUID, Pair<UUID, UUID>> caseDefendantOffence, final String listedStartDateTime, final String earliestStartDateTime, final String groupId, final String courtCenterId, final String courtCenterName, final Set<UUID> nonExParteCaseIds) throws JSONException {
+        final JSONObject payload = new JSONObject(getInitiateCourtProceedingsForGroupCasesJsonBody(masterCaseId, caseDefendantOffence, listedStartDateTime, earliestStartDateTime, groupId, courtCenterId, courtCenterName));
+        final JSONArray prosecutionCases = payload.getJSONObject("courtReferral").getJSONArray("prosecutionCases");
+        for (int i = 0; i < prosecutionCases.length(); i++) {
+            final JSONObject prosecutionCase = prosecutionCases.getJSONObject(i);
+            if (nonExParteCaseIds.contains(UUID.fromString(prosecutionCase.getString("id")))) {
+                prosecutionCases.put(i, new JSONObject(prosecutionCase.toString().replace("\"isExParte\":true", "\"isExParte\":false")));
+            }
+        }
+        return postCommand(getWriteUrl("/initiatecourtproceedings"),
+                "application/vnd.progression.initiate-court-proceedings-for-group-cases+json",
+                payload.toString());
+    }
 
     /**
      * Bulk civil summons group as Prosecution Case File sends it once the summons application is approved:
