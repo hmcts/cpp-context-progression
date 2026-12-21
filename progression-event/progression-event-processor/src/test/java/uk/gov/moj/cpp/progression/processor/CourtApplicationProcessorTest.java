@@ -124,7 +124,7 @@ import uk.gov.justice.services.messaging.Envelope;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.messaging.MetadataBuilder;
 import uk.gov.moj.cpp.progression.processor.exceptions.CaseNotFoundException;
-import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationService;
+import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationDocumentService;
 import uk.gov.moj.cpp.progression.processor.summons.SummonsHearingRequestService;
 import uk.gov.moj.cpp.progression.processor.summons.SummonsRejectedService;
 import uk.gov.moj.cpp.progression.service.ListHearingBoxworkService;
@@ -214,7 +214,7 @@ public class CourtApplicationProcessorTest {
     private SummonsRejectedService summonsRejectedService;
 
     @Mock
-    private BreachSummonsOutcomeNotificationService breachSummonsOutcomeNotificationService;
+    private BreachSummonsOutcomeNotificationDocumentService breachSummonsOutcomeNotificationDocumentService;
 
     @Captor
     private ArgumentCaptor<CreateHearingApplicationRequest> captorCreateHearingApplicationRequest;
@@ -778,9 +778,9 @@ public class CourtApplicationProcessorTest {
 
         courtApplicationProcessor.courtApplicationSummonsRejected(event);
 
-        final InOrder inOrder = inOrder(summonsRejectedService, breachSummonsOutcomeNotificationService);
+        final InOrder inOrder = inOrder(summonsRejectedService, breachSummonsOutcomeNotificationDocumentService);
         inOrder.verify(summonsRejectedService).sendSummonsRejectionNotification(event, courtApplication, summonsRejectedOutcome);
-        inOrder.verify(breachSummonsOutcomeNotificationService).requestRecord(event, courtApplication, SummonsOutcome.REJECTED, "prosecutor@example.test", reasons);
+        inOrder.verify(breachSummonsOutcomeNotificationDocumentService).requestRecord(event, courtApplication, SummonsOutcome.REJECTED, "prosecutor@example.test", reasons);
     }
 
     @Test
@@ -795,7 +795,7 @@ public class CourtApplicationProcessorTest {
         courtApplicationProcessor.courtApplicationSummonsRejected(event);
 
         verify(summonsRejectedService).sendSummonsRejectionNotification(event, courtApplication, summonsRejectedOutcome);
-        verifyNoInteractions(breachSummonsOutcomeNotificationService);
+        verifyNoInteractions(breachSummonsOutcomeNotificationDocumentService);
     }
 
     @Test
@@ -805,7 +805,7 @@ public class CourtApplicationProcessorTest {
 
         courtApplicationProcessor.breachSummonsOutcomeNotificationRecorded(event);
 
-        verify(breachSummonsOutcomeNotificationService).generateAndStoreRecord(event);
+        verify(breachSummonsOutcomeNotificationDocumentService).generateAndStoreRecord(event);
     }
 
     private CourtApplication summonsRejectedApplication(final SummonsTemplateType summonsTemplateType) {

@@ -50,8 +50,11 @@ import org.slf4j.Logger;
  * Requests and stores the record of a breach summons outcome email (SA/SR) sent to a Probation or
  * Prosecutor applicant. The record is stored in the application material and in the Electronic
  * Notifications of each linked case.
+ * <p>
+ * This class sends nothing: the email goes out elsewhere. It only renders and files the PDF record
+ * (template {@code NXE_ApplicationOutcomeNotification}).
  */
-public class BreachSummonsOutcomeNotificationService {
+public class BreachSummonsOutcomeNotificationDocumentService {
 
     private static final String RECORD_COMMAND = "progression.command.record-breach-summons-outcome-notification";
     private static final String TEMPLATE_NAME = "NXE_ApplicationOutcomeNotification";

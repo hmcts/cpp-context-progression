@@ -70,7 +70,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 
 @ExtendWith(MockitoExtension.class)
-public class BreachSummonsOutcomeNotificationServiceTest {
+public class BreachSummonsOutcomeNotificationDocumentServiceTest {
 
     private static final String RECORD_COMMAND = "progression.command.record-breach-summons-outcome-notification";
     private static final String TEMPLATE_NAME = "NXE_ApplicationOutcomeNotification";
@@ -109,7 +109,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
     private Logger logger;
 
     @InjectMocks
-    private BreachSummonsOutcomeNotificationService breachSummonsOutcomeNotificationService;
+    private BreachSummonsOutcomeNotificationDocumentService breachSummonsOutcomeNotificationDocumentService;
 
     @Captor
     private ArgumentCaptor<Envelope<JsonObject>> commandCaptor;
@@ -123,7 +123,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
     public void shouldRequestApprovedOutcomeNotificationForProbationApplicant() {
         final JsonEnvelope sourceEvent = sourceEvent("progression.event.summons-data-prepared");
 
-        breachSummonsOutcomeNotificationService.requestRecord(sourceEvent, breachApplication(probationApplicant()), SummonsOutcome.APPROVED, PROMPT_EMAIL, null);
+        breachSummonsOutcomeNotificationDocumentService.requestRecord(sourceEvent, breachApplication(probationApplicant()), SummonsOutcome.APPROVED, PROMPT_EMAIL, null);
 
         verify(sender).send(commandCaptor.capture());
         final Envelope<JsonObject> command = commandCaptor.getValue();
@@ -142,7 +142,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         final JsonEnvelope sourceEvent = sourceEvent("progression.event.court-application-summons-rejected");
         final List<String> reasons = List.of("Insufficient information", "Out of time");
 
-        breachSummonsOutcomeNotificationService.requestRecord(sourceEvent, breachApplication(prosecutorApplicant(PROSECUTION_AUTHORITY_ID)), SummonsOutcome.REJECTED, PROMPT_EMAIL, reasons);
+        breachSummonsOutcomeNotificationDocumentService.requestRecord(sourceEvent, breachApplication(prosecutorApplicant(PROSECUTION_AUTHORITY_ID)), SummonsOutcome.REJECTED, PROMPT_EMAIL, reasons);
 
         verify(sender).send(commandCaptor.capture());
         final JsonObject payload = commandCaptor.getValue().payload();
@@ -159,14 +159,14 @@ public class BreachSummonsOutcomeNotificationServiceTest {
                 .withOrganisation(organisation().withName("Test Youth Offending Team").withIsProbationBreach(false).build())
                 .build();
 
-        breachSummonsOutcomeNotificationService.requestRecord(sourceEvent("progression.event.summons-data-prepared"), breachApplication(youthOffendingTeam), SummonsOutcome.APPROVED, PROMPT_EMAIL, null);
+        breachSummonsOutcomeNotificationDocumentService.requestRecord(sourceEvent("progression.event.summons-data-prepared"), breachApplication(youthOffendingTeam), SummonsOutcome.APPROVED, PROMPT_EMAIL, null);
 
         verifyNoInteractions(sender);
     }
 
     @Test
     public void shouldNotRequestOutcomeNotificationForProsecutorWhoIsNotTheOriginalCaseProsecutor() {
-        breachSummonsOutcomeNotificationService.requestRecord(sourceEvent("progression.event.summons-data-prepared"),
+        breachSummonsOutcomeNotificationDocumentService.requestRecord(sourceEvent("progression.event.summons-data-prepared"),
                 breachApplication(prosecutorApplicant(randomUUID())), SummonsOutcome.APPROVED, PROMPT_EMAIL, null);
 
         verifyNoInteractions(sender);
@@ -176,7 +176,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
     public void shouldNotRequestOutcomeNotificationWithoutApplicantEmail(final String emailAddress) {
-        breachSummonsOutcomeNotificationService.requestRecord(sourceEvent("progression.event.summons-data-prepared"),
+        breachSummonsOutcomeNotificationDocumentService.requestRecord(sourceEvent("progression.event.summons-data-prepared"),
                 breachApplication(probationApplicant()), SummonsOutcome.APPROVED, emailAddress, null);
 
         verifyNoInteractions(sender);
@@ -193,7 +193,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         final CourtDocument applicationDocument = courtDocument().withCourtDocumentId(randomUUID()).build();
         when(courtDocumentObjectService.buildApplicationCourtDocument(eq(APPLICATION_ID), any(UUID.class), eq(title), eq(recordedEvent))).thenReturn(applicationDocument);
 
-        breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent);
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         final ArgumentCaptor<UUID> materialIdCaptor = ArgumentCaptor.forClass(UUID.class);
         verify(documentGeneratorService).generateNonNowDocument(eq(recordedEvent), any(JsonObject.class), eq(TEMPLATE_NAME), materialIdCaptor.capture(), eq(title));
@@ -210,7 +210,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
         givenApplicationAndDocuments(recordedEvent, application);
 
-        breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent);
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         final JsonObject payload = renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email");
         final JsonObject addressee = payload.getJsonObject("addressee");
@@ -240,7 +240,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.REJECTED, ApplicantRole.PROSECUTOR, false, List.of("Insufficient information")), "2026-12-14T10:00:00Z");
         givenApplicationAndDocuments(recordedEvent, application);
 
-        breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent);
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         final JsonObject payload = renderedPayload(recordedEvent, "Prosecutor - Summons REJECTED - by Email");
         assertThat(payload.getJsonObject("addressee").getString("name"), is(PROSECUTOR_NAME));
@@ -255,7 +255,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, true, null), "2026-12-21T09:00:00Z");
         givenApplicationAndDocuments(recordedEvent, application);
 
-        breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent);
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         final JsonObject payload = renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email");
         assertThat(payload.getString("orderDate"), is("2026-12-14"));
@@ -270,7 +270,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
         givenApplicationAndDocuments(recordedEvent, application);
 
-        breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent);
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         final JsonObject payload = renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email");
         assertThat(payload.getJsonArray("respondents").getJsonObject(0).getString("type"), is("Defendant 1"));
@@ -285,7 +285,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
         givenApplicationAndDocuments(recordedEvent, application);
 
-        breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent);
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         final JsonObject payload = renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email");
         assertThat(payload.getJsonArray("respondents").size(), is(1));
@@ -304,7 +304,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
         givenApplicationAndDocuments(recordedEvent, breachApplication(probationApplicant(), caseWithoutUrn));
 
-        breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent);
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         assertThat(renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email").getString("caseUrn"), is("TESTREF0001"));
     }
@@ -317,7 +317,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         doThrow(new IllegalStateException("template failed for " + PROMPT_EMAIL))
                 .when(documentGeneratorService).generateNonNowDocument(any(), any(), anyString(), any(), anyString());
 
-        assertDoesNotThrow(() -> breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent));
+        assertDoesNotThrow(() -> breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent));
 
         verify(progressionService, never()).createCourtDocument(any(), any());
         verify(hearingNotificationHelper, never()).addCourtDocument(any(), any(), any(), any());
@@ -334,7 +334,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         when(courtDocumentObjectService.buildApplicationCourtDocument(eq(APPLICATION_ID), any(UUID.class), anyString(), eq(recordedEvent)))
                 .thenThrow(new RuntimeException("document type lookup failed"));
 
-        assertDoesNotThrow(() -> breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent));
+        assertDoesNotThrow(() -> breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent));
 
         verify(logger).error(anyString(), eq(APPLICATION_ID), eq(sourceEventIdOf(recordedEvent)), eq("store"), eq("RuntimeException"));
         verify(hearingNotificationHelper, never()).addCourtDocument(any(), any(), any(), any());
@@ -348,7 +348,7 @@ public class BreachSummonsOutcomeNotificationServiceTest {
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
         givenApplicationAndDocuments(recordedEvent, application);
 
-        breachSummonsOutcomeNotificationService.generateAndStoreRecord(recordedEvent);
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         assertThat(renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email").containsKey("applicationType"), is(false));
         verify(progressionService).createCourtDocument(eq(recordedEvent), any());

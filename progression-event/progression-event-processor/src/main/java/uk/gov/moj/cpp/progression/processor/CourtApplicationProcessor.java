@@ -97,7 +97,7 @@ import uk.gov.moj.cpp.progression.command.UpdateCpsDefendantId;
 import uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum;
 import uk.gov.moj.cpp.progression.processor.exceptions.CaseNotFoundException;
 import uk.gov.moj.cpp.progression.processor.summons.SummonsHearingRequestService;
-import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationService;
+import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationDocumentService;
 import uk.gov.moj.cpp.progression.processor.summons.SummonsRejectedService;
 import uk.gov.moj.cpp.progression.service.ListHearingBoxworkService;
 import uk.gov.moj.cpp.progression.service.ListingService;
@@ -198,7 +198,7 @@ public class CourtApplicationProcessor {
     private SummonsRejectedService summonsRejectedService;
 
     @Inject
-    private BreachSummonsOutcomeNotificationService breachSummonsOutcomeNotificationService;
+    private BreachSummonsOutcomeNotificationDocumentService breachSummonsOutcomeNotificationDocumentService;
 
     @Inject
     private NotificationService notificationService;
@@ -768,14 +768,14 @@ public class CourtApplicationProcessor {
 
         if (courtApplication.getType().getSummonsTemplateType() == SummonsTemplateType.BREACH) {
             final SummonsRejectedOutcome summonsRejectedOutcome = courtApplicationSummonsRejected.getSummonsRejectedOutcome();
-            breachSummonsOutcomeNotificationService.requestRecord(jsonEnvelope, courtApplication, SummonsOutcome.REJECTED,
+            breachSummonsOutcomeNotificationDocumentService.requestRecord(jsonEnvelope, courtApplication, SummonsOutcome.REJECTED,
                     summonsRejectedOutcome.getProsecutorEmailAddress(), summonsRejectedOutcome.getReasons());
         }
     }
 
     @Handles("progression.event.breach-summons-outcome-notification-recorded")
     public void breachSummonsOutcomeNotificationRecorded(final JsonEnvelope jsonEnvelope) {
-        breachSummonsOutcomeNotificationService.generateAndStoreRecord(jsonEnvelope);
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(jsonEnvelope);
     }
 
     @Handles("progression.event.initiate-court-hearing-after-summons-approved")

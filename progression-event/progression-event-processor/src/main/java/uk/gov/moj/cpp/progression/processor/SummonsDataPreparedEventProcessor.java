@@ -44,7 +44,7 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.progression.domain.utils.LocalDateUtils;
 import uk.gov.moj.cpp.progression.processor.summons.ApplicantEmailAddressUtil;
-import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationService;
+import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationDocumentService;
 import uk.gov.moj.cpp.progression.processor.summons.ApplicationSummonsService;
 import uk.gov.moj.cpp.progression.processor.summons.BulkCivilCaseSummonsNotificationService;
 import uk.gov.moj.cpp.progression.processor.summons.CaseDefendantSummonsService;
@@ -119,7 +119,7 @@ public class SummonsDataPreparedEventProcessor {
     private BulkCivilCaseSummonsNotificationService bulkCivilCaseSummonsNotificationService;
 
     @Inject
-    private BreachSummonsOutcomeNotificationService breachSummonsOutcomeNotificationService;
+    private BreachSummonsOutcomeNotificationDocumentService breachSummonsOutcomeNotificationDocumentService;
 
     /**
      * The payload supports a collection of cases and application but summons will only be generated
@@ -204,7 +204,7 @@ public class SummonsDataPreparedEventProcessor {
             }
 
             if (BREACH == summonsRequired) {
-                breachSummonsOutcomeNotificationService.requestRecord(jsonEnvelope, courtApplicationQueried, SummonsOutcome.APPROVED, applicantEmailAddress, null);
+                breachSummonsOutcomeNotificationDocumentService.requestRecord(jsonEnvelope, courtApplicationQueried, SummonsOutcome.APPROVED, applicantEmailAddress, null);
             }
         }
     }

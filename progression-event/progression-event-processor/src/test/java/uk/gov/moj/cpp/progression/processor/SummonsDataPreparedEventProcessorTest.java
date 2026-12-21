@@ -81,7 +81,7 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.test.utils.core.random.RandomGenerator;
 import uk.gov.moj.cpp.progression.processor.summons.ApplicantEmailAddressUtil;
-import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationService;
+import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationDocumentService;
 import uk.gov.moj.cpp.progression.processor.summons.ApplicationSummonsService;
 import uk.gov.moj.cpp.progression.processor.summons.BulkCivilCaseSummonsNotificationService;
 import uk.gov.moj.cpp.progression.processor.summons.CaseDefendantSummonsService;
@@ -184,7 +184,7 @@ public class SummonsDataPreparedEventProcessorTest {
     private BulkCivilCaseSummonsNotificationService bulkCivilCaseSummonsNotificationService;
 
     @Mock
-    private BreachSummonsOutcomeNotificationService breachSummonsOutcomeNotificationService;
+    private BreachSummonsOutcomeNotificationDocumentService breachSummonsOutcomeNotificationDocumentService;
 
     // if suppressed, document not sent for remote printing
     private boolean summonsSuppressed;
@@ -708,7 +708,7 @@ public class SummonsDataPreparedEventProcessorTest {
         verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(SUBJECT_TEMPLATE_NAME),
                 eq("Summons"), eq(false), eq(EMAIL_CHANNEL), notNull(UUID.class));
         verify(publishSummonsDocumentService, never()).storeElectronicNotificationCopies(any(), anyList(), any(), any());
-        verifyNoInteractions(breachSummonsOutcomeNotificationService);
+        verifyNoInteractions(breachSummonsOutcomeNotificationDocumentService);
     }
 
     @Test
@@ -718,9 +718,9 @@ public class SummonsDataPreparedEventProcessorTest {
 
         summonsDataPreparedEventProcessor.requestSummons(envelope);
 
-        verify(breachSummonsOutcomeNotificationService, times(1)).requestRecord(eq(envelope), argThat(application -> APPLICATION_ID.equals(application.getId())),
+        verify(breachSummonsOutcomeNotificationDocumentService, times(1)).requestRecord(eq(envelope), argThat(application -> APPLICATION_ID.equals(application.getId())),
                 eq(SummonsOutcome.APPROVED), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), isNull());
-        verifyNoMoreInteractions(breachSummonsOutcomeNotificationService);
+        verifyNoMoreInteractions(breachSummonsOutcomeNotificationDocumentService);
     }
     private void givenApplicationSummons(final SummonsType summonsRequired, final boolean suppressed, final boolean youth, final CourtApplication courtApplication) {
         summonsSuppressed = suppressed;
