@@ -41,6 +41,7 @@ import static uk.gov.justice.progression.courts.SendStatdecAppointmentLetter.sen
 import static uk.gov.moj.cpp.progression.application.ApplicationCaseDefendantOrganisation.applicationCaseDefendantOrganisation;
 import static uk.gov.moj.cpp.progression.domain.aggregate.utils.CourtApplicationHelper.getCourtApplicationWithConvictionDate;
 import static uk.gov.moj.cpp.progression.domain.aggregate.utils.CourtApplicationHelper.isAddressMatches;
+import static uk.gov.moj.cpp.progression.domain.aggregate.utils.EditedCourtApplicationMerger.retainResultedState;
 import static uk.gov.moj.cpp.progression.events.ApplicationLaaAssociated.applicationLaaAssociated;
 import static uk.gov.moj.cpp.progression.events.CourtApplicationDocumentUpdated.courtApplicationDocumentUpdated;
 import static uk.gov.moj.cpp.progression.events.DefendantDefenceOrganisationAssociated.defendantDefenceOrganisationAssociated;
@@ -813,6 +814,7 @@ public class ApplicationAggregate implements Aggregate {
         if (nonNull(courtApplicationCase)) {
             updatedCourtApplication = enrichApplicationIfAddressUpdatedFromApplication(updatedCourtApplication, courtApplicationCase);
         }
+        updatedCourtApplication = retainResultedState(this.courtApplication, updatedCourtApplication);
         return apply(
                 Stream.of(
                         CourtApplicationProceedingsEdited.courtApplicationProceedingsEdited()
@@ -1211,7 +1213,8 @@ public class ApplicationAggregate implements Aggregate {
     }
 
     private void handleEditCourtApplicationProceedings(CourtApplicationProceedingsEdited courtApplicationProceedingsEdited) {
-        setCourtApplication(courtApplicationProceedingsEdited.getCourtApplication());
+        // Edited events raised before results were retained on edit carry no results: keep them from the current state
+        setCourtApplication(retainResultedState(this.courtApplication, courtApplicationProceedingsEdited.getCourtApplication()));
         this.initiateCourtApplicationProceedings = InitiateCourtApplicationProceedings.initiateCourtApplicationProceedings()
                 .withCourtApplication(this.courtApplication)
                 .withCourtHearing(courtApplicationProceedingsEdited.getCourtHearing())
