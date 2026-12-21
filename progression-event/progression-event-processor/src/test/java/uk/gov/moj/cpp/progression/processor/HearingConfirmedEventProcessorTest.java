@@ -1871,6 +1871,73 @@ public class HearingConfirmedEventProcessorTest {
     }
 
     @Test
+    public void shouldLeaveMixedBulkAndExtractedCaseHearingNoticeToThePerCaseCheck() {
+        final UUID hearingId = randomUUID();
+
+        final ConfirmedHearing confirmedHearing = ConfirmedHearing.confirmedHearing()
+                .withId(hearingId)
+                .withIsGroupProceedings(true)
+                .withType(HearingType.hearingType().withId(randomUUID()).withDescription("Trial").build())
+                .withHearingDays(singletonList(HearingDay.hearingDay().withSittingDay(new UtcClock().now()).build()))
+                .withCourtCentre(CourtCentre.courtCentre().withId(randomUUID()).withRoomId(randomUUID()).build())
+                .withProsecutionCases(asList(
+                        ConfirmedProsecutionCase.confirmedProsecutionCase()
+                                .withId(randomUUID())
+                                .withIsCivil(true)
+                                .withIsGroupMaster(true)
+                                .withIsGroupMember(true)
+                                .withDefendants(singletonList(createConfirmedDefendant(randomUUID(), randomUUID())))
+                                .build(),
+                        // extracted from the bulk but still on the bulk hearing (CAD-939 AC8)
+                        ConfirmedProsecutionCase.confirmedProsecutionCase()
+                                .withId(randomUUID())
+                                .withIsCivil(true)
+                                .withIsGroupMaster(false)
+                                .withIsGroupMember(false)
+                                .withDefendants(singletonList(createConfirmedDefendant(randomUUID(), randomUUID())))
+                                .build()))
+                .build();
+
+        final Hearing hearingInProgression = Hearing.hearing()
+                .withId(randomUUID())
+                .withSeedingHearing(SeedingHearing.seedingHearing().build())
+                .withProsecutionCases(singletonList(ProsecutionCase.prosecutionCase()
+                        .withId(randomUUID())
+                        .build()))
+                .build();
+
+        when(hearingConfirmed.getConfirmedHearing()).thenReturn(confirmedHearing);
+        when(hearingConfirmed.getSendNotificationToParties()).thenReturn(true);
+        when(envelope.payloadAsJsonObject()).thenReturn(payload);
+        when(jsonObjectToObjectConverter.convert(envelope.payloadAsJsonObject(), HearingConfirmed.class)).thenReturn(hearingConfirmed);
+        when(progressionService.retrieveHearing(any(), any())).thenReturn(hearingInProgression);
+        when(progressionService.transformConfirmedHearing(any(), any(), any(), any())).thenReturn(
+                Hearing.hearing()
+                        .withId(randomUUID())
+                        .withHearingDays(singletonList(HearingDay.hearingDay().withSittingDay(new UtcClock().now()).build()))
+                        .withType(HearingType.hearingType().withId(randomUUID()).withDescription("Trial").build())
+                        .withProsecutionCases(singletonList(ProsecutionCase.prosecutionCase()
+                                .withDefendants(singletonList(Defendant.defendant()
+                                        .withId(randomUUID())
+                                        .withOffences(singletonList(Offence.offence()
+                                                .withId(randomUUID())
+                                                .build()))
+                                        .build()))
+                                .build()))
+                        .build());
+        when(enveloper.withMetadataFrom(any(), any())).thenReturn(enveloperFunction);
+        when(enveloperFunction.apply(any())).thenReturn(finalEnvelope);
+        when(applicationParameters.getNotifyHearingTemplateId()).thenReturn("e4648583-eb0f-438e-aab5-5eff29f3f7b4");
+
+        eventProcessor.processEvent(envelope);
+
+        verify(progressionService, never()).prepareSummonsData(any(JsonEnvelope.class), any(ConfirmedHearing.class));
+        // CAD-939: the hearing also holds an extracted case, so it is not stopped for the whole hearing;
+        // HearingNotificationHelper skips the bulk civil case and notifies the extracted one
+        verify(hearingNotificationHelper, times(1)).sendHearingNotificationsToRelevantParties(any(), any());
+    }
+
+    @Test
     public void shouldStillGenerateAndSendHearingNoticeForCriminalBulkCase() {
         final UUID hearingId = randomUUID();
 

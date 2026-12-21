@@ -152,14 +152,22 @@ public class HearingNotificationHelper {
 
         // a defendant can be on both an ex-parte and a non ex-parte case in the same hearing, so the
         // suppression has to apply to the whole hearing rather than to each case separately. An ex-parte case
-        // linked to an application on the hearing may not be listed on the hearing itself, so those are checked too
-        final boolean hearingHasExParteCivilCase = cases.stream().anyMatch(HearingNotificationHelper::isExParteCivilCase)
+        // linked to an application on the hearing may not be listed on the hearing itself, so those are checked too.
+        // CAD-939: a bulk case gets no hearing notice and is not subject to the ex-parte rule; a case extracted
+        // from the bulk is a single civil case again, so its own ex-parte offences still count
+        final boolean hearingHasExParteCivilCase = cases.stream().anyMatch(HearingNotificationHelper::isExParteRuleCase)
                 || linkedApplicationCaseIsExParte(jsonEnvelope, hearingNotificationInputData);
         if (hearingHasExParteCivilCase) {
             LOGGER.info("Hearing notification to defendants suppressed for hearing {} due to ex-parte offence on a civil case in the hearing", hearingNotificationInputData.getHearingId());
         }
 
         for (final ProsecutionCase prosecutionCase : cases) {
+            // bulk civil cases get no hearing notice; a case extracted from the bulk can stay in the same
+            // hearing, so this is decided per case rather than for the whole hearing
+            if (isBulkCivilCase(prosecutionCase)) {
+                LOGGER.info("Hearing notification suppressed on HearingId {} for bulk civil case {}", hearingNotificationInputData.getHearingId(), prosecutionCase.getId());
+                continue;
+            }
             final UUID prosecutorId = getProsecutorId(prosecutionCase);
 
             final Optional<JsonObject> prosecutorDetails = referenceDataService.getProsecutor(jsonEnvelope, prosecutorId, requester);
@@ -191,7 +199,7 @@ public class HearingNotificationHelper {
         final List<UUID> linkedCaseIdsNotOnHearing = hearingNotificationInputData.getLinkedApplicationCaseIds().stream()
                 .filter(caseId -> !hearingNotificationInputData.getCaseIds().contains(caseId))
                 .collect(Collectors.toList());
-        return getProsecutionCases(jsonEnvelope, linkedCaseIdsNotOnHearing).stream().anyMatch(HearingNotificationHelper::isExParteCivilCase);
+        return getProsecutionCases(jsonEnvelope, linkedCaseIdsNotOnHearing).stream().anyMatch(HearingNotificationHelper::isExParteRuleCase);
     }
 
     private void sendNotificationToParties(final ProsecutionCase prosecutionCase, final Defendant defendant, final Optional<JsonObject> prosecutorDetails, final CourtCentre enrichedCourtCentre, final HearingNotificationInputData hearingNotificationInputData, final JsonEnvelope jsonEnvelope, final boolean hearingHasExParteCivilCase) {
@@ -271,6 +279,15 @@ public class HearingNotificationHelper {
                 .withSendToCps(false)
                 .withContainsFinancialMeans(false)
                 .build();
+    }
+
+    private static boolean isBulkCivilCase(final ProsecutionCase prosecutionCase) {
+        return Boolean.TRUE.equals(prosecutionCase.getIsCivil())
+                && (Boolean.TRUE.equals(prosecutionCase.getIsGroupMaster()) || Boolean.TRUE.equals(prosecutionCase.getIsGroupMember()));
+    }
+
+    private static boolean isExParteRuleCase(final ProsecutionCase prosecutionCase) {
+        return !isBulkCivilCase(prosecutionCase) && isExParteCivilCase(prosecutionCase);
     }
 
     private static boolean isExParteCivilCase(final ProsecutionCase prosecutionCase) {

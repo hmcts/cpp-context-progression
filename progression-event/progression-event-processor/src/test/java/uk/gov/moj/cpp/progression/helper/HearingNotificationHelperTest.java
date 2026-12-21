@@ -465,6 +465,181 @@ public class HearingNotificationHelperTest {
                 .build()));
     }
 
+    // CAD-939 AC1-AC3: bulk (group) cases get no hearing notice, so nothing is generated, filed or sent
+    @Test
+    void sendHearingNotifications_NoHearingNoticeForAnyParty_WhenAllCasesInHearingAreBulkCases() {
+
+        final UUID groupMasterCaseId = randomUUID();
+        final UUID groupMemberCaseId = randomUUID();
+        final UUID otherDefendantId = randomUUID();
+        final ZonedDateTime hearingTime = ZonedDateTime.now().plusDays(5);
+        final HearingNotificationInputData inputData = getInputData(groupMasterCaseId, defendantId, TEMPLATE_NAME, hearingId, hearingTime);
+        inputData.setCaseIds(List.of(groupMasterCaseId, groupMemberCaseId));
+        inputData.setDefendantIds(List.of(defendantId, otherDefendantId));
+        inputData.setDefendantOffenceListMap(ImmutableMap.of(defendantId, List.of(offenceId1, offenceId2), otherDefendantId, List.of(offenceId1, offenceId2)));
+
+        givenGroupProsecutionCase(groupMasterCaseId, defendantId, true, true);
+        givenGroupProsecutionCase(groupMemberCaseId, otherDefendantId, false, true);
+
+        hearingNotificationHelper.sendHearingNotificationsToRelevantParties(jsonEnvelope, inputData);
+
+        verify(documentGeneratorService, never()).generateNonNowDocument(any(), any(), any(), any(), any());
+        verify(notificationService, never()).sendEmail(any(), any(), any(), any(), any(), any());
+        verify(notificationService, never()).sendLetter(any(), any(), any(), any(), any(), anyBoolean());
+        verify(sender, never()).send(any());
+    }
+
+    // CAD-939 AC6/AC8: a case extracted from the bulk stays in the bulk hearing; only its parties are notified
+    @Test
+    void sendHearingNotifications_OnlyExtractedCaseNotified_WhenHearingHasBulkAndExtractedCases() {
+
+        final UUID groupMemberCaseId = randomUUID();
+        final UUID extractedCaseId = randomUUID();
+        final UUID extractedDefendantId = randomUUID();
+        final ZonedDateTime hearingTime = ZonedDateTime.now().plusDays(5);
+        final HearingNotificationInputData inputData = getInputData(groupMemberCaseId, defendantId, TEMPLATE_NAME, hearingId, hearingTime);
+        inputData.setCaseIds(List.of(groupMemberCaseId, extractedCaseId));
+        inputData.setDefendantIds(List.of(defendantId, extractedDefendantId));
+        inputData.setDefendantOffenceListMap(ImmutableMap.of(defendantId, List.of(offenceId1, offenceId2), extractedDefendantId, List.of(offenceId1, offenceId2)));
+
+        givenGroupProsecutionCase(groupMemberCaseId, defendantId, false, true);
+        givenGroupProsecutionCase(extractedCaseId, extractedDefendantId, false, false);
+        when(refDataService.getProsecutor(any(), any(), any())).thenReturn(Optional.of(getPayload("prosecutor.json")));
+        when(defenceService.getDefenceOrganisationByDefendantId(any(), any())).thenReturn(defenceOrganisationWithEmail());
+
+        hearingNotificationHelper.sendHearingNotificationsToRelevantParties(jsonEnvelope, inputData);
+
+        verifyGeneratedCopies(1, 1);
+        verifyCourtDocumentsAdded(2);
+        verify(notificationService, times(2)).sendEmail(any(), any(), caseIdCapture.capture(), any(), any(), any());
+        assertThat(caseIdCapture.getAllValues().stream().allMatch(extractedCaseId::equals), is(true));
+        verify(defenceService, never()).getDefenceOrganisationByDefendantId(any(), eq(defendantId));
+    }
+
+    // CAD-939: bulk cases are not subject to the ex-parte rule, so an ex-parte bulk case does not withhold the
+    // defendant copy of a (non ex-parte) case extracted from the bulk onto the same hearing
+    @Test
+    void sendHearingNotifications_ExtractedDefendantNotified_WhenBulkCaseOnHearingIsExParte() {
+
+        final UUID bulkCaseId = randomUUID();
+        final UUID extractedCaseId = randomUUID();
+        final UUID extractedDefendantId = randomUUID();
+        final ZonedDateTime hearingTime = ZonedDateTime.now().plusDays(5);
+        final HearingNotificationInputData inputData = getInputData(bulkCaseId, defendantId, TEMPLATE_NAME, hearingId, hearingTime);
+        inputData.setCaseIds(List.of(bulkCaseId, extractedCaseId));
+        inputData.setDefendantIds(List.of(defendantId, extractedDefendantId));
+        inputData.setDefendantOffenceListMap(ImmutableMap.of(defendantId, List.of(offenceId1, offenceId2), extractedDefendantId, List.of(offenceId1, offenceId2)));
+
+        givenGroupProsecutionCase("progressioncase-civil-exparte-true.json", bulkCaseId, defendantId, true, true);
+        givenGroupProsecutionCase(extractedCaseId, extractedDefendantId, false, false);
+        when(refDataService.getProsecutor(any(), any(), any())).thenReturn(Optional.of(getPayload("prosecutor.json")));
+        when(defenceService.getDefenceOrganisationByDefendantId(any(), any())).thenReturn(defenceOrganisationWithEmail());
+
+        hearingNotificationHelper.sendHearingNotificationsToRelevantParties(jsonEnvelope, inputData);
+
+        verifyGeneratedCopies(1, 1);
+        verify(notificationService, times(2)).sendEmail(any(), any(), caseIdCapture.capture(), any(), any(), any());
+        assertThat(caseIdCapture.getAllValues().stream().allMatch(extractedCaseId::equals), is(true));
+    }
+
+    // CAD-939: an ex-parte bulk case linked to an application on the hearing does not withhold the defendant copy either
+    @Test
+    void sendHearingNotifications_DefendantNotified_WhenExParteBulkCaseIsLinkedToApplicationButNotOnHearing() {
+
+        final UUID caseId = randomUUID();
+        final UUID linkedBulkCaseId = randomUUID();
+        final ZonedDateTime hearingTime = ZonedDateTime.now().plusDays(5);
+        final HearingNotificationInputData inputData = getInputData(caseId, defendantId, TEMPLATE_NAME, hearingId, hearingTime);
+        inputData.setLinkedApplicationCaseIds(List.of(caseId, linkedBulkCaseId));
+
+        givenGroupProsecutionCase(caseId, defendantId, false, false);
+        givenGroupProsecutionCase("progressioncase-civil-exparte-true.json", linkedBulkCaseId, randomUUID(), false, true);
+        when(refDataService.getProsecutor(any(), any(), any())).thenReturn(Optional.of(getPayload("prosecutor.json")));
+        when(defenceService.getDefenceOrganisationByDefendantId(any(), any())).thenReturn(defenceOrganisationWithEmail());
+
+        hearingNotificationHelper.sendHearingNotificationsToRelevantParties(jsonEnvelope, inputData);
+
+        verifyGeneratedCopies(1, 1);
+        verify(notificationService, times(2)).sendEmail(any(), any(), any(), any(), any(), any());
+    }
+
+    // CAD-939: an extracted case is a single civil case again, so its own ex-parte offences still withhold the
+    // defendant copy: generated and filed, but not sent; the prosecutor is notified
+    @Test
+    void sendHearingNotifications_OnlyProsecutorNotified_WhenExtractedCaseIsExParte() {
+
+        final UUID extractedCaseId = randomUUID();
+        final ZonedDateTime hearingTime = ZonedDateTime.now().plusDays(5);
+        final HearingNotificationInputData inputData = getInputData(extractedCaseId, defendantId, TEMPLATE_NAME, hearingId, hearingTime);
+
+        givenGroupProsecutionCase("progressioncase-civil-exparte-true.json", extractedCaseId, defendantId, false, false);
+        when(refDataService.getProsecutor(any(), any(), any())).thenReturn(Optional.of(getPayload("prosecutor.json")));
+        when(defenceService.getDefenceOrganisationByDefendantId(any(), any())).thenReturn(defenceOrganisationWithEmail());
+
+        hearingNotificationHelper.sendHearingNotificationsToRelevantParties(jsonEnvelope, inputData);
+
+        verifyGeneratedCopies(1, 1);
+        verifyCourtDocumentsAdded(2);
+        verify(notificationService, times(1)).sendEmail(any(), any(), any(), any(), any(), any());
+    }
+
+    // CAD-939 AC5/AC7/AC9: an extracted case behaves as a single case
+    @Test
+    void sendHearingNotifications_EmailToAllRelevantParties_WhenCaseHasBeenExtractedFromBulk() {
+
+        final UUID extractedCaseId = randomUUID();
+        final ZonedDateTime hearingTime = ZonedDateTime.now().plusDays(5);
+        final HearingNotificationInputData inputData = getInputData(extractedCaseId, defendantId, TEMPLATE_NAME, hearingId, hearingTime);
+
+        givenGroupProsecutionCase(extractedCaseId, defendantId, false, false);
+        when(refDataService.getProsecutor(any(), any(), any())).thenReturn(Optional.of(getPayload("prosecutor.json")));
+        when(defenceService.getDefenceOrganisationByDefendantId(any(), any())).thenReturn(defenceOrganisationWithEmail());
+
+        hearingNotificationHelper.sendHearingNotificationsToRelevantParties(jsonEnvelope, inputData);
+
+        verifyGeneratedCopies(1, 1);
+        verifyCourtDocumentsAdded(2);
+        verify(notificationService, times(2)).sendEmail(any(), any(), any(), any(), any(), any());
+    }
+
+    // CAD-939 scope is bulk civil: a criminal group case keeps its hearing notice (matches CAD-1269's NOW/EDT rule)
+    @Test
+    void sendHearingNotifications_EmailToAllRelevantParties_WhenCriminalGroupCase() {
+
+        final UUID criminalGroupCaseId = randomUUID();
+        final ZonedDateTime hearingTime = ZonedDateTime.now().plusDays(5);
+        final HearingNotificationInputData inputData = getInputData(criminalGroupCaseId, defendantId, TEMPLATE_NAME, hearingId, hearingTime);
+
+        givenGroupProsecutionCase("progressioncase.json", criminalGroupCaseId, defendantId, true, true);
+        when(refDataService.getProsecutor(any(), any(), any())).thenReturn(Optional.of(getPayload("prosecutor.json")));
+        when(defenceService.getDefenceOrganisationByDefendantId(any(), any())).thenReturn(defenceOrganisationWithEmail());
+
+        hearingNotificationHelper.sendHearingNotificationsToRelevantParties(jsonEnvelope, inputData);
+
+        verifyGeneratedCopies(1, 1);
+        verifyCourtDocumentsAdded(2);
+        verify(notificationService, times(2)).sendEmail(any(), any(), any(), any(), any(), any());
+    }
+
+    private void givenGroupProsecutionCase(final UUID caseId, final UUID defendantId, final boolean isGroupMaster, final boolean isGroupMember) {
+        givenGroupProsecutionCase("progressioncase-civil-exparte-false.json", caseId, defendantId, isGroupMaster, isGroupMember);
+    }
+
+    private void givenGroupProsecutionCase(final String payloadFile, final UUID caseId, final UUID defendantId, final boolean isGroupMaster, final boolean isGroupMember) {
+        final JsonObject prosecutionCase = FileUtil.jsonFromString(FileUtil.getPayload(payloadFile)
+                .replaceAll("%CASE_ID%", caseId.toString())
+                .replaceAll("OFFENCE_ID_1", offenceId1.toString())
+                .replaceAll("OFFENCE_ID_2", offenceId2.toString())
+                .replaceAll("%DEFENDANT_ID%", defendantId.toString()));
+        final JsonObject groupProsecutionCase = javax.json.Json.createObjectBuilder(prosecutionCase)
+                .add("isGroupMaster", isGroupMaster)
+                .add("isGroupMember", isGroupMember)
+                .build();
+        when(progressionService.getProsecutionCaseDetailById(any(), eq(caseId.toString()))).thenReturn(Optional.of(createObjectBuilder()
+                .add("prosecutionCase", groupProsecutionCase)
+                .build()));
+    }
+
     private AssociatedDefenceOrganisation defenceOrganisationWithEmail() {
         return AssociatedDefenceOrganisation.associatedDefenceOrganisationBuilder()
                 .withOrganisationId(randomUUID())
