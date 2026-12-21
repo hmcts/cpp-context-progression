@@ -51,6 +51,7 @@ import uk.gov.justice.core.courts.SummonsTemplateType;
 import uk.gov.justice.core.courts.UpdateApplicationDefendant;
 import uk.gov.justice.core.courts.UpdateCourtApplicationToHearing;
 import uk.gov.justice.progression.courts.ApproveApplicationSummons;
+import uk.gov.justice.progression.courts.RecordBreachSummonsOutcomeNotification;
 import uk.gov.justice.progression.courts.RejectApplicationSummons;
 import uk.gov.justice.progression.courts.SendNotificationForAutoApplication;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
@@ -73,6 +74,7 @@ import uk.gov.moj.cpp.progression.service.ProsecutionCaseQueryService;
 import uk.gov.moj.cpp.progression.service.RefDataService;
 import uk.gov.moj.cpp.progression.service.service.ProgressionService;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -289,6 +291,19 @@ public class CourtApplicationHandler extends AbstractCommandHandler {
         final ApplicationAggregate applicationAggregate = aggregateService.get(eventStream, ApplicationAggregate.class);
         final Stream<Object> events = applicationAggregate.rejectSummons(summonsRejectedOutcome);
         appendEventsToStream(rejectApplicationSummonsEnvelope, eventStream, events);
+    }
+
+    @Handles("progression.command.record-breach-summons-outcome-notification")
+    public void recordBreachSummonsOutcomeNotification(final Envelope<RecordBreachSummonsOutcomeNotification> commandEnvelope) throws EventStreamException {
+        final RecordBreachSummonsOutcomeNotification command = commandEnvelope.payload();
+        final LocalDate today = LocalDate.now();
+        final EventStream eventStream = eventSource.getStreamById(command.getApplicationId());
+        final ApplicationAggregate applicationAggregate = aggregateService.get(eventStream, ApplicationAggregate.class);
+        final Stream<Object> events = applicationAggregate.recordBreachSummonsOutcomeNotification(command.getSourceEventId(),
+                uk.gov.justice.core.courts.SummonsOutcome.valueOf(command.getSummonsOutcome().name()),
+                uk.gov.justice.core.courts.ApplicantRole.valueOf(command.getApplicantRole().name()),
+                command.getEmailAddress(), command.getReasons(), today);
+        appendEventsToStream(commandEnvelope, eventStream, events);
     }
 
     @Handles("progression.command.add-breach-application")

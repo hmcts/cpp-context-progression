@@ -26,6 +26,7 @@ import static org.mockito.Mockito.when;
 import static uk.gov.justice.core.courts.Address.address;
 import static uk.gov.justice.core.courts.AssociatedPerson.associatedPerson;
 import static uk.gov.justice.core.courts.ConfirmedProsecutionCaseId.confirmedProsecutionCaseId;
+import static uk.gov.justice.core.courts.CourtApplicationCase.courtApplicationCase;
 import static uk.gov.justice.core.courts.CourtApplicationParty.courtApplicationParty;
 import static uk.gov.justice.core.courts.CourtCentre.courtCentre;
 import static uk.gov.justice.core.courts.Defendant.defendant;
@@ -60,6 +61,7 @@ import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.InitiationCode;
 import uk.gov.justice.core.courts.ListDefendantRequest;
 import uk.gov.justice.core.courts.LjaDetails;
+import uk.gov.justice.core.courts.SummonsOutcome;
 import uk.gov.justice.core.courts.ProsecutingAuthority;
 import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.ProsecutionCaseIdentifier;
@@ -79,6 +81,7 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.test.utils.core.random.RandomGenerator;
 import uk.gov.moj.cpp.progression.processor.summons.ApplicantEmailAddressUtil;
+import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationDocumentService;
 import uk.gov.moj.cpp.progression.processor.summons.ApplicationSummonsService;
 import uk.gov.moj.cpp.progression.processor.summons.BulkCivilCaseSummonsNotificationService;
 import uk.gov.moj.cpp.progression.processor.summons.CaseDefendantSummonsService;
@@ -92,6 +95,7 @@ import uk.gov.moj.cpp.progression.service.RefDataService;
 
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -115,6 +119,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 public class SummonsDataPreparedEventProcessorTest {
 
     private static final UUID CASE_ID = randomUUID();
+    private static final UUID SECOND_CASE_ID = randomUUID();
+    private static final String SUBJECT_TEMPLATE_NAME = "SubjectTemplate";
+    private static final String PARENT_TEMPLATE_NAME = "ParentTemplate";
     private static final UUID DEFENDANT_ID = randomUUID();
     private static final UUID SUBJECT_ID = randomUUID();
     private static final UUID APPLICATION_ID = randomUUID();
@@ -175,6 +182,9 @@ public class SummonsDataPreparedEventProcessorTest {
 
     @Mock
     private BulkCivilCaseSummonsNotificationService bulkCivilCaseSummonsNotificationService;
+
+    @Mock
+    private BreachSummonsOutcomeNotificationDocumentService breachSummonsOutcomeNotificationDocumentService;
 
     // if suppressed, document not sent for remote printing
     private boolean summonsSuppressed;
@@ -457,6 +467,7 @@ public class SummonsDataPreparedEventProcessorTest {
     @MethodSource("applicationSummonsSpecifications")
     @ParameterizedTest
     public void shouldGenerateEnglishSummonsForApplications(final SummonsType summonsRequired, final boolean isYouth, final int numberOfDocuments) {
+        summonsSuppressed = false;
         final boolean sendForRemotePrinting = !summonsSuppressed;
         //Given
         final SummonsDataPrepared summonsDataPrepared = getSummonsDataPreparedForApplication(summonsRequired);
@@ -485,13 +496,13 @@ public class SummonsDataPreparedEventProcessorTest {
         verify(summonsService).getLjaDetails(envelope, LJA_CODE);
         verify(summonsTemplateNameService).getApplicationTemplateName(summonsRequired, false);
         verify(applicationSummonsService).generateSummonsDocument(any(SummonsDataPrepared.class), any(CourtApplication.class), any(CourtApplicationPartyListingNeeds.class), eq(courtCentreJson.get()), eq(ljaDetails));
-        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), eq(subjectTemplatePayload), eq(subjectTemplateName), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), eq(subjectTemplatePayload), eq(subjectTemplateName), eq(expectedSubjectDocumentName(summonsRequired)), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
         verify(summonsNotificationEmailPayloadService).getEmailChannelForApplicationAddressee(any(SummonsDataPrepared.class), eq(subjectTemplatePayload), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), eq(sendForRemotePrinting), eq(isYouth), any(UUID.class), eq(summonsRequired));
 
         // verification for parent document (if applicable)
         if (numberOfDocuments > 1) {
             verify(summonsTemplateNameService).getBreachSummonsParentTemplateName(false);
-            verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), parentSummonsDocumentArgumentCaptor.capture(), eq(parentGuardianTemplateName), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
+            verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), parentSummonsDocumentArgumentCaptor.capture(), eq(parentGuardianTemplateName), eq(expectedParentDocumentName(summonsRequired)), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
             final SummonsDocument parentDocumentPayload = parentSummonsDocumentArgumentCaptor.getValue();
             verify(summonsNotificationEmailPayloadService).getEmailChannelForApplicationAddresseeParent(any(SummonsDataPrepared.class), eq(parentDocumentPayload), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), eq(sendForRemotePrinting), any(UUID.class), eq(summonsRequired));
             assertThat(parentDocumentPayload.getAddressee(), notNullValue());
@@ -506,6 +517,7 @@ public class SummonsDataPreparedEventProcessorTest {
     @MethodSource("applicationSummonsSpecificationsForYouth")
     @ParameterizedTest
     public void shouldGenerateEnglishSummonsForApplicationsForYouth(final SummonsType summonsRequired, final boolean isYouth, final int numberOfDocuments) {
+        summonsSuppressed = false;
         final boolean sendForRemotePrinting = !summonsSuppressed;
 
         //Given
@@ -535,13 +547,13 @@ public class SummonsDataPreparedEventProcessorTest {
         verify(summonsService).getLjaDetails(envelope, LJA_CODE);
         verify(summonsTemplateNameService).getApplicationTemplateName(summonsRequired, false);
         verify(applicationSummonsService).generateSummonsDocument(any(SummonsDataPrepared.class), any(CourtApplication.class), any(CourtApplicationPartyListingNeeds.class), eq(courtCentreJson.get()), eq(ljaDetails));
-        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), eq(subjectTemplatePayload), eq(subjectTemplateName), eq(sendForRemotePrinting), any(), notNull(UUID.class));
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), eq(subjectTemplatePayload), eq(subjectTemplateName), eq(expectedSubjectDocumentName(summonsRequired)), eq(sendForRemotePrinting), any(), notNull(UUID.class));
         verify(summonsNotificationEmailPayloadService).getEmailChannelForApplicationAddressee(any(SummonsDataPrepared.class), eq(subjectTemplatePayload), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), eq(sendForRemotePrinting), eq(isYouth), any(UUID.class), eq(summonsRequired));
 
         // verification for parent document (if applicable)
         if (numberOfDocuments > 1) {
             verify(summonsTemplateNameService).getBreachSummonsParentTemplateName(false);
-            verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), parentSummonsDocumentArgumentCaptor.capture(), eq(parentGuardianTemplateName), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
+            verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), parentSummonsDocumentArgumentCaptor.capture(), eq(parentGuardianTemplateName), eq(expectedParentDocumentName(summonsRequired)), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
             final SummonsDocument parentDocumentPayload = parentSummonsDocumentArgumentCaptor.getValue();
             verify(summonsNotificationEmailPayloadService).getEmailChannelForApplicationAddresseeParent(any(SummonsDataPrepared.class), eq(parentDocumentPayload), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), eq(sendForRemotePrinting), any(UUID.class), eq(summonsRequired));
             assertThat(parentDocumentPayload.getAddressee(), notNullValue());
@@ -636,13 +648,13 @@ public class SummonsDataPreparedEventProcessorTest {
         verify(summonsService).getLjaDetails(envelope, LJA_CODE);
         verify(summonsTemplateNameService).getApplicationTemplateName(summonsRequired, isWelsh);
         verify(applicationSummonsService).generateSummonsDocument(any(SummonsDataPrepared.class), any(CourtApplication.class), any(CourtApplicationPartyListingNeeds.class), eq(courtCentreJson.get()), eq(ljaDetails));
-        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), eq(subjectTemplatePayload), eq(subjectTemplateName), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), eq(subjectTemplatePayload), eq(subjectTemplateName), eq(expectedSubjectDocumentName(summonsRequired)), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
         verify(summonsNotificationEmailPayloadService).getEmailChannelForApplicationAddressee(any(SummonsDataPrepared.class), eq(subjectTemplatePayload), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), eq(sendForRemotePrinting), eq(isYouth), any(UUID.class), eq(summonsRequired));
 
         // verification for parent document (if applicable)
         if (numberOfDocuments > 1) {
             verify(summonsTemplateNameService).getBreachSummonsParentTemplateName(isWelsh);
-            verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), parentSummonsDocumentArgumentCaptor.capture(), eq(parentGuardianTemplateName), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
+            verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), parentSummonsDocumentArgumentCaptor.capture(), eq(parentGuardianTemplateName), eq(expectedParentDocumentName(summonsRequired)), eq(sendForRemotePrinting), eq(EMAIL_CHANNEL), notNull(UUID.class));
             final SummonsDocument parentDocumentPayload = parentSummonsDocumentArgumentCaptor.getValue();
             verify(summonsNotificationEmailPayloadService).getEmailChannelForApplicationAddresseeParent(any(SummonsDataPrepared.class), eq(parentDocumentPayload), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), eq(sendForRemotePrinting), any(UUID.class), eq(summonsRequired));
             assertThat(parentDocumentPayload.getAddressee(), notNullValue());
@@ -652,6 +664,113 @@ public class SummonsDataPreparedEventProcessorTest {
         }
 
         verifyNoMoreInteractions(progressionService, referenceDataService, summonsService, summonsTemplateNameService, caseDefendantSummonsService, publishSummonsDocumentService, summonsNotificationEmailPayloadService);
+    }
+    @Test
+    public void shouldTitleYouthBreachSummonsesByPostWhenNotServedByProsecutor() {
+        final CourtApplication courtApplication = breachCourtApplication(prosecutorApplicant());
+        givenApplicationSummons(BREACH, false, true, courtApplication);
+
+        summonsDataPreparedEventProcessor.requestSummons(envelope);
+
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(SUBJECT_TEMPLATE_NAME),
+                eq("Defendant Summons - by Post"), eq(true), eq(EMAIL_CHANNEL), notNull(UUID.class));
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(PARENT_TEMPLATE_NAME),
+                eq("Parent/Guardian Summons - by Post"), eq(true), eq(EMAIL_CHANNEL), notNull(UUID.class));
+        verify(publishSummonsDocumentService, never()).storeElectronicNotificationCopies(any(), anyList(), any(), any());
+    }
+
+    @Test
+    public void shouldTitleYouthBreachSummonsesByEmailAndCopyEachToLinkedCasesWhenServedByProsecutor() {
+        final CourtApplication courtApplication = breachCourtApplication(prosecutorApplicant());
+        givenApplicationSummons(BREACH, true, true, courtApplication);
+
+        summonsDataPreparedEventProcessor.requestSummons(envelope);
+
+        final ArgumentCaptor<UUID> subjectMaterialId = ArgumentCaptor.forClass(UUID.class);
+        final ArgumentCaptor<UUID> parentMaterialId = ArgumentCaptor.forClass(UUID.class);
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(SUBJECT_TEMPLATE_NAME),
+                eq("Defendant Summons - by Email"), eq(false), eq(EMAIL_CHANNEL), subjectMaterialId.capture());
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(PARENT_TEMPLATE_NAME),
+                eq("Parent/Guardian Summons - by Email"), eq(false), eq(EMAIL_CHANNEL), parentMaterialId.capture());
+        verify(publishSummonsDocumentService).storeElectronicNotificationCopies(envelope, List.of(CASE_ID, SECOND_CASE_ID), subjectMaterialId.getValue(),
+                "Defendant Summons - by Email");
+        verify(publishSummonsDocumentService).storeElectronicNotificationCopies(envelope, List.of(CASE_ID, SECOND_CASE_ID), parentMaterialId.getValue(),
+                "Parent/Guardian Summons - by Email");
+    }
+
+    @Test
+    public void shouldKeepSummonsTitleAndStoreNoElectronicNotificationsCopyForNonBreachApplication() {
+        final CourtApplication courtApplication = breachCourtApplication(prosecutorApplicant());
+        givenApplicationSummons(APPLICATION, true, false, courtApplication);
+
+        summonsDataPreparedEventProcessor.requestSummons(envelope);
+
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(SUBJECT_TEMPLATE_NAME),
+                eq("Summons"), eq(false), eq(EMAIL_CHANNEL), notNull(UUID.class));
+        verify(publishSummonsDocumentService, never()).storeElectronicNotificationCopies(any(), anyList(), any(), any());
+        verifyNoInteractions(breachSummonsOutcomeNotificationDocumentService);
+    }
+
+    @Test
+    public void shouldRequestOneApprovedOutcomeNotificationPerBreachApplicationEvenWithParentSummons() {
+        final CourtApplication courtApplication = breachCourtApplication(prosecutorApplicant());
+        givenApplicationSummons(BREACH, true, true, courtApplication);
+
+        summonsDataPreparedEventProcessor.requestSummons(envelope);
+
+        verify(breachSummonsOutcomeNotificationDocumentService, times(1)).requestRecord(eq(envelope), argThat(application -> APPLICATION_ID.equals(application.getId())),
+                eq(SummonsOutcome.APPROVED), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), isNull());
+        verifyNoMoreInteractions(breachSummonsOutcomeNotificationDocumentService);
+    }
+    private void givenApplicationSummons(final SummonsType summonsRequired, final boolean suppressed, final boolean youth, final CourtApplication courtApplication) {
+        summonsSuppressed = suppressed;
+        final SummonsDocument subjectTemplatePayload = getDefendantTemplatePayload(youth);
+        final Optional<JsonObject> courtCentreJson = getCourtCentreJson(false);
+        final Optional<LjaDetails> ljaDetails = getLjaDetails();
+
+        final JsonObject summonsDataPreparedJson = objectToJsonObjectConverter.convert(getSummonsDataPreparedForApplication(summonsRequired));
+        final JsonObject applicationJson = createObjectBuilder().add("courtApplication", objectToJsonObjectConverter.convert(courtApplication)).build();
+        when(envelope.payloadAsJsonObject()).thenReturn(summonsDataPreparedJson);
+        when(progressionService.getCourtApplicationById(envelope, APPLICATION_ID.toString())).thenReturn(of(applicationJson));
+        when(referenceDataService.getCourtCentreWithCourtRoomsById(COURT_CENTRE_ID, envelope, requester)).thenReturn(courtCentreJson);
+        when(summonsService.getLjaDetails(envelope, LJA_CODE)).thenReturn(ljaDetails);
+        when(summonsTemplateNameService.getApplicationTemplateName(summonsRequired, false)).thenReturn(SUBJECT_TEMPLATE_NAME);
+        when(applicationSummonsService.generateSummonsDocument(any(SummonsDataPrepared.class), any(CourtApplication.class), any(CourtApplicationPartyListingNeeds.class), eq(courtCentreJson.get()), eq(ljaDetails))).thenReturn(subjectTemplatePayload);
+        when(summonsNotificationEmailPayloadService.getEmailChannelForApplicationAddressee(any(SummonsDataPrepared.class), any(SummonsDocument.class), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), eq(!suppressed), anyBoolean(), any(UUID.class), eq(summonsRequired))).thenReturn(of(EMAIL_CHANNEL));
+        if (youth) {
+            when(summonsTemplateNameService.getBreachSummonsParentTemplateName(false)).thenReturn(PARENT_TEMPLATE_NAME);
+            when(summonsNotificationEmailPayloadService.getEmailChannelForApplicationAddresseeParent(any(SummonsDataPrepared.class), any(SummonsDocument.class), eq(SUMMONS_APPROVED_EMAIL_ADDRESS), eq(!suppressed), any(UUID.class), eq(summonsRequired))).thenReturn(of(EMAIL_CHANNEL));
+        }
+    }
+
+    private CourtApplication breachCourtApplication(final CourtApplicationParty applicant) {
+        final CourtApplicationParty subject = courtApplicationParty()
+                .withMasterDefendant(masterDefendant().withAssociatedPersons(newArrayList(getAssociatedPerson())).build())
+                .withId(SUBJECT_ID)
+                .build();
+        return CourtApplication.courtApplication()
+                .withId(APPLICATION_ID)
+                .withApplicant(applicant)
+                .withSubject(subject)
+                .withCourtApplicationCases(List.of(
+                        courtApplicationCase().withProsecutionCaseId(CASE_ID).build(),
+                        courtApplicationCase().withProsecutionCaseId(SECOND_CASE_ID).build()))
+                .build();
+    }
+
+    private CourtApplicationParty prosecutorApplicant() {
+        return courtApplicationParty()
+                .withId(randomUUID())
+                .withProsecutingAuthority(prosecutingAuthority().withProsecutionAuthorityId(PROSECUTION_AUTHORITY_ID).build())
+                .build();
+    }
+
+    private String expectedSubjectDocumentName(final SummonsType summonsRequired) {
+        return BREACH == summonsRequired ? "Defendant Summons - by Post" : "Summons";
+    }
+
+    private String expectedParentDocumentName(final SummonsType summonsRequired) {
+        return BREACH == summonsRequired ? "Parent/Guardian Summons - by Post" : "Summons";
     }
 
     private SummonsProsecutor getSummonsProsecutor() {

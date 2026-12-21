@@ -34,6 +34,7 @@ import static uk.gov.justice.core.courts.SummonsRejectedOutcome.summonsRejectedO
 import static uk.gov.justice.core.courts.SummonsTemplateType.GENERIC_APPLICATION;
 import static uk.gov.justice.core.courts.SummonsTemplateType.NOT_APPLICABLE;
 import static uk.gov.justice.progression.courts.ApproveApplicationSummons.approveApplicationSummons;
+import static uk.gov.justice.progression.courts.RecordBreachSummonsOutcomeNotification.recordBreachSummonsOutcomeNotification;
 import static uk.gov.justice.progression.courts.RejectApplicationSummons.rejectApplicationSummons;
 import static uk.gov.justice.progression.courts.SendNotificationForAutoApplication.sendNotificationForAutoApplication;
 import static uk.gov.justice.services.core.annotation.Component.COMMAND_HANDLER;
@@ -63,6 +64,7 @@ import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtApplicationProceedingsEdited;
 import uk.gov.justice.core.courts.CourtApplicationProceedingsInitiateIgnored;
 import uk.gov.justice.core.courts.CourtApplicationProceedingsInitiated;
+import uk.gov.justice.core.courts.BreachSummonsOutcomeNotificationRecorded;
 import uk.gov.justice.core.courts.CourtApplicationSummonsApproved;
 import uk.gov.justice.core.courts.CourtApplicationSummonsRejected;
 import uk.gov.justice.core.courts.CourtApplicationUpdated;
@@ -176,7 +178,8 @@ public class CourtApplicationHandlerTest {
             SendNotificationForAutoApplicationInitiated.class,
             SendNotificationForApplicationIgnored.class,
             CourtApplicationUpdated.class,
-            ApplicationHearingDefendantUpdated.class
+            ApplicationHearingDefendantUpdated.class,
+            BreachSummonsOutcomeNotificationRecorded.class
     );
     @Mock
     private EventSource eventSource;
@@ -3257,5 +3260,51 @@ public class CourtApplicationHandlerTest {
                         ))
                 )
         ));
+    }
+
+    @Test
+    public void shouldRecordBreachSummonsOutcomeNotificationWithTodayAsOrderDate() throws EventStreamException {
+        final UUID applicationId = randomUUID();
+        final UUID sourceEventId = randomUUID();
+        givenAggregateForApplication(applicationId);
+
+        courtApplicationHandler.recordBreachSummonsOutcomeNotification(envelopeFrom(recordOutcomeNotificationMetadata(),
+                recordBreachSummonsOutcomeNotification()
+                        .withApplicationId(applicationId)
+                        .withSummonsOutcome(uk.gov.justice.progression.courts.SummonsOutcome.REJECTED)
+                        .withApplicantRole(uk.gov.justice.progression.courts.ApplicantRole.PROSECUTOR)
+                        .withEmailAddress("prosecutor@example.test")
+                        .withReasons(singletonList("Insufficient information"))
+                        .withSourceEventId(sourceEventId)
+                        .build()));
+
+        assertThat(verifyAppendAndGetArgumentFrom(eventStream), streamContaining(
+                jsonEnvelope(
+                        metadata().withName("progression.event.breach-summons-outcome-notification-recorded"),
+                        payload().isJson(allOf(
+                                withJsonPath("$.applicationId", is(applicationId.toString())),
+                                withJsonPath("$.summonsOutcome", is("REJECTED")),
+                                withJsonPath("$.applicantRole", is("PROSECUTOR")),
+                                withJsonPath("$.emailAddress", is("prosecutor@example.test")),
+                                withJsonPath("$.reasons[0]", is("Insufficient information")),
+                                withJsonPath("$.sourceEventId", is(sourceEventId.toString())),
+                                withJsonPath("$.isAmended", is(false)),
+                                withJsonPath("$.orderDate", is(LocalDate.now().toString())))))));
+    }
+    private void givenAggregateForApplication(final UUID applicationId) {
+        final ApplicationAggregate realAggregate = new ApplicationAggregate();
+        realAggregate.initiateCourtApplicationProceedings(initiateCourtApplicationProceedings()
+                .withCourtApplication(courtApplication().withId(applicationId).withType(courtApplicationType().withLinkType(LinkType.LINKED).build()).build())
+                .withSummonsApprovalRequired(true)
+                .build(), false, false);
+        when(eventSource.getStreamById(applicationId)).thenReturn(eventStream);
+        when(aggregateService.get(eventStream, ApplicationAggregate.class)).thenReturn(realAggregate);
+    }
+
+    private Metadata recordOutcomeNotificationMetadata() {
+        return Envelope.metadataBuilder()
+                .withName("progression.command.record-breach-summons-outcome-notification")
+                .withId(randomUUID())
+                .build();
     }
 }

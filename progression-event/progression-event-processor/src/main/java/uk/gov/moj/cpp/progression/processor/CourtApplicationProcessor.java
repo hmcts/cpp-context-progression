@@ -79,6 +79,8 @@ import uk.gov.justice.core.courts.PublicProgressionCourtApplicationSummonsApprov
 import uk.gov.justice.core.courts.PublicProgressionCourtApplicationSummonsRejected;
 import uk.gov.justice.core.courts.RemoveDefendantCustodialEstablishmentRequested;
 import uk.gov.justice.core.courts.SendNotificationForApplication;
+import uk.gov.justice.core.courts.SummonsOutcome;
+import uk.gov.justice.core.courts.SummonsRejectedOutcome;
 import uk.gov.justice.core.courts.SummonsTemplateType;
 import uk.gov.justice.core.courts.SummonsType;
 import uk.gov.justice.hearing.courts.Initiate;
@@ -95,6 +97,7 @@ import uk.gov.moj.cpp.progression.command.UpdateCpsDefendantId;
 import uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum;
 import uk.gov.moj.cpp.progression.processor.exceptions.CaseNotFoundException;
 import uk.gov.moj.cpp.progression.processor.summons.SummonsHearingRequestService;
+import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationDocumentService;
 import uk.gov.moj.cpp.progression.processor.summons.SummonsRejectedService;
 import uk.gov.moj.cpp.progression.service.ListHearingBoxworkService;
 import uk.gov.moj.cpp.progression.service.ListingService;
@@ -193,6 +196,9 @@ public class CourtApplicationProcessor {
 
     @Inject
     private SummonsRejectedService summonsRejectedService;
+
+    @Inject
+    private BreachSummonsOutcomeNotificationDocumentService breachSummonsOutcomeNotificationDocumentService;
 
     @Inject
     private NotificationService notificationService;
@@ -759,6 +765,17 @@ public class CourtApplicationProcessor {
 
         // send summons rejection notification to prosecutor
         summonsRejectedService.sendSummonsRejectionNotification(jsonEnvelope, courtApplication, courtApplicationSummonsRejected.getSummonsRejectedOutcome());
+
+        if (courtApplication.getType().getSummonsTemplateType() == SummonsTemplateType.BREACH) {
+            final SummonsRejectedOutcome summonsRejectedOutcome = courtApplicationSummonsRejected.getSummonsRejectedOutcome();
+            breachSummonsOutcomeNotificationDocumentService.requestRecord(jsonEnvelope, courtApplication, SummonsOutcome.REJECTED,
+                    summonsRejectedOutcome.getProsecutorEmailAddress(), summonsRejectedOutcome.getReasons());
+        }
+    }
+
+    @Handles("progression.event.breach-summons-outcome-notification-recorded")
+    public void breachSummonsOutcomeNotificationRecorded(final JsonEnvelope jsonEnvelope) {
+        breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(jsonEnvelope);
     }
 
     @Handles("progression.event.initiate-court-hearing-after-summons-approved")

@@ -26,6 +26,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -105,6 +107,7 @@ import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.PublicProgressionCourtApplicationSummonsRejected;
 import uk.gov.justice.core.courts.SendNotificationForApplication;
 import uk.gov.justice.core.courts.SummonsRejectedOutcome;
+import uk.gov.justice.core.courts.SummonsOutcome;
 import uk.gov.justice.core.courts.SummonsTemplateType;
 import uk.gov.justice.core.courts.SummonsType;
 import uk.gov.justice.core.courts.WeekCommencingDate;
@@ -121,6 +124,7 @@ import uk.gov.justice.services.messaging.Envelope;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.messaging.MetadataBuilder;
 import uk.gov.moj.cpp.progression.processor.exceptions.CaseNotFoundException;
+import uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationDocumentService;
 import uk.gov.moj.cpp.progression.processor.summons.SummonsHearingRequestService;
 import uk.gov.moj.cpp.progression.processor.summons.SummonsRejectedService;
 import uk.gov.moj.cpp.progression.service.ListHearingBoxworkService;
@@ -156,6 +160,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -207,6 +212,9 @@ public class CourtApplicationProcessorTest {
 
     @Mock
     private SummonsRejectedService summonsRejectedService;
+
+    @Mock
+    private BreachSummonsOutcomeNotificationDocumentService breachSummonsOutcomeNotificationDocumentService;
 
     @Captor
     private ArgumentCaptor<CreateHearingApplicationRequest> captorCreateHearingApplicationRequest;
@@ -756,6 +764,68 @@ public class CourtApplicationProcessorTest {
         assertThat(summonsRejectedEnvelopeCaptor.getValue().metadata().name(), is("public.progression.court-application-summons-rejected"));
 
         verify(summonsRejectedService).sendSummonsRejectionNotification(event, courtApplication, summonsRejectedOutcome);
+    }
+
+    @Test
+    public void shouldRequestRejectedOutcomeNotificationForBreachAfterSendingRejectionEmail() {
+        final List<String> reasons = Lists.newArrayList("Insufficient information", "Out of time");
+        final CourtApplication courtApplication = summonsRejectedApplication(SummonsTemplateType.BREACH);
+        final SummonsRejectedOutcome summonsRejectedOutcome = summonsRejectedOutcome()
+                .withReasons(reasons)
+                .withProsecutorEmailAddress("prosecutor@example.test")
+                .build();
+        final JsonEnvelope event = summonsRejectedEvent(courtApplication, summonsRejectedOutcome);
+
+        courtApplicationProcessor.courtApplicationSummonsRejected(event);
+
+        final InOrder inOrder = inOrder(summonsRejectedService, breachSummonsOutcomeNotificationDocumentService);
+        inOrder.verify(summonsRejectedService).sendSummonsRejectionNotification(event, courtApplication, summonsRejectedOutcome);
+        inOrder.verify(breachSummonsOutcomeNotificationDocumentService).requestRecord(event, courtApplication, SummonsOutcome.REJECTED, "prosecutor@example.test", reasons);
+    }
+
+    @Test
+    public void shouldNotRequestOutcomeNotificationForNonBreachSummonsRejection() {
+        final CourtApplication courtApplication = summonsRejectedApplication(SummonsTemplateType.GENERIC_APPLICATION);
+        final SummonsRejectedOutcome summonsRejectedOutcome = summonsRejectedOutcome()
+                .withReasons(singletonList("Insufficient information"))
+                .withProsecutorEmailAddress("prosecutor@example.test")
+                .build();
+        final JsonEnvelope event = summonsRejectedEvent(courtApplication, summonsRejectedOutcome);
+
+        courtApplicationProcessor.courtApplicationSummonsRejected(event);
+
+        verify(summonsRejectedService).sendSummonsRejectionNotification(event, courtApplication, summonsRejectedOutcome);
+        verifyNoInteractions(breachSummonsOutcomeNotificationDocumentService);
+    }
+
+    @Test
+    public void shouldGenerateAndStoreRecordWhenBreachSummonsOutcomeNotificationRecorded() {
+        final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.breach-summons-outcome-notification-recorded"),
+                createObjectBuilder().add("applicationId", randomUUID().toString()).build());
+
+        courtApplicationProcessor.breachSummonsOutcomeNotificationRecorded(event);
+
+        verify(breachSummonsOutcomeNotificationDocumentService).generateAndStoreRecord(event);
+    }
+
+    private CourtApplication summonsRejectedApplication(final SummonsTemplateType summonsTemplateType) {
+        return courtApplication()
+                .withId(randomUUID())
+                .withCourtApplicationCases(singletonList(courtApplicationCase().withProsecutionCaseId(randomUUID()).build()))
+                .withType(courtApplicationType().withLinkType(LinkType.LINKED).withSummonsTemplateType(summonsTemplateType).build())
+                .build();
+    }
+
+    private JsonEnvelope summonsRejectedEvent(final CourtApplication courtApplication, final SummonsRejectedOutcome summonsRejectedOutcome) {
+        final CourtApplicationSummonsRejected courtApplicationSummonsRejected = courtApplicationSummonsRejected()
+                .withCourtApplication(courtApplication)
+                .withCaseIds(singletonList(courtApplication.getCourtApplicationCases().get(0).getProsecutionCaseId()))
+                .withSummonsRejectedOutcome(summonsRejectedOutcome)
+                .build();
+        final JsonEnvelope event = envelopeFrom(getMetadata("progression.event.court-application-summons-rejected"),
+                objectToJsonObjectConverter.convert(courtApplicationSummonsRejected));
+        when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), CourtApplicationSummonsRejected.class)).thenReturn(courtApplicationSummonsRejected);
+        return event;
     }
 
     @Test

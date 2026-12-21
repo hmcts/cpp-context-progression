@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "http://justice.gov.uk/core/courts/breach-summons-outcome-notification-recorded.json",
+  "type": "object",
+  "properties": {
+    "applicationId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "summonsOutcome": {
+      "type": "string",
+      "enum": [
+        "APPROVED",
+        "REJECTED"
+      ]
+    },
+    "applicantRole": {
+      "type": "string",
+      "enum": [
+        "PROBATION",
+        "PROSECUTOR"
+      ]
+    },
+    "emailAddress": {
+      "type": "string"
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sourceEventId": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/uuid"
+    },
+    "isAmended": {
+      "type": "boolean"
+    },
+    "orderDate": {
+      "$ref": "http://justice.gov.uk/core/courts/courtsDefinitions.json#/definitions/datePattern"
+    }
+  },
+  "required": [
+    "applicationId",
+    "summonsOutcome",
+    "applicantRole",
+    "emailAddress",
+    "sourceEventId",
+    "isAmended",
+    "orderDate"
+  ],
+  "additionalProperties": false
+}
