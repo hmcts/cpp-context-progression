@@ -3,11 +3,19 @@ package uk.gov.moj.cpp.progression.processor.summons;
 import static java.util.Collections.singletonList;
 import static java.util.UUID.randomUUID;
 import static org.apache.commons.lang3.RandomStringUtils.randomAlphabetic;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.core.courts.notification.EmailChannel.emailChannel;
+import static uk.gov.justice.core.courts.summons.SummonsDocument.summonsDocument;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithRandomUUID;
@@ -25,6 +33,7 @@ import uk.gov.moj.cpp.progression.service.ProgressionService;
 import uk.gov.moj.cpp.progression.service.SystemIdMapperService;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.json.JsonObject;
@@ -33,7 +42,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -120,17 +131,33 @@ public class PublishSummonsDocumentServiceTest {
     }
 
     @Test
-    public void shouldStoreOneElectronicNotificationsCopyPerLinkedCaseWithTheSummonsMaterial() {
+    public void shouldRenderEachElectronicNotificationsCopyOfTheSummonsWithItsOwnMaterial() {
         final JsonEnvelope summonsEvent = envelopeFrom(metadataWithRandomUUID("progression.event.summons-data-prepared"), createObjectBuilder().build());
         final UUID firstCaseId = randomUUID();
         final UUID secondCaseId = randomUUID();
-        final UUID materialId = randomUUID();
+        final String templateName = "BreachSummons";
         final String documentName = "Defendant Summons - by Email";
+        final SummonsDocument summonsDocumentContent = summonsDocument().build();
+        final JsonObject summonsDocumentContentAsJsonObject = createObjectBuilder().add("summons", "content").build();
+        when(objectToJsonObjectConverter.convert(summonsDocumentContent)).thenReturn(summonsDocumentContentAsJsonObject);
 
-        publishSummonsDocumentService.storeElectronicNotificationCopies(summonsEvent, List.of(firstCaseId, secondCaseId), materialId, documentName);
+        publishSummonsDocumentService.storeElectronicNotificationCopies(summonsEvent, List.of(firstCaseId, secondCaseId), summonsDocumentContent, templateName, documentName);
 
-        verify(hearingNotificationHelper).addCourtDocument(summonsEvent, firstCaseId, materialId, documentName);
-        verify(hearingNotificationHelper).addCourtDocument(summonsEvent, secondCaseId, materialId, documentName);
-        verifyNoInteractions(documentGeneratorService, progressionService);
+        final ArgumentCaptor<UUID> materialIds = ArgumentCaptor.forClass(UUID.class);
+        verify(documentGeneratorService, times(2)).generateNonNowDocument(eq(summonsEvent), eq(summonsDocumentContentAsJsonObject), eq(templateName), materialIds.capture(), eq(documentName));
+        assertThat(Set.copyOf(materialIds.getAllValues()), hasSize(2));
+        verify(hearingNotificationHelper).addCourtDocument(summonsEvent, firstCaseId, materialIds.getAllValues().get(0), documentName);
+        verify(hearingNotificationHelper).addCourtDocument(summonsEvent, secondCaseId, materialIds.getAllValues().get(1), documentName);
+        verify(documentGeneratorService, never()).generateSummonsDocument(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any());
+        verifyNoInteractions(progressionService, systemIdMapperService);
+    }
+
+    @Test
+    public void shouldNotRenderElectronicNotificationsCopyWhenThereIsNoLinkedCase() {
+        final JsonEnvelope summonsEvent = envelopeFrom(metadataWithRandomUUID("progression.event.summons-data-prepared"), createObjectBuilder().build());
+
+        publishSummonsDocumentService.storeElectronicNotificationCopies(summonsEvent, List.of(), summonsDocument().build(), "BreachSummons", "Defendant Summons - by Email");
+
+        verifyNoInteractions(documentGeneratorService, hearingNotificationHelper);
     }
 }

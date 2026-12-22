@@ -197,7 +197,7 @@ public class SummonsDataPreparedEventProcessor {
 
             LOGGER.info("Generating {} summons for subject on application '{}'", subjectTemplateName, applicationId);
             publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, subjectSummonsDocument, subjectTemplateName, subjectDocumentName, sendForRemotePrinting, emailChannel.orElse(null), materialId);
-            storeElectronicNotificationCopiesIfServedByProsecutor(context, materialId, subjectDocumentName);
+            storeElectronicNotificationCopiesIfServedByProsecutor(context, subjectSummonsDocument, subjectTemplateName, subjectDocumentName);
 
             if (PARENT_TEMPLATE_APPLICABLE_FOR.contains(summonsRequired) && addresseeIsYouth) {
                 generateApplicationParentGuardianSummons(context, subjectSummonsDocument, isWelsh);
@@ -223,12 +223,13 @@ public class SummonsDataPreparedEventProcessor {
         LOGGER.info("Generating {} summons for parent/guardian of subject on application '{}'", parentGuardianTemplateName, courtApplication.getId());
         publishSummonsDocumentService.generateApplicationSummonsCourtDocument(context.envelope(), courtApplication.getId(), parentGuardianSummonsDocument, parentGuardianTemplateName,
                 parentDocumentName, context.sendForRemotePrinting(), emailChannelForParentGuardian.orElse(null), materialIdForParentGuardian);
-        storeElectronicNotificationCopiesIfServedByProsecutor(context, materialIdForParentGuardian, parentDocumentName);
+        storeElectronicNotificationCopiesIfServedByProsecutor(context, parentGuardianSummonsDocument, parentGuardianTemplateName, parentDocumentName);
     }
 
-    private void storeElectronicNotificationCopiesIfServedByProsecutor(final ApplicationSummonsContext context, final UUID materialId, final String documentName) {
+    private void storeElectronicNotificationCopiesIfServedByProsecutor(final ApplicationSummonsContext context, final SummonsDocument summonsDocument,
+                                                                       final String templateName, final String documentName) {
         if (BREACH == context.summonsRequired() && !context.sendForRemotePrinting()) {
-            publishSummonsDocumentService.storeElectronicNotificationCopies(context.envelope(), linkedCaseIds(context.courtApplication()), materialId, documentName);
+            publishSummonsDocumentService.storeElectronicNotificationCopies(context.envelope(), linkedCaseIds(context.courtApplication()), summonsDocument, templateName, documentName);
         }
     }
 

@@ -2,6 +2,7 @@ package uk.gov.moj.cpp.progression.processor.summons;
 
 import static java.util.Collections.singletonList;
 import static java.util.Objects.isNull;
+import static java.util.UUID.randomUUID;
 import static uk.gov.justice.services.core.annotation.Component.EVENT_PROCESSOR;
 
 import uk.gov.justice.core.courts.CourtDocument;
@@ -87,14 +88,19 @@ public class PublishSummonsDocumentService {
     }
 
     /**
-     * Stores a copy of an already generated summons in the Electronic Notifications of each linked case.
+     * Stores a copy of the summons in the Electronic Notifications of each linked case. Each copy is
+     * rendered under its own material id (the view store maps one material to one court document).
+     * No email or letter is sent for the copies.
      */
     public void storeElectronicNotificationCopies(final JsonEnvelope sourceEvent,
                                                  final List<UUID> prosecutionCaseIds,
-                                                 final UUID materialId,
+                                                 final SummonsDocument summonsDocumentContent,
+                                                 final String templateName,
                                                  final String documentName) {
         prosecutionCaseIds.forEach(prosecutionCaseId -> {
-            LOGGER.info("Storing Electronic Notifications copy of material '{}' on case '{}'", materialId, prosecutionCaseId);
+            final UUID materialId = randomUUID();
+            LOGGER.info("Storing Electronic Notifications copy of summons as material '{}' on case '{}'", materialId, prosecutionCaseId);
+            documentGeneratorService.generateNonNowDocument(sourceEvent, objectToJsonObjectConverter.convert(summonsDocumentContent), templateName, materialId, documentName);
             hearingNotificationHelper.addCourtDocument(sourceEvent, prosecutionCaseId, materialId, documentName);
         });
     }

@@ -676,7 +676,7 @@ public class SummonsDataPreparedEventProcessorTest {
                 eq("Defendant Summons - by Post"), eq(true), eq(EMAIL_CHANNEL), notNull(UUID.class));
         verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(PARENT_TEMPLATE_NAME),
                 eq("Parent/Guardian Summons - by Post"), eq(true), eq(EMAIL_CHANNEL), notNull(UUID.class));
-        verify(publishSummonsDocumentService, never()).storeElectronicNotificationCopies(any(), anyList(), any(), any());
+        verify(publishSummonsDocumentService, never()).storeElectronicNotificationCopies(any(), anyList(), any(), any(), any());
     }
 
     @Test
@@ -686,16 +686,16 @@ public class SummonsDataPreparedEventProcessorTest {
 
         summonsDataPreparedEventProcessor.requestSummons(envelope);
 
-        final ArgumentCaptor<UUID> subjectMaterialId = ArgumentCaptor.forClass(UUID.class);
-        final ArgumentCaptor<UUID> parentMaterialId = ArgumentCaptor.forClass(UUID.class);
-        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(SUBJECT_TEMPLATE_NAME),
-                eq("Defendant Summons - by Email"), eq(false), eq(EMAIL_CHANNEL), subjectMaterialId.capture());
-        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(PARENT_TEMPLATE_NAME),
-                eq("Parent/Guardian Summons - by Email"), eq(false), eq(EMAIL_CHANNEL), parentMaterialId.capture());
-        verify(publishSummonsDocumentService).storeElectronicNotificationCopies(envelope, List.of(CASE_ID, SECOND_CASE_ID), subjectMaterialId.getValue(),
-                "Defendant Summons - by Email");
-        verify(publishSummonsDocumentService).storeElectronicNotificationCopies(envelope, List.of(CASE_ID, SECOND_CASE_ID), parentMaterialId.getValue(),
-                "Parent/Guardian Summons - by Email");
+        final ArgumentCaptor<SummonsDocument> subjectSummons = ArgumentCaptor.forClass(SummonsDocument.class);
+        final ArgumentCaptor<SummonsDocument> parentSummons = ArgumentCaptor.forClass(SummonsDocument.class);
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), subjectSummons.capture(), eq(SUBJECT_TEMPLATE_NAME),
+                eq("Defendant Summons - by Email"), eq(false), eq(EMAIL_CHANNEL), notNull(UUID.class));
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), parentSummons.capture(), eq(PARENT_TEMPLATE_NAME),
+                eq("Parent/Guardian Summons - by Email"), eq(false), eq(EMAIL_CHANNEL), notNull(UUID.class));
+        verify(publishSummonsDocumentService).storeElectronicNotificationCopies(envelope, List.of(CASE_ID, SECOND_CASE_ID), subjectSummons.getValue(),
+                SUBJECT_TEMPLATE_NAME, "Defendant Summons - by Email");
+        verify(publishSummonsDocumentService).storeElectronicNotificationCopies(envelope, List.of(CASE_ID, SECOND_CASE_ID), parentSummons.getValue(),
+                PARENT_TEMPLATE_NAME, "Parent/Guardian Summons - by Email");
     }
 
     @Test
@@ -707,7 +707,7 @@ public class SummonsDataPreparedEventProcessorTest {
 
         verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(SUBJECT_TEMPLATE_NAME),
                 eq("Summons"), eq(false), eq(EMAIL_CHANNEL), notNull(UUID.class));
-        verify(publishSummonsDocumentService, never()).storeElectronicNotificationCopies(any(), anyList(), any(), any());
+        verify(publishSummonsDocumentService, never()).storeElectronicNotificationCopies(any(), anyList(), any(), any(), any());
         verifyNoInteractions(breachSummonsOutcomeNotificationDocumentService);
     }
 

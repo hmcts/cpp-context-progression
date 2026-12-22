@@ -112,22 +112,35 @@ public class BreachSummonsOutcomeNotificationDocumentService {
         try {
             final CourtApplication courtApplication = getCourtApplication(recordedEvent, recorded.getApplicationId());
             final String title = title(recorded);
-            final UUID materialId = randomUUID();
-            documentGeneratorService.generateNonNowDocument(recordedEvent, payload(recorded, courtApplication, recordedEvent), TEMPLATE_NAME, materialId, title);
+            final JsonObject payload = payload(recorded, courtApplication, recordedEvent);
+            final UUID applicationMaterialId = generateRecordInNewMaterial(recordedEvent, payload, title);
+            final Map<UUID, UUID> caseMaterialIds = new LinkedHashMap<>();
+            linkedCases(courtApplication).keySet().forEach(caseId -> caseMaterialIds.put(caseId, generateRecordInNewMaterial(recordedEvent, payload, title)));
             stage = "store";
-            storeInApplicationAndCases(recordedEvent, courtApplication, materialId, title);
+            storeInApplicationAndCases(recordedEvent, courtApplication.getId(), applicationMaterialId, caseMaterialIds, title);
         } catch (final RuntimeException e) {
             logger.error("Outcome notification not stored for application '{}', source event '{}', stage '{}': {}",
                     recorded.getApplicationId(), recorded.getSourceEventId(), stage, e.getClass().getSimpleName());
         }
     }
 
-    private void storeInApplicationAndCases(final JsonEnvelope recordedEvent, final CourtApplication courtApplication,
-                                           final UUID materialId, final String title) {
+    /**
+     * Renders one copy of the record under a new material id. Each copy (application material and
+     * each linked case's Electronic Notifications) needs its own material, because the view store maps
+     * one material to one court document.
+     */
+    private UUID generateRecordInNewMaterial(final JsonEnvelope recordedEvent, final JsonObject payload, final String title) {
+        final UUID materialId = randomUUID();
+        documentGeneratorService.generateNonNowDocument(recordedEvent, payload, TEMPLATE_NAME, materialId, title);
+        return materialId;
+    }
+
+    private void storeInApplicationAndCases(final JsonEnvelope recordedEvent, final UUID applicationId, final UUID applicationMaterialId,
+                                           final Map<UUID, UUID> caseMaterialIds, final String title) {
         final CourtDocument applicationDocument = courtDocumentObjectService.buildApplicationCourtDocument(
-                courtApplication.getId(), materialId, title, recordedEvent);
+                applicationId, applicationMaterialId, title, recordedEvent);
         progressionService.createCourtDocument(recordedEvent, singletonList(applicationDocument));
-        linkedCases(courtApplication).keySet().forEach(caseId ->
+        caseMaterialIds.forEach((caseId, materialId) ->
                 hearingNotificationHelper.addCourtDocument(recordedEvent, caseId, materialId, title));
     }
 
