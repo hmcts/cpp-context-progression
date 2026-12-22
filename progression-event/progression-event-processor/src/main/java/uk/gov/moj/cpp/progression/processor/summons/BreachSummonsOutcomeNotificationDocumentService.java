@@ -215,8 +215,8 @@ public class BreachSummonsOutcomeNotificationDocumentService {
     private JsonArrayBuilder respondents(final CourtApplication courtApplication) {
         final int count = isNotEmpty(courtApplication.getRespondents()) ? courtApplication.getRespondents().size() : 1;
         final JsonArrayBuilder respondents = createArrayBuilder();
-        for (int number = 1; number <= count; number++) {
-            respondents.add(createObjectBuilder().add("type", count == 1 ? DEFENDANT : DEFENDANT + " " + number));
+        for (int i = 0; i < count; i++) {
+            respondents.add(createObjectBuilder().add("type", DEFENDANT));
         }
         return respondents;
     }

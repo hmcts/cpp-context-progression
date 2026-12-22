@@ -291,7 +291,7 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
     }
 
     @Test
-    public void shouldNumberRespondentsWhenThereIsMoreThanOne() {
+    public void shouldSendOneUnnumberedDefendantPerRespondentForTheTemplateToNumber() {
         final CourtApplication application = courtApplication().withValuesFrom(breachApplication(probationApplicant(), linkedCase(CASE_ID, "TESTURN0001")))
                 .withRespondents(List.of(respondent(), respondent()))
                 .build();
@@ -301,8 +301,9 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
         breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         final JsonObject payload = renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email");
-        assertThat(payload.getJsonArray("respondents").getJsonObject(0).getString("type"), is("Defendant 1"));
-        assertThat(payload.getJsonArray("respondents").getJsonObject(1).getString("type"), is("Defendant 2"));
+        assertThat(payload.getJsonArray("respondents").size(), is(2));
+        assertThat(payload.getJsonArray("respondents").getJsonObject(0).getString("type"), is("Defendant"));
+        assertThat(payload.getJsonArray("respondents").getJsonObject(1).getString("type"), is("Defendant"));
     }
 
     @Test
