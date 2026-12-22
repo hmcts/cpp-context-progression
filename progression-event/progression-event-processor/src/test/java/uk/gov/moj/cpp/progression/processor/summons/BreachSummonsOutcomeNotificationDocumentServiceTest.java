@@ -11,9 +11,9 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -192,7 +192,7 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
     // ---- file: render once, file in application material and each case's Electronic Notifications ----
 
     @Test
-    public void shouldStoreApprovedNotificationInApplicationMaterialAndEachLinkedCaseWithItsOwnMaterial() {
+    public void shouldRenderApprovedNotificationOnceAndStoreEachCopyUnderItsOwnMaterial() {
         final CourtApplication application = breachApplication(probationApplicant(), linkedCase(CASE_ID, "TESTURN0001"), linkedCase(SECOND_CASE_ID, "TESTURN0002"));
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
         givenApplication(recordedEvent, application);
@@ -202,9 +202,10 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
 
         breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
-        final ArgumentCaptor<UUID> materialIdsCaptor = ArgumentCaptor.forClass(UUID.class);
-        verify(documentGeneratorService, times(3)).generateNonNowDocument(eq(recordedEvent), any(JsonObject.class), eq(TEMPLATE_NAME), materialIdsCaptor.capture(), eq(title));
-        final List<UUID> materialIds = materialIdsCaptor.getAllValues();
+        final ArgumentCaptor<List<UUID>> materialIdsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(documentGeneratorService).generateNonNowDocumentCopies(eq(recordedEvent), any(JsonObject.class), eq(TEMPLATE_NAME), materialIdsCaptor.capture(), eq(title));
+        final List<UUID> materialIds = materialIdsCaptor.getValue();
+        assertThat(materialIds, hasSize(3));
         assertThat(Set.copyOf(materialIds), hasSize(3));
         verify(courtDocumentObjectService).buildApplicationCourtDocument(eq(APPLICATION_ID), eq(materialIds.get(0)), eq(title), eq(recordedEvent));
         verify(progressionService).createCourtDocument(recordedEvent, singletonList(applicationDocument));
@@ -397,7 +398,7 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
         givenApplication(recordedEvent, application);
         doThrow(new IllegalStateException("template failed for " + PROMPT_EMAIL))
-                .when(documentGeneratorService).generateNonNowDocument(any(), any(), anyString(), any(), anyString());
+                .when(documentGeneratorService).generateNonNowDocumentCopies(any(), any(), anyString(), anyList(), anyString());
 
         assertDoesNotThrow(() -> breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent));
 
@@ -454,7 +455,7 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
     }
 
     private JsonObject renderedPayload(final JsonEnvelope recordedEvent, final String title) {
-        verify(documentGeneratorService, atLeastOnce()).generateNonNowDocument(eq(recordedEvent), payloadCaptor.capture(), eq(TEMPLATE_NAME), any(UUID.class), eq(title));
+        verify(documentGeneratorService).generateNonNowDocumentCopies(eq(recordedEvent), payloadCaptor.capture(), eq(TEMPLATE_NAME), anyList(), eq(title));
         return payloadCaptor.getValue();
     }
 

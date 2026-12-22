@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static uk.gov.moj.cpp.progression.service.DocumentGeneratorService.ACCOUNTING_DIVISION_CODE;
 import static uk.gov.moj.cpp.progression.service.DocumentGeneratorService.NCES_DOCUMENT_TEMPLATE_NAME;
@@ -22,6 +23,7 @@ import uk.gov.justice.core.courts.FormType;
 import uk.gov.justice.core.courts.NowsDocumentGenerated;
 import uk.gov.justice.core.courts.nces.DocumentContent;
 import uk.gov.justice.core.courts.nces.NcesNotificationRequested;
+import uk.gov.justice.core.courts.notification.EmailChannel;
 import uk.gov.justice.core.courts.nowdocument.NowDistribution;
 import uk.gov.justice.core.courts.nowdocument.Nowaddress;
 import uk.gov.justice.core.courts.nowdocument.OrderAddressee;
@@ -48,6 +50,7 @@ import uk.gov.moj.cpp.system.documentgenerator.client.DocumentGeneratorClientPro
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -265,6 +268,64 @@ public class DocumentGeneratorServiceTest {
                         .add("emailAddress1", "emailAddress1@test.com").build()).build())
                 .add(ACCOUNTING_DIVISION_CODE, "77")
                 .build();
+    }
+
+    @Test
+    public void shouldRenderSummonsOnceAndStoreCopiesWithoutEmailOrLetterInTheSameCall() throws Exception {
+        final byte[] documentData = {34, 56, 78, 90};
+        final UUID systemUserId = randomUUID();
+        final UUID applicationId = randomUUID();
+        final UUID materialId = randomUUID();
+        final UUID firstCopyMaterialId = randomUUID();
+        final UUID secondCopyMaterialId = randomUUID();
+        final UUID summonsFileId = randomUUID();
+        final UUID firstCopyFileId = randomUUID();
+        final UUID secondCopyFileId = randomUUID();
+        final JsonObject documentPayload = createObjectBuilder().add("field", "value").build();
+        final EmailChannel emailChannel = EmailChannel.emailChannel().build();
+        final JsonEnvelope envelope = JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(randomUUID()).withName("progression.event.summons-data-prepared").withUserId(randomUUID().toString()).build(),
+                createObjectBuilder().build());
+        when(documentGeneratorClientProducer.documentGeneratorClient()).thenReturn(documentGeneratorClient);
+        when(systemUserProvider.getContextSystemUserId()).thenReturn(Optional.of(systemUserId));
+        when(documentGeneratorClient.generatePdfDocument(documentPayload, "BreachSummons", systemUserId)).thenReturn(documentData);
+        when(fileStorer.store(any(), any())).thenReturn(summonsFileId, firstCopyFileId, secondCopyFileId);
+
+        documentGeneratorService.generateSummonsDocument(envelope, documentPayload, "BreachSummons", sender, null, applicationId,
+                false, emailChannel, materialId, List.of(firstCopyMaterialId, secondCopyMaterialId));
+
+        verify(documentGeneratorClient, times(1)).generatePdfDocument(documentPayload, "BreachSummons", systemUserId);
+        verify(uploadMaterialService, times(1)).uploadFile(uploadMaterialContextArgumentCaptor.capture());
+        final UploadMaterialContext summonsUpload = uploadMaterialContextArgumentCaptor.getValue();
+        assertThat(summonsUpload.getMaterialId(), is(materialId));
+        assertThat(summonsUpload.getFileId(), is(summonsFileId));
+        assertThat(summonsUpload.getEmailNotifications(), is(List.of(emailChannel)));
+        verify(materialService).uploadMaterial(firstCopyFileId, firstCopyMaterialId, envelope);
+        verify(materialService).uploadMaterial(secondCopyFileId, secondCopyMaterialId, envelope);
+        verifyNoMoreInteractions(materialService);
+    }
+
+    @Test
+    public void shouldRenderNonNowDocumentOnceAndUploadItUnderEachMaterialId() throws Exception {
+        final byte[] documentData = {34, 56, 78, 90};
+        final UUID systemUserId = randomUUID();
+        final UUID firstMaterialId = randomUUID();
+        final UUID secondMaterialId = randomUUID();
+        final UUID firstFileId = randomUUID();
+        final UUID secondFileId = randomUUID();
+        final JsonObject documentPayload = createObjectBuilder().add("field", "value").build();
+        when(documentGeneratorClientProducer.documentGeneratorClient()).thenReturn(documentGeneratorClient);
+        when(systemUserProvider.getContextSystemUserId()).thenReturn(Optional.of(systemUserId));
+        when(documentGeneratorClient.generatePdfDocument(documentPayload, "TemplateName", systemUserId)).thenReturn(documentData);
+        when(fileStorer.store(any(), any())).thenReturn(firstFileId, secondFileId);
+
+        documentGeneratorService.generateNonNowDocumentCopies(originatingEnvelope, documentPayload, "TemplateName", List.of(firstMaterialId, secondMaterialId), "Document Title");
+
+        verify(documentGeneratorClient, times(1)).generatePdfDocument(documentPayload, "TemplateName", systemUserId);
+        verify(fileStorer, times(2)).store(fileStorerMetaDataCaptor.capture(), any());
+        assertThat(fileStorerMetaDataCaptor.getValue().getString("fileName"), is("Document Title.pdf"));
+        verify(materialService).uploadMaterial(firstFileId, firstMaterialId, originatingEnvelope);
+        verify(materialService).uploadMaterial(secondFileId, secondMaterialId, originatingEnvelope);
     }
 
     @Test

@@ -196,8 +196,8 @@ public class SummonsDataPreparedEventProcessor {
             final String subjectDocumentName = applicationSummonsDocumentName(summonsRequired, DEFENDANT_SUMMONS, sendForRemotePrinting);
 
             LOGGER.info("Generating {} summons for subject on application '{}'", subjectTemplateName, applicationId);
-            publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, subjectSummonsDocument, subjectTemplateName, subjectDocumentName, sendForRemotePrinting, emailChannel.orElse(null), materialId);
-            storeElectronicNotificationCopiesIfServedByProsecutor(context, subjectSummonsDocument, subjectTemplateName, subjectDocumentName);
+            publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, subjectSummonsDocument, subjectTemplateName, subjectDocumentName,
+                    sendForRemotePrinting, emailChannel.orElse(null), materialId, electronicNotificationCaseIds(context));
 
             if (PARENT_TEMPLATE_APPLICABLE_FOR.contains(summonsRequired) && addresseeIsYouth) {
                 generateApplicationParentGuardianSummons(context, subjectSummonsDocument, isWelsh);
@@ -222,15 +222,19 @@ public class SummonsDataPreparedEventProcessor {
 
         LOGGER.info("Generating {} summons for parent/guardian of subject on application '{}'", parentGuardianTemplateName, courtApplication.getId());
         publishSummonsDocumentService.generateApplicationSummonsCourtDocument(context.envelope(), courtApplication.getId(), parentGuardianSummonsDocument, parentGuardianTemplateName,
-                parentDocumentName, context.sendForRemotePrinting(), emailChannelForParentGuardian.orElse(null), materialIdForParentGuardian);
-        storeElectronicNotificationCopiesIfServedByProsecutor(context, parentGuardianSummonsDocument, parentGuardianTemplateName, parentDocumentName);
+                parentDocumentName, context.sendForRemotePrinting(), emailChannelForParentGuardian.orElse(null), materialIdForParentGuardian,
+                electronicNotificationCaseIds(context));
     }
 
-    private void storeElectronicNotificationCopiesIfServedByProsecutor(final ApplicationSummonsContext context, final SummonsDocument summonsDocument,
-                                                                       final String templateName, final String documentName) {
+    /**
+     * Cases whose Electronic Notifications get a copy of the summons: the linked cases of a breach
+     * application served by the prosecutor; otherwise none.
+     */
+    private List<UUID> electronicNotificationCaseIds(final ApplicationSummonsContext context) {
         if (BREACH == context.summonsRequired() && !context.sendForRemotePrinting()) {
-            publishSummonsDocumentService.storeElectronicNotificationCopies(context.envelope(), linkedCaseIds(context.courtApplication()), summonsDocument, templateName, documentName);
+            return linkedCaseIds(context.courtApplication());
         }
+        return emptyList();
     }
 
     private record ApplicationSummonsContext(JsonEnvelope envelope, SummonsDataPrepared summonsDataPrepared, CourtApplication courtApplication,
