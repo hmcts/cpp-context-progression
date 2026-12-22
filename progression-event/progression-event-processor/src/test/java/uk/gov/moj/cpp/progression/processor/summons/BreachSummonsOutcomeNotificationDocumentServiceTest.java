@@ -124,8 +124,6 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
     @Captor
     private ArgumentCaptor<JsonObject> payloadCaptor;
 
-    // ---- request: role resolution and guards (ADR-001, BS03-AC1, AC2, AC4, AC11) ----
-
     @Test
     public void shouldRequestApprovedOutcomeNotificationForProbationApplicant() {
         final JsonEnvelope sourceEvent = sourceEvent("progression.event.summons-data-prepared");
@@ -188,8 +186,6 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
 
         verifyNoInteractions(sender);
     }
-
-    // ---- file: render once, file in application material and each case's Electronic Notifications ----
 
     @Test
     public void shouldRenderApprovedNotificationOnceAndStoreEachCopyUnderItsOwnMaterial() {
@@ -341,8 +337,6 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
         assertThat(renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email").getString("caseUrn"), is("TESTREF0001"));
     }
 
-    // ---- breach application linked to its case only through the breached court order (STE ste27 finding) ----
-
     @Test
     public void shouldUseCourtOrderCaseUrnAndStoreInThatCaseWhenApplicationHasNoLinkedCases() {
         final CourtApplication application = courtOrderBreachApplication(probationApplicant(), "TESTAPPREF0001",
@@ -440,8 +434,6 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
     private UUID sourceEventIdOf(final JsonEnvelope recordedEvent) {
         return UUID.fromString(recordedEvent.payloadAsJsonObject().getString("sourceEventId"));
     }
-
-    // ---- fixtures (synthetic data only) ----
 
     private void givenApplication(final JsonEnvelope recordedEvent, final CourtApplication application) {
         final JsonObject applicationJson = createObjectBuilder().add("courtApplication", objectToJsonObjectConverter.convert(application)).build();

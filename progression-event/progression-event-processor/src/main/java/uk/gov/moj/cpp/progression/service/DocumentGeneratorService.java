@@ -219,19 +219,11 @@ public class DocumentGeneratorService {
         return materialId;
     }
 
-    @Transactional(REQUIRES_NEW)
-    public void generateSummonsDocument(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
-                                        final Sender sender, final UUID prosecutionCaseId, final UUID applicationId,
-                                        final boolean sendForRemotePrinting, final EmailChannel emailChannel, final UUID materialId) {
-        generateSummonsDocument(envelope, documentPayload, templateName, sender, prosecutionCaseId, applicationId,
-                sendForRemotePrinting, emailChannel, materialId, Collections.emptyList());
-    }
-
     /**
      * Renders the summons once and uploads it under {@code materialId} with its email and letter, then
-     * stores the same document under each of {@code copyMaterialIds} without any email or letter. All
-     * uploads happen in this one transaction, so a failing copy cannot leave the summons (and its
-     * email) committed and resent on retry.
+     * stores the same document under each of {@code copyMaterialIds} (empty when there are no copies)
+     * without any email or letter. All uploads happen in this one transaction, so a failing copy cannot
+     * leave the summons (and its email) committed and resent on retry.
      */
     @Transactional(REQUIRES_NEW)
     public void generateSummonsDocument(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
@@ -290,7 +282,7 @@ public class DocumentGeneratorService {
 
     @Transactional(REQUIRES_NEW)
     public void generateNonNowDocument(final JsonEnvelope envelope, final JsonObject documentPayload, String templateName, final UUID materialId, final String fileNameWithoutPdfExtension) {
-        generateNonNowDocumentCopies(envelope, documentPayload, templateName, Collections.singletonList(materialId), fileNameWithoutPdfExtension);
+        renderAndUploadNonNowDocument(envelope, documentPayload, templateName, Collections.singletonList(materialId), fileNameWithoutPdfExtension);
     }
 
     /**
@@ -301,6 +293,11 @@ public class DocumentGeneratorService {
     @Transactional(REQUIRES_NEW)
     public void generateNonNowDocumentCopies(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
                                              final List<UUID> materialIds, final String fileNameWithoutPdfExtension) {
+        renderAndUploadNonNowDocument(envelope, documentPayload, templateName, materialIds, fileNameWithoutPdfExtension);
+    }
+
+    private void renderAndUploadNonNowDocument(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
+                                               final List<UUID> materialIds, final String fileNameWithoutPdfExtension) {
         final String fileName = fileNameWithoutPdfExtension + ".pdf";
         try {
             final byte[] document = documentGeneratorClientProducer
