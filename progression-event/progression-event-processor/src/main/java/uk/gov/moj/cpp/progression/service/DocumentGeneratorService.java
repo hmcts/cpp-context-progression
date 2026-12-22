@@ -219,19 +219,27 @@ public class DocumentGeneratorService {
         return materialId;
     }
 
+    /**
+     * Renders the summons once and uploads it under {@code materialId} with its email and letter, then
+     * stores the same document under each of {@code copyMaterialIds} (empty when there are no copies)
+     * without any email or letter. All uploads happen in this one transaction, so a failing copy cannot
+     * leave the summons (and its email) committed and resent on retry.
+     */
     @Transactional(REQUIRES_NEW)
     public void generateSummonsDocument(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
                                         final Sender sender, final UUID prosecutionCaseId, final UUID applicationId,
-                                        final boolean sendForRemotePrinting, final EmailChannel emailChannel, final UUID materialId) {
+                                        final boolean sendForRemotePrinting, final EmailChannel emailChannel, final UUID materialId,
+                                        final List<UUID> copyMaterialIds) {
         try {
             final UUID userId = fromString(envelope.metadata().userId().orElseThrow(() -> new RuntimeException(format("UserId missing from event %s", envelope.toObfuscatedDebugString()))));
 
             final byte[] resultOrderAsByteArray = documentGeneratorClientProducer.documentGeneratorClient().generatePdfDocument(documentPayload, templateName, getSystemUserUuid());
+            final String fileName = getTimeStampAmendedFileName(templateName);
 
             addDocumentToMaterial(
                     sender,
                     envelope,
-                    getTimeStampAmendedFileName(templateName),
+                    fileName,
                     new ByteArrayInputStream(resultOrderAsByteArray),
                     userId,
                     randomUUID().toString(),
@@ -240,6 +248,9 @@ public class DocumentGeneratorService {
                     applicationId,
                     sendForRemotePrinting,
                     emailChannel);
+
+            copyMaterialIds.forEach(copyMaterialId ->
+                    addDocumentToMaterial(envelope, fileName, new ByteArrayInputStream(resultOrderAsByteArray), copyMaterialId));
 
         } catch (IOException | RuntimeException e) {
             LOGGER.error(ERROR_MESSAGE, e);
@@ -271,19 +282,28 @@ public class DocumentGeneratorService {
 
     @Transactional(REQUIRES_NEW)
     public void generateNonNowDocument(final JsonEnvelope envelope, final JsonObject documentPayload, String templateName, final UUID materialId, final String fileNameWithoutPdfExtension) {
+        renderAndUploadNonNowDocument(envelope, documentPayload, templateName, Collections.singletonList(materialId), fileNameWithoutPdfExtension);
+    }
 
-        final String fileName = fileNameWithoutPdfExtension+".pdf";
+    /**
+     * Renders the document once and uploads the same bytes under each of the given material ids, in one
+     * transaction. Each copy has its own material because the view store maps one material to one court
+     * document.
+     */
+    @Transactional(REQUIRES_NEW)
+    public void generateNonNowDocumentCopies(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
+                                             final List<UUID> materialIds, final String fileNameWithoutPdfExtension) {
+        renderAndUploadNonNowDocument(envelope, documentPayload, templateName, materialIds, fileNameWithoutPdfExtension);
+    }
+
+    private void renderAndUploadNonNowDocument(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
+                                               final List<UUID> materialIds, final String fileNameWithoutPdfExtension) {
+        final String fileName = fileNameWithoutPdfExtension + ".pdf";
         try {
-            final byte[] resultOrderAsByteArray = documentGeneratorClientProducer
+            final byte[] document = documentGeneratorClientProducer
                     .documentGeneratorClient()
                     .generatePdfDocument(documentPayload, templateName, getSystemUserUuid());
-
-            addDocumentToMaterial(
-                    envelope,
-                    fileName,
-                    new ByteArrayInputStream(resultOrderAsByteArray),
-                    materialId);
-
+            materialIds.forEach(materialId -> addDocumentToMaterial(envelope, fileName, new ByteArrayInputStream(document), materialId));
         } catch (IOException e) {
             LOGGER.error(ERROR_MESSAGE, e);
             throw new InvalidHearingTimeException("Error while generating non now document", e);

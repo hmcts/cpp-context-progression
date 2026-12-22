@@ -6,10 +6,12 @@ import static java.util.Optional.of;
 import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -56,6 +58,7 @@ import uk.gov.moj.cpp.progression.service.ProgressionService;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.json.JsonObject;
@@ -121,8 +124,6 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
     @Captor
     private ArgumentCaptor<JsonObject> payloadCaptor;
 
-    // ---- request: role resolution and guards (ADR-001, BS03-AC1, AC2, AC4, AC11) ----
-
     @Test
     public void shouldRequestApprovedOutcomeNotificationForProbationApplicant() {
         final JsonEnvelope sourceEvent = sourceEvent("progression.event.summons-data-prepared");
@@ -186,10 +187,8 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
         verifyNoInteractions(sender);
     }
 
-    // ---- file: render once, file in application material and each case's Electronic Notifications ----
-
     @Test
-    public void shouldRenderApprovedNotificationOnceAndStoreItInApplicationMaterialAndEachLinkedCase() {
+    public void shouldRenderApprovedNotificationOnceAndStoreEachCopyUnderItsOwnMaterial() {
         final CourtApplication application = breachApplication(probationApplicant(), linkedCase(CASE_ID, "TESTURN0001"), linkedCase(SECOND_CASE_ID, "TESTURN0002"));
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
         givenApplication(recordedEvent, application);
@@ -199,13 +198,15 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
 
         breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
-        final ArgumentCaptor<UUID> materialIdCaptor = ArgumentCaptor.forClass(UUID.class);
-        verify(documentGeneratorService).generateNonNowDocument(eq(recordedEvent), any(JsonObject.class), eq(TEMPLATE_NAME), materialIdCaptor.capture(), eq(title));
-        final UUID materialId = materialIdCaptor.getValue();
-        verify(courtDocumentObjectService).buildApplicationCourtDocument(eq(APPLICATION_ID), eq(materialId), eq(title), eq(recordedEvent));
+        final ArgumentCaptor<List<UUID>> materialIdsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(documentGeneratorService).generateNonNowDocumentCopies(eq(recordedEvent), any(JsonObject.class), eq(TEMPLATE_NAME), materialIdsCaptor.capture(), eq(title));
+        final List<UUID> materialIds = materialIdsCaptor.getValue();
+        assertThat(materialIds, hasSize(3));
+        assertThat(Set.copyOf(materialIds), hasSize(3));
+        verify(courtDocumentObjectService).buildApplicationCourtDocument(eq(APPLICATION_ID), eq(materialIds.get(0)), eq(title), eq(recordedEvent));
         verify(progressionService).createCourtDocument(recordedEvent, singletonList(applicationDocument));
-        verify(hearingNotificationHelper).addCourtDocument(recordedEvent, CASE_ID, materialId, title);
-        verify(hearingNotificationHelper).addCourtDocument(recordedEvent, SECOND_CASE_ID, materialId, title);
+        verify(hearingNotificationHelper).addCourtDocument(recordedEvent, CASE_ID, materialIds.get(1), title);
+        verify(hearingNotificationHelper).addCourtDocument(recordedEvent, SECOND_CASE_ID, materialIds.get(2), title);
     }
 
     @Test
@@ -290,7 +291,7 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
     }
 
     @Test
-    public void shouldNumberRespondentsWhenThereIsMoreThanOne() {
+    public void shouldSendOneUnnumberedDefendantPerRespondentForTheTemplateToNumber() {
         final CourtApplication application = courtApplication().withValuesFrom(breachApplication(probationApplicant(), linkedCase(CASE_ID, "TESTURN0001")))
                 .withRespondents(List.of(respondent(), respondent()))
                 .build();
@@ -300,8 +301,9 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
         breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent);
 
         final JsonObject payload = renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email");
-        assertThat(payload.getJsonArray("respondents").getJsonObject(0).getString("type"), is("Defendant 1"));
-        assertThat(payload.getJsonArray("respondents").getJsonObject(1).getString("type"), is("Defendant 2"));
+        assertThat(payload.getJsonArray("respondents").size(), is(2));
+        assertThat(payload.getJsonArray("respondents").getJsonObject(0).getString("type"), is("Defendant"));
+        assertThat(payload.getJsonArray("respondents").getJsonObject(1).getString("type"), is("Defendant"));
     }
 
     @Test
@@ -335,8 +337,6 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
 
         assertThat(renderedPayload(recordedEvent, "Probation - Summons APPROVED - by Email").getString("caseUrn"), is("TESTREF0001"));
     }
-
-    // ---- breach application linked to its case only through the breached court order (STE ste27 finding) ----
 
     @Test
     public void shouldUseCourtOrderCaseUrnAndStoreInThatCaseWhenApplicationHasNoLinkedCases() {
@@ -393,7 +393,7 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
         final JsonEnvelope recordedEvent = recordedEvent(recorded(SummonsOutcome.APPROVED, ApplicantRole.PROBATION, false, null), "2026-12-14T10:00:00Z");
         givenApplication(recordedEvent, application);
         doThrow(new IllegalStateException("template failed for " + PROMPT_EMAIL))
-                .when(documentGeneratorService).generateNonNowDocument(any(), any(), anyString(), any(), anyString());
+                .when(documentGeneratorService).generateNonNowDocumentCopies(any(), any(), anyString(), anyList(), anyString());
 
         assertDoesNotThrow(() -> breachSummonsOutcomeNotificationDocumentService.generateAndStoreRecord(recordedEvent));
 
@@ -436,8 +436,6 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
         return UUID.fromString(recordedEvent.payloadAsJsonObject().getString("sourceEventId"));
     }
 
-    // ---- fixtures (synthetic data only) ----
-
     private void givenApplication(final JsonEnvelope recordedEvent, final CourtApplication application) {
         final JsonObject applicationJson = createObjectBuilder().add("courtApplication", objectToJsonObjectConverter.convert(application)).build();
         when(progressionService.getCourtApplicationById(recordedEvent, APPLICATION_ID.toString())).thenReturn(of(applicationJson));
@@ -450,7 +448,7 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
     }
 
     private JsonObject renderedPayload(final JsonEnvelope recordedEvent, final String title) {
-        verify(documentGeneratorService).generateNonNowDocument(eq(recordedEvent), payloadCaptor.capture(), eq(TEMPLATE_NAME), any(UUID.class), eq(title));
+        verify(documentGeneratorService).generateNonNowDocumentCopies(eq(recordedEvent), payloadCaptor.capture(), eq(TEMPLATE_NAME), anyList(), eq(title));
         return payloadCaptor.getValue();
     }
 

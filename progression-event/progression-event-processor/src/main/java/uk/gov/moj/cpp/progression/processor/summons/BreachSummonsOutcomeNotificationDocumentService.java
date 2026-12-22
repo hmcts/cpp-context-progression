@@ -35,6 +35,7 @@ import uk.gov.moj.cpp.progression.service.ProgressionService;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -106,28 +107,38 @@ public class BreachSummonsOutcomeNotificationDocumentService {
         sender.send(envelop(command.build()).withName(RECORD_COMMAND).withMetadataFrom(sourceEvent));
     }
 
+    /**
+     * Renders the record once and uploads it under a separate material id for the application material
+     * and for each linked case's Electronic Notifications (the view store maps one material to one court
+     * document), then stores each copy. Failures are logged and contained.
+     */
     public void generateAndStoreRecord(final JsonEnvelope recordedEvent) {
         final BreachSummonsOutcomeNotificationRecorded recorded = jsonObjectToObjectConverter.convert(recordedEvent.payloadAsJsonObject(), BreachSummonsOutcomeNotificationRecorded.class);
         String stage = "render";
         try {
             final CourtApplication courtApplication = getCourtApplication(recordedEvent, recorded.getApplicationId());
             final String title = title(recorded);
-            final UUID materialId = randomUUID();
-            documentGeneratorService.generateNonNowDocument(recordedEvent, payload(recorded, courtApplication, recordedEvent), TEMPLATE_NAME, materialId, title);
+            final UUID applicationMaterialId = randomUUID();
+            final Map<UUID, UUID> caseMaterialIds = new LinkedHashMap<>();
+            linkedCases(courtApplication).keySet().forEach(caseId -> caseMaterialIds.put(caseId, randomUUID()));
+            final List<UUID> materialIds = new ArrayList<>();
+            materialIds.add(applicationMaterialId);
+            materialIds.addAll(caseMaterialIds.values());
+            documentGeneratorService.generateNonNowDocumentCopies(recordedEvent, payload(recorded, courtApplication, recordedEvent), TEMPLATE_NAME, materialIds, title);
             stage = "store";
-            storeInApplicationAndCases(recordedEvent, courtApplication, materialId, title);
+            storeInApplicationAndCases(recordedEvent, courtApplication.getId(), applicationMaterialId, caseMaterialIds, title);
         } catch (final RuntimeException e) {
             logger.error("Outcome notification not stored for application '{}', source event '{}', stage '{}': {}",
                     recorded.getApplicationId(), recorded.getSourceEventId(), stage, e.getClass().getSimpleName());
         }
     }
 
-    private void storeInApplicationAndCases(final JsonEnvelope recordedEvent, final CourtApplication courtApplication,
-                                           final UUID materialId, final String title) {
+    private void storeInApplicationAndCases(final JsonEnvelope recordedEvent, final UUID applicationId, final UUID applicationMaterialId,
+                                           final Map<UUID, UUID> caseMaterialIds, final String title) {
         final CourtDocument applicationDocument = courtDocumentObjectService.buildApplicationCourtDocument(
-                courtApplication.getId(), materialId, title, recordedEvent);
+                applicationId, applicationMaterialId, title, recordedEvent);
         progressionService.createCourtDocument(recordedEvent, singletonList(applicationDocument));
-        linkedCases(courtApplication).keySet().forEach(caseId ->
+        caseMaterialIds.forEach((caseId, materialId) ->
                 hearingNotificationHelper.addCourtDocument(recordedEvent, caseId, materialId, title));
     }
 
@@ -204,8 +215,8 @@ public class BreachSummonsOutcomeNotificationDocumentService {
     private JsonArrayBuilder respondents(final CourtApplication courtApplication) {
         final int count = isNotEmpty(courtApplication.getRespondents()) ? courtApplication.getRespondents().size() : 1;
         final JsonArrayBuilder respondents = createArrayBuilder();
-        for (int number = 1; number <= count; number++) {
-            respondents.add(createObjectBuilder().add("type", count == 1 ? DEFENDANT : DEFENDANT + " " + number));
+        for (int i = 0; i < count; i++) {
+            respondents.add(createObjectBuilder().add("type", DEFENDANT));
         }
         return respondents;
     }

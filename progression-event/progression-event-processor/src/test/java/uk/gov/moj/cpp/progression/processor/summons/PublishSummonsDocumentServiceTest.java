@@ -3,14 +3,19 @@ package uk.gov.moj.cpp.progression.processor.summons;
 import static java.util.Collections.singletonList;
 import static java.util.UUID.randomUUID;
 import static org.apache.commons.lang3.RandomStringUtils.randomAlphabetic;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.core.courts.notification.EmailChannel.emailChannel;
-import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
-import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
-import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithRandomUUID;
 
 import uk.gov.justice.core.courts.CourtDocument;
 import uk.gov.justice.core.courts.notification.EmailChannel;
@@ -25,6 +30,7 @@ import uk.gov.moj.cpp.progression.service.ProgressionService;
 import uk.gov.moj.cpp.progression.service.SystemIdMapperService;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.json.JsonObject;
@@ -33,7 +39,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -94,7 +102,7 @@ public class PublishSummonsDocumentServiceTest {
 
         publishSummonsDocumentService.generateCaseSummonsCourtDocument(jsonEnvelope, defendantId, caseId, summonsDocumentContent, templateName, sendForRemotePrinting, emailChannel, materialId);
 
-        verify(documentGeneratorService).generateSummonsDocument(jsonEnvelope, summonsDocumentContentAsJsonObject, templateName, sender, caseId, null, sendForRemotePrinting, emailChannel, materialId);
+        verify(documentGeneratorService).generateSummonsDocument(jsonEnvelope, summonsDocumentContentAsJsonObject, templateName, sender, caseId, null, sendForRemotePrinting, emailChannel, materialId, List.of());
         verify(progressionService).createCourtDocument(jsonEnvelope, singletonList(courtDocument));
         verify(courtDocumentObjectService).buildCaseSummonsCourtDocument(caseId, defendantId, materialId, jsonEnvelope);
         verify(systemIdMapperService).mapMaterialIdToDocumentId(courtDocument.getCourtDocumentId(), materialId);
@@ -111,26 +119,37 @@ public class PublishSummonsDocumentServiceTest {
 
         when(courtDocumentObjectService.buildApplicationCourtDocument(applicationId, materialId, documentName, jsonEnvelope)).thenReturn(courtDocument);
 
-        publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, summonsDocumentContent, templateName, documentName, sendForRemotePrinting, emailChannel, materialId);
+        publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, summonsDocumentContent, templateName, documentName, sendForRemotePrinting, emailChannel, materialId, List.of());
 
-        verify(documentGeneratorService).generateSummonsDocument(jsonEnvelope, summonsDocumentContentAsJsonObject, templateName, sender, null, applicationId, sendForRemotePrinting, emailChannel, materialId);
+        verify(documentGeneratorService).generateSummonsDocument(jsonEnvelope, summonsDocumentContentAsJsonObject, templateName, sender, null, applicationId, sendForRemotePrinting, emailChannel, materialId, List.of());
         verify(progressionService).createCourtDocument(jsonEnvelope, singletonList(courtDocument));
         verify(courtDocumentObjectService).buildApplicationCourtDocument(applicationId, materialId, documentName, jsonEnvelope);
         verify(systemIdMapperService).mapMaterialIdToDocumentId(courtDocument.getCourtDocumentId(), materialId);
+        verifyNoInteractions(hearingNotificationHelper);
     }
 
     @Test
-    public void shouldStoreOneElectronicNotificationsCopyPerLinkedCaseWithTheSummonsMaterial() {
-        final JsonEnvelope summonsEvent = envelopeFrom(metadataWithRandomUUID("progression.event.summons-data-prepared"), createObjectBuilder().build());
+    public void shouldRenderSummonsOnceAndStoreEachElectronicNotificationsCopyUnderItsOwnMaterial() {
+        final UUID applicationId = randomUUID();
         final UUID firstCaseId = randomUUID();
         final UUID secondCaseId = randomUUID();
-        final UUID materialId = randomUUID();
+        final String templateName = "BreachSummons";
         final String documentName = "Defendant Summons - by Email";
+        final UUID materialId = randomUUID();
+        final EmailChannel emailChannel = emailChannel().build();
+        when(courtDocumentObjectService.buildApplicationCourtDocument(applicationId, materialId, documentName, jsonEnvelope)).thenReturn(courtDocument);
 
-        publishSummonsDocumentService.storeElectronicNotificationCopies(summonsEvent, List.of(firstCaseId, secondCaseId), materialId, documentName);
+        publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, summonsDocumentContent, templateName, documentName,
+                false, emailChannel, materialId, List.of(firstCaseId, secondCaseId));
 
-        verify(hearingNotificationHelper).addCourtDocument(summonsEvent, firstCaseId, materialId, documentName);
-        verify(hearingNotificationHelper).addCourtDocument(summonsEvent, secondCaseId, materialId, documentName);
-        verifyNoInteractions(documentGeneratorService, progressionService);
+        final ArgumentCaptor<List<UUID>> copyMaterialIds = ArgumentCaptor.forClass(List.class);
+        verify(documentGeneratorService).generateSummonsDocument(eq(jsonEnvelope), eq(summonsDocumentContentAsJsonObject), eq(templateName), eq(sender), isNull(),
+                eq(applicationId), eq(false), eq(emailChannel), eq(materialId), copyMaterialIds.capture());
+        assertThat(copyMaterialIds.getValue(), hasSize(2));
+        assertThat(Set.copyOf(copyMaterialIds.getValue()), hasSize(2));
+        assertThat(copyMaterialIds.getValue(), not(hasItem(materialId)));
+        verify(hearingNotificationHelper).addCourtDocument(jsonEnvelope, firstCaseId, copyMaterialIds.getValue().get(0), documentName);
+        verify(hearingNotificationHelper).addCourtDocument(jsonEnvelope, secondCaseId, copyMaterialIds.getValue().get(1), documentName);
+        verify(documentGeneratorService, never()).generateNonNowDocument(any(), any(), any(), any(), any());
     }
 }
