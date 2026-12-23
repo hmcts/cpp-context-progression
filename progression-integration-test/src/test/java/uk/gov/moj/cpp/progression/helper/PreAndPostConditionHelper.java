@@ -1374,6 +1374,10 @@ public class PreAndPostConditionHelper {
         return pollForResponse(MessageFormat.format("/courtdocumentsearch?caseId={0}", caseId), "application/vnd.progression.query.courtdocuments+json", userId);
     }
 
+    public static String getCourtDocumentsByCaseAndDocumentTypeIds(final String userId, final String caseId, final String documentTypeIds, final Matcher... matchers) {
+        return pollForResponse(MessageFormat.format("/courtdocumentsearch?caseId={0}&documentTypeId={1}", caseId, documentTypeIds), "application/vnd.progression.query.courtdocuments+json", userId, matchers);
+    }
+
     public static String getCourtDocumentsPerCase(final String userId, final String caseId, final Matcher[] matchers) {
         return pollForResponse(MessageFormat.format("/courtdocumentsearch?caseId={0}", caseId), "application/vnd.progression.query.courtdocuments-all+json", userId, matchers);
     }

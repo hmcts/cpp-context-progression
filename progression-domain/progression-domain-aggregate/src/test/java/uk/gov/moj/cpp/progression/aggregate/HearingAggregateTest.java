@@ -96,6 +96,7 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -1100,6 +1101,126 @@ public class HearingAggregateTest {
     }
 
     @Test
+    public void shouldRetainApplicationCaseStatusWhenProsecutionCaseStatusIsNullAndProceedingsNotConcluded() {
+        final UUID caseId = randomUUID();
+
+        final Hearing hearing = Hearing.hearing()
+                .withId(randomUUID())
+                .withJurisdictionType(JurisdictionType.CROWN)
+                .withProsecutionCases(singletonList(ProsecutionCase.prosecutionCase()
+                        .withId(caseId)
+                        .withDefendants(singletonList(Defendant.defendant()
+                                .withId(randomUUID())
+                                .withOffences(singletonList(Offence.offence()
+                                        .withId(randomUUID())
+                                        .withJudicialResults(singletonList(JudicialResult.judicialResult()
+                                                .withCategory(JudicialResultCategory.INTERMEDIARY)
+                                                .build()))
+                                        .build()))
+                                .build()))
+                        .build()))
+                .withCourtApplications(singletonList(CourtApplication.courtApplication()
+                        .withId(randomUUID())
+                        .withCourtApplicationCases(singletonList(CourtApplicationCase.courtApplicationCase()
+                                .withProsecutionCaseId(caseId)
+                                .withCaseStatus("ACTIVE")
+                                .build()))
+                        .build()))
+                .build();
+
+        final List<Object> events = hearingAggregate.processHearingResults(hearing, ZonedDateTime.now(), null, LocalDate.now(), referenceResultIds).collect(toList());
+
+        final ApplicationsResulted applicationsResulted = (ApplicationsResulted) events.stream()
+                .filter(ApplicationsResulted.class::isInstance)
+                .findFirst()
+                .orElseThrow(AssertionError::new);
+
+        assertEquals("ACTIVE", applicationsResulted.getHearing().getProsecutionCases().get(0).getCaseStatus());
+        assertEquals("ACTIVE", applicationsResulted.getHearing().getCourtApplications().get(0).getCourtApplicationCases().get(0).getCaseStatus());
+    }
+
+    @Test
+    public void shouldNotNpeWhenApplicationsResultedAndProsecutionCaseHasNullCaseStatus() {
+        final UUID caseWithStatusId = randomUUID();
+        final UUID caseWithoutStatusId = randomUUID();
+        final UUID defendantWithStatusId = randomUUID();
+        final UUID defendantWithoutStatusId = randomUUID();
+        final UUID offenceWithStatusId = randomUUID();
+        final UUID offenceWithoutStatusId = randomUUID();
+
+        final Hearing hearing = Hearing.hearing()
+                .withId(randomUUID())
+                .withJurisdictionType(JurisdictionType.CROWN)
+                .withProsecutionCases(asList(
+                        ProsecutionCase.prosecutionCase()
+                                .withId(caseWithStatusId)
+                                .withCaseStatus("ACTIVE")
+                                .withDefendants(singletonList(Defendant.defendant()
+                                        .withId(defendantWithStatusId)
+                                        .withOffences(singletonList(Offence.offence()
+                                                .withId(offenceWithStatusId)
+                                                .withJudicialResults(singletonList(JudicialResult.judicialResult()
+                                                        .withCategory(JudicialResultCategory.FINAL)
+                                                        .build()))
+                                                .build()))
+                                        .build()))
+                                .build(),
+                        ProsecutionCase.prosecutionCase()
+                                .withId(caseWithoutStatusId)
+                                .withCaseStatus(null)
+                                .withDefendants(singletonList(Defendant.defendant()
+                                        .withId(defendantWithoutStatusId)
+                                        .withOffences(singletonList(Offence.offence()
+                                                .withId(offenceWithoutStatusId)
+                                                .withJudicialResults(singletonList(JudicialResult.judicialResult()
+                                                        .withCategory(JudicialResultCategory.INTERMEDIARY)
+                                                        .build()))
+                                                .build()))
+                                        .build()))
+                                .build()))
+                .withCourtApplications(singletonList(CourtApplication.courtApplication()
+                        .withId(randomUUID())
+                        .withCourtApplicationCases(asList(
+                                CourtApplicationCase.courtApplicationCase()
+                                        .withProsecutionCaseId(caseWithStatusId)
+                                        .withCaseStatus("ACTIVE")
+                                        .build(),
+                                CourtApplicationCase.courtApplicationCase()
+                                        .withProsecutionCaseId(caseWithoutStatusId)
+                                        .withCaseStatus("ACTIVE")
+                                        .build()))
+                        .build()))
+                .build();
+
+        final List<Object> events = hearingAggregate.processHearingResults(hearing, ZonedDateTime.now(), null, LocalDate.now(), referenceResultIds).collect(toList());
+
+        final ApplicationsResulted applicationsResulted = (ApplicationsResulted) events.stream()
+                .filter(ApplicationsResulted.class::isInstance)
+                .findFirst()
+                .orElseThrow(AssertionError::new);
+
+        final ProsecutionCase updatedCaseWithoutStatus = applicationsResulted.getHearing().getProsecutionCases().stream()
+                .filter(prosecutionCase -> caseWithoutStatusId.equals(prosecutionCase.getId()))
+                .findFirst()
+                .orElseThrow(AssertionError::new);
+        assertEquals("ACTIVE", updatedCaseWithoutStatus.getCaseStatus());
+
+        final CourtApplicationCase applicationCaseWithStatus = applicationsResulted.getHearing().getCourtApplications().get(0)
+                .getCourtApplicationCases().stream()
+                .filter(courtApplicationCase -> caseWithStatusId.equals(courtApplicationCase.getProsecutionCaseId()))
+                .findFirst()
+                .orElseThrow(AssertionError::new);
+        assertEquals("INACTIVE", applicationCaseWithStatus.getCaseStatus());
+
+        final CourtApplicationCase applicationCaseWithoutStatus = applicationsResulted.getHearing().getCourtApplications().get(0)
+                .getCourtApplicationCases().stream()
+                .filter(courtApplicationCase -> caseWithoutStatusId.equals(courtApplicationCase.getProsecutionCaseId()))
+                .findFirst()
+                .orElseThrow(AssertionError::new);
+        assertEquals("ACTIVE", applicationCaseWithoutStatus.getCaseStatus());
+    }
+
+    @Test
     public void shouldNotGenerateNextHearingWhenCaseInactiveWithAutoApplication() throws IOException{
         final UUID hearingId = randomUUID();
 
@@ -1831,12 +1952,154 @@ public class HearingAggregateTest {
                 .withId(applicationId)
                 .withApplicationReference("B")
                 .withSubject(CourtApplicationParty.courtApplicationParty().build())
-                .build()).collect(toList());
+                .build(), hearingId).collect(toList());
 
         assertThat(((HearingUpdatedWithCourtApplication) events.get(0)).getCourtApplication().getApplicationReference(), is("B"));
+        assertThat(((HearingUpdatedWithCourtApplication) events.get(0)).getHearingId(), is(hearingId));
         assertThat(((HearingPopulatedToProbationCaseworker) events.get(1)).getHearing().getCourtApplications().get(0).getApplicationReference(), is("B"));
         assertThat(((HearingPopulatedToProbationCaseworker) events.get(1)).getHearing().getId(), is(hearingId));
 
+    }
+
+    @Test
+    public void shouldNotUpdateApplicationWhenHearingIsResulted() {
+        final UUID hearingId = randomUUID();
+        final UUID applicationId = randomUUID();
+        hearingAggregate.apply(HearingInitiateEnriched.hearingInitiateEnriched()
+                .withHearing(Hearing.hearing()
+                        .withId(hearingId)
+                        .withCourtApplications(singletonList(CourtApplication.courtApplication()
+                                .withId(applicationId)
+                                .withApplicationReference("A")
+                                .withSubject(CourtApplicationParty.courtApplicationParty().build())
+                                .build()))
+                        .build())
+                .build());
+        setField(hearingAggregate, "hearingListingStatus", HearingListingStatus.HEARING_RESULTED);
+
+        final List<Object> events = hearingAggregate.updateApplication(CourtApplication.courtApplication()
+                .withId(applicationId)
+                .withApplicationReference("B")
+                .withSubject(CourtApplicationParty.courtApplicationParty().build())
+                .build(), hearingId).collect(toList());
+
+        assertThat(events, is(empty()));
+        assertThat(hearingAggregate.getHearing().getCourtApplications().get(0).getApplicationReference(), is("A"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"deleted", "duplicate"})
+    public void shouldNotUpdateApplicationWhenHearingIsDeletedOrDuplicate(final String hearingFlag) {
+        final UUID hearingId = randomUUID();
+        final UUID applicationId = randomUUID();
+        hearingAggregate.apply(HearingInitiateEnriched.hearingInitiateEnriched()
+                .withHearing(Hearing.hearing()
+                        .withId(hearingId)
+                        .withCourtApplications(singletonList(CourtApplication.courtApplication()
+                                .withId(applicationId)
+                                .withApplicationReference("A")
+                                .withSubject(CourtApplicationParty.courtApplicationParty().build())
+                                .build()))
+                        .build())
+                .build());
+        setField(hearingAggregate, hearingFlag, true);
+
+        final List<Object> events = hearingAggregate.updateApplication(CourtApplication.courtApplication()
+                .withId(applicationId)
+                .withApplicationReference("B")
+                .withSubject(CourtApplicationParty.courtApplicationParty().build())
+                .build(), hearingId).collect(toList());
+
+        assertThat(events, is(empty()));
+        assertThat(hearingAggregate.getHearing().getCourtApplications().get(0).getApplicationReference(), is("A"));
+    }
+
+    @Test
+    public void shouldNotUpdateApplicationWhenHearingIsNotKnown() {
+        final List<Object> events = hearingAggregate.updateApplication(CourtApplication.courtApplication()
+                .withId(randomUUID())
+                .build(), randomUUID()).collect(toList());
+
+        assertThat(events, is(empty()));
+        assertThat(hearingAggregate.getHearing(), is(nullValue()));
+    }
+
+    @Test
+    public void shouldRaiseHearingUpdatedWithCourtApplicationWhenHearingHasNoCourtApplications() {
+        final UUID hearingId = randomUUID();
+        final UUID applicationId = randomUUID();
+        hearingAggregate.apply(HearingInitiateEnriched.hearingInitiateEnriched()
+                .withHearing(Hearing.hearing()
+                        .withId(hearingId)
+                        .build())
+                .build());
+
+        final List<Object> events = hearingAggregate.updateApplication(CourtApplication.courtApplication()
+                .withId(applicationId)
+                .build(), hearingId).collect(toList());
+
+        final HearingUpdatedWithCourtApplication hearingUpdatedWithCourtApplication = (HearingUpdatedWithCourtApplication) events.get(0);
+        assertThat(hearingUpdatedWithCourtApplication.getHearingId(), is(hearingId));
+        assertThat(hearingUpdatedWithCourtApplication.getCourtApplication().getId(), is(applicationId));
+        assertThat(hearingAggregate.getHearing().getCourtApplications(), is(nullValue()));
+    }
+
+    @Test
+    public void shouldRaiseHearingUpdatedWithCourtApplicationWithoutChangingHearingWhenApplicationIsNotOnHearing() {
+        final UUID hearingId = randomUUID();
+        final UUID applicationOnHearingId = randomUUID();
+        hearingAggregate.apply(HearingInitiateEnriched.hearingInitiateEnriched()
+                .withHearing(Hearing.hearing()
+                        .withId(hearingId)
+                        .withCourtApplications(singletonList(CourtApplication.courtApplication()
+                                .withId(applicationOnHearingId)
+                                .withApplicationReference("A")
+                                .withSubject(CourtApplicationParty.courtApplicationParty().build())
+                                .build()))
+                        .build())
+                .build());
+
+        final UUID editedApplicationId = randomUUID();
+        final List<Object> events = hearingAggregate.updateApplication(CourtApplication.courtApplication()
+                .withId(editedApplicationId)
+                .withApplicationReference("B")
+                .withSubject(CourtApplicationParty.courtApplicationParty().build())
+                .build(), hearingId).collect(toList());
+
+        final HearingUpdatedWithCourtApplication hearingUpdatedWithCourtApplication = (HearingUpdatedWithCourtApplication) events.get(0);
+        assertThat(hearingUpdatedWithCourtApplication.getHearingId(), is(hearingId));
+        assertThat(hearingUpdatedWithCourtApplication.getCourtApplication().getId(), is(editedApplicationId));
+        assertThat(hearingAggregate.getHearing().getCourtApplications().size(), is(1));
+        assertThat(hearingAggregate.getHearing().getCourtApplications().get(0).getId(), is(applicationOnHearingId));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = HearingListingStatus.class, names = {"HEARING_RESULTED"}, mode = EnumSource.Mode.EXCLUDE)
+    public void shouldUpdateApplicationWhenHearingIsNotResulted(final HearingListingStatus hearingListingStatus) {
+        final UUID hearingId = randomUUID();
+        final UUID applicationId = randomUUID();
+        hearingAggregate.apply(HearingInitiateEnriched.hearingInitiateEnriched()
+                .withHearing(Hearing.hearing()
+                        .withId(hearingId)
+                        .withCourtApplications(singletonList(CourtApplication.courtApplication()
+                                .withId(applicationId)
+                                .withApplicationReference("A")
+                                .withSubject(CourtApplicationParty.courtApplicationParty().build())
+                                .build()))
+                        .build())
+                .build());
+        setField(hearingAggregate, "hearingListingStatus", hearingListingStatus);
+
+        final List<Object> events = hearingAggregate.updateApplication(CourtApplication.courtApplication()
+                .withId(applicationId)
+                .withApplicationReference("B")
+                .withSubject(CourtApplicationParty.courtApplicationParty().build())
+                .build(), hearingId).collect(toList());
+
+        final HearingUpdatedWithCourtApplication hearingUpdatedWithCourtApplication = (HearingUpdatedWithCourtApplication) events.get(0);
+        assertThat(hearingUpdatedWithCourtApplication.getHearingId(), is(hearingId));
+        assertThat(hearingUpdatedWithCourtApplication.getCourtApplication().getApplicationReference(), is("B"));
+        assertThat(hearingAggregate.getHearing().getCourtApplications().get(0).getApplicationReference(), is("B"));
     }
 
     @Test

@@ -43,6 +43,8 @@ import static uk.gov.moj.cpp.progression.domain.aggregate.utils.HearingResultHel
 import static uk.gov.moj.cpp.progression.domain.aggregate.utils.HearingResultHelper.isNextHearingDeleted;
 import static uk.gov.moj.cpp.progression.domain.aggregate.utils.HearingResultHelper.isUnscheduledHearingDeleted;
 import static uk.gov.moj.cpp.progression.domain.aggregate.utils.HearingResultHelper.unscheduledNextHearingsRequiredFor;
+import static uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum.ACTIVE;
+import static uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum.INACTIVE;
 import static uk.gov.moj.cpp.progression.util.CaseHelper.addCaseToHearing;
 import static uk.gov.moj.cpp.progression.util.ReportingRestrictionHelper.dedupAllReportingRestrictions;
 import static uk.gov.moj.cpp.progression.util.ReportingRestrictionHelper.dedupReportingRestrictions;
@@ -97,7 +99,6 @@ import uk.gov.moj.cpp.progression.court.HearingAddMissingResultsBdf;
 import uk.gov.moj.cpp.progression.court.HearingResultedBdf;
 import uk.gov.moj.cpp.progression.domain.aggregate.utils.NextHearingDetails;
 import uk.gov.moj.cpp.progression.domain.aggregate.utils.OpaNoticeHelper;
-import uk.gov.moj.cpp.progression.domain.constant.CaseStatusEnum;
 import uk.gov.moj.cpp.progression.plea.json.schemas.OpaNoticeDocument;
 import uk.gov.moj.cpp.progression.util.HearingUnallocatedCourtRoomRemovedHelper;
 
@@ -1404,6 +1405,9 @@ public class HearingAggregate implements Aggregate {
     }
 
     private void handleCourtApplicationUpdate(final HearingUpdatedWithCourtApplication hearingUpdatedWithCourtApplication) {
+        if (isNull(hearing) || isNull(hearing.getCourtApplications())) {
+            return;
+        }
         hearing = Hearing.hearing().withValuesFrom(hearing)
                 .withCourtApplications(hearing.getCourtApplications().stream()
                         .map(application -> application.getId().equals(hearingUpdatedWithCourtApplication.getCourtApplication().getId()) ? hearingUpdatedWithCourtApplication.getCourtApplication() : application)
@@ -1431,7 +1435,9 @@ public class HearingAggregate implements Aggregate {
                 .withAppealProceedingsPending(prosecutionCase.getAppealProceedingsPending())
                 .withBreachProceedingsPending(prosecutionCase.getBreachProceedingsPending())
                 .withRemovalReason(prosecutionCase.getRemovalReason())
-                .withCaseStatus(allDefendantProceedingConcluded ? CaseStatusEnum.INACTIVE.getDescription() : prosecutionCase.getCaseStatus())
+                .withCaseStatus(allDefendantProceedingConcluded
+                        ? INACTIVE.getDescription()
+                        : ofNullable(prosecutionCase.getCaseStatus()).orElse(ACTIVE.getDescription()))
                 .withTrialReceiptType(prosecutionCase.getTrialReceiptType())
                 .withIsCivil(prosecutionCase.getIsCivil())
                 .withIsGroupMember(prosecutionCase.getIsGroupMember())
@@ -1656,9 +1662,14 @@ public class HearingAggregate implements Aggregate {
     }
 
 
-    public Stream<Object> updateApplication(final CourtApplication courtApplication) {
+    public Stream<Object> updateApplication(final CourtApplication courtApplication, final UUID hearingId) {
+        if (isNull(hearing) || deleted || duplicate || HearingListingStatus.HEARING_RESULTED.equals(this.hearingListingStatus)) {
+            return Stream.empty();
+        }
+
         final Stream<Object> event1 = apply(Stream.of(HearingUpdatedWithCourtApplication.hearingUpdatedWithCourtApplication()
                 .withCourtApplication(courtApplication)
+                .withHearingId(hearingId)
                 .build()));
 
         return Stream.concat(Stream.concat(event1, populateHearingToProbationCaseWorker()), populateHearingToVEP());
@@ -3061,6 +3072,7 @@ public class HearingAggregate implements Aggregate {
 
         final Map<UUID, String> caseStatusByProsecutionCaseId = ofNullable(updatedProsecutionCases).map(Collection::stream).orElseGet(Stream::empty)
                 .filter(prosecutionCase -> nonNull(prosecutionCase.getId()))
+                .filter(prosecutionCase -> nonNull(prosecutionCase.getCaseStatus()))
                 .collect(Collectors.toMap(ProsecutionCase::getId, ProsecutionCase::getCaseStatus, (existing, replacement) -> replacement));
 
         final List<CourtApplication> updatedCourtApplications = ofNullable(hearing.getCourtApplications()).map(Collection::stream).orElseGet(Stream::empty)

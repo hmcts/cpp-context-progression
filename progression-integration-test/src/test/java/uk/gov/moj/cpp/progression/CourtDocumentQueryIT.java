@@ -11,6 +11,7 @@ import static javax.ws.rs.core.Response.Status.OK;
 import static org.hamcrest.CoreMatchers.allOf;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.skyscreamer.jsonassert.JSONAssert.assertEquals;
 import static org.skyscreamer.jsonassert.JSONCompareMode.STRICT;
@@ -20,6 +21,7 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addPro
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentFor;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByCase;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByCaseAndDefendant;
+import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByCaseAndDocumentTypeIds;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByCaseIdForProsecution;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByCaseIdForProsecutionWithNoCaseId;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByDefendant;
@@ -251,6 +253,44 @@ public class CourtDocumentQueryIT {
                 .replace("DOCUMENT-TYPE-ID2", docTypeId)
                 .replace("CASE-ID", caseId);
         assertEquals(expectedPayload, actualDocument, getCustomComparator());
+    }
+
+    @Test
+    public void shouldReturnOnlyRequestedDocumentTypesWhenDocumentTypeIdFilterIsGiven() throws IOException {
+        final String docTypeId1 = "460f7ec0-c002-11e8-a355-529269fb1459";
+        final String docTypeId2 = "460f8154-c002-11e8-a355-529269fb1459";
+
+        stubQueryDocumentTypeData("/restResource/ref-data-document-type-seqnum.json");
+        final String courtDocument1 = addCourtDocument(caseId, docId, defendantId,
+                prepareAddCourtDocumentWithDocTypePayload(docTypeId1, docId, caseId, defendantId, "progression.add-court-document-doctype-level.json"));
+        final String courtDocumentId1 = stringToJsonObjectConverter.convert(courtDocument1).getJsonObject("courtDocument").getString("courtDocumentId");
+
+        stubQueryDocumentTypeData("/restResource/ref-data-document-type.json");
+        stubGetDocumentsTypeAccess("/restResource/get-all-document-type-access.json");
+        final String docId2 = randomUUID().toString();
+        final String courtDocument2 = addCourtDocument(caseId, docId2, defendantId,
+                prepareAddCourtDocumentWithDocTypePayload(docTypeId2, docId2, caseId, defendantId, "progression.add-court-document-doctype-level.json"));
+        final String courtDocumentId2 = stringToJsonObjectConverter.convert(courtDocument2).getJsonObject("courtDocument").getString("courtDocumentId");
+
+        // without the filter: both document types come back (unchanged behaviour)
+        final JsonObject unfiltered = stringToJsonObjectConverter.convert(getCourtDocumentsByCase(USER_ID, caseId));
+        assertThat(unfiltered.getJsonArray("documentIndices").size(), is(2));
+
+        // one type requested: only that type comes back
+        final JsonObject filtered = stringToJsonObjectConverter.convert(getCourtDocumentsByCaseAndDocumentTypeIds(USER_ID, caseId, docTypeId2,
+                withJsonPath("$.documentIndices", hasSize(1))));
+        final JsonObject onlyDocument = filtered.getJsonArray("documentIndices").getJsonObject(0).getJsonObject("document");
+        assertThat(onlyDocument.getString("documentTypeId"), is(docTypeId2));
+        assertThat(onlyDocument.getString("courtDocumentId"), is(courtDocumentId2));
+
+        // several types, comma separated: both come back
+        getCourtDocumentsByCaseAndDocumentTypeIds(USER_ID, caseId, docTypeId1 + "," + docTypeId2,
+                withJsonPath("$.documentIndices", hasSize(2)),
+                withJsonPath("$.documentIndices[*].document.courtDocumentId", org.hamcrest.Matchers.containsInAnyOrder(courtDocumentId1, courtDocumentId2)));
+
+        // a type the case does not have: nothing comes back
+        getCourtDocumentsByCaseAndDocumentTypeIds(USER_ID, caseId, randomUUID().toString(),
+                withJsonPath("$.documentIndices", hasSize(0)));
     }
 
     @Test

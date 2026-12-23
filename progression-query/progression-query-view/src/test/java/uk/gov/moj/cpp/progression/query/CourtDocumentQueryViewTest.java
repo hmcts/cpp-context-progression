@@ -13,6 +13,8 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,6 +29,7 @@ import static uk.gov.moj.cpp.progression.query.CourtDocumentQueryView.COURT_DOCU
 import static uk.gov.moj.cpp.progression.query.CourtDocumentQueryView.COURT_DOCUMENT_SEARCH_NAME;
 import static uk.gov.moj.cpp.progression.query.CourtDocumentQueryView.DEFENDANT_ID_PARAMETER;
 import static uk.gov.moj.cpp.progression.query.CourtDocumentQueryView.DEFENDANT_ID_SEARCH_PARAM;
+import static uk.gov.moj.cpp.progression.query.CourtDocumentQueryView.DOCUMENT_TYPE_ID_SEARCH_PARAM;
 import static uk.gov.moj.cpp.progression.query.CourtDocumentQueryView.HEARING_ID_PARAMETER;
 import static uk.gov.moj.cpp.progression.query.CourtDocumentQueryView.ID_PARAMETER;
 import static uk.gov.moj.cpp.progression.query.CourtDocumentQueryView.PROSECUTION_NOTIFICATION_STATUS;
@@ -51,6 +54,7 @@ import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
 import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.ProsecutionCaseIdentifier;
+import uk.gov.justice.services.adapter.rest.exception.BadRequestException;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
 import uk.gov.justice.services.common.converter.ObjectToJsonObjectConverter;
 import uk.gov.justice.services.common.converter.StringToJsonObjectConverter;
@@ -1024,6 +1028,123 @@ public class CourtDocumentQueryViewTest {
     @Test
     public void shouldNotFindDocumentsForProsecutionByDefendantIdPermitted() throws IOException {
         shouldFindDocumentsForProsecution(false, true, null, UUID.randomUUID(), null, "group1", false, false);
+    }
+
+    @Test
+    public void shouldUseDocumentTypeFilteredQueryWhenDocumentTypeIdIsGivenWithCaseId() throws IOException {
+        final UUID caseId = randomUUID();
+        final CourtDocument requestedType = courtDocument(randomUUID(), DOCUMENT_TYPE_ID_2, null);
+        final CourtDocumentEntity requestedTypeEntity = courtDocumentEntity(requestedType.getCourtDocumentId(), requestedType);
+        when(courtDocumentRepository.findByProsecutionCaseIdsAndDocumentTypeIds(singletonList(caseId), singletonList(DOCUMENT_TYPE_ID_2.toString())))
+                .thenReturn(singletonList(requestedTypeEntity));
+
+        final CourtDocumentsSearchResult result = searchWithDocumentTypeIds(
+                createObjectBuilder().add(CASE_ID_SEARCH_PARAM, caseId.toString()), DOCUMENT_TYPE_ID_2.toString());
+
+        assertThat(result.getDocumentIndices().size(), is(1));
+        assertThat(result.getDocumentIndices().get(0).getDocument().getDocumentTypeId(), is(DOCUMENT_TYPE_ID_2));
+        verify(courtDocumentRepository, never()).findByProsecutionCaseIds(anyList());
+    }
+
+    @Test
+    public void shouldPassEveryRequestedDocumentTypeIdTrimmedAndDeduplicatedToTheQuery() throws IOException {
+        final UUID caseId = randomUUID();
+        final CourtDocument type1 = courtDocument(randomUUID(), DOCUMENT_TYPE_ID_1, null);
+        final CourtDocument type2 = courtDocument(randomUUID(), DOCUMENT_TYPE_ID_2, null);
+        final CourtDocumentEntity type1Entity = courtDocumentEntity(type1.getCourtDocumentId(), type1);
+        final CourtDocumentEntity type2Entity = courtDocumentEntity(type2.getCourtDocumentId(), type2);
+        when(courtDocumentRepository.findByProsecutionCaseIdsAndDocumentTypeIds(singletonList(caseId),
+                asList(DOCUMENT_TYPE_ID_1.toString(), DOCUMENT_TYPE_ID_2.toString())))
+                .thenReturn(asList(type1Entity, type2Entity));
+
+        final CourtDocumentsSearchResult result = searchWithDocumentTypeIds(
+                createObjectBuilder().add(CASE_ID_SEARCH_PARAM, caseId.toString()),
+                " " + DOCUMENT_TYPE_ID_1 + " , " + DOCUMENT_TYPE_ID_2 + ",," + DOCUMENT_TYPE_ID_1.toString().toUpperCase());
+
+        assertThat(result.getDocumentIndices().size(), is(2));
+    }
+
+    @Test
+    public void shouldKeepUnfilteredQueryWhenDocumentTypeIdIsAbsentOrBlank() throws IOException {
+        final UUID caseId = randomUUID();
+        final CourtDocument type1 = courtDocument(randomUUID(), DOCUMENT_TYPE_ID_1, null);
+        final CourtDocument type2 = courtDocument(randomUUID(), DOCUMENT_TYPE_ID_2, null);
+        final CourtDocumentEntity type1Entity = courtDocumentEntity(type1.getCourtDocumentId(), type1);
+        final CourtDocumentEntity type2Entity = courtDocumentEntity(type2.getCourtDocumentId(), type2);
+        when(courtDocumentRepository.findByProsecutionCaseIds(singletonList(caseId)))
+                .thenReturn(asList(type1Entity, type2Entity));
+
+        final CourtDocumentsSearchResult result = searchWithDocumentTypeIds(
+                createObjectBuilder().add(CASE_ID_SEARCH_PARAM, caseId.toString()), " ");
+
+        assertThat(result.getDocumentIndices().size(), is(2));
+        verify(courtDocumentRepository, never()).findByProsecutionCaseIdsAndDocumentTypeIds(anyList(), anyList());
+    }
+
+    @Test
+    public void shouldFilterDocumentTypesInMemoryForDefendantIdSearch() throws IOException {
+        final UUID defendantId = randomUUID();
+        final CourtDocument requestedType = courtDocument(randomUUID(), DOCUMENT_TYPE_ID_2, null);
+        final CourtDocument otherType = courtDocument(randomUUID(), DOCUMENT_TYPE_ID_1, null);
+        final CourtDocumentEntity requestedTypeEntity = courtDocumentEntity(requestedType.getCourtDocumentId(), requestedType);
+        final CourtDocumentEntity otherTypeEntity = courtDocumentEntity(otherType.getCourtDocumentId(), otherType);
+        when(courtDocumentRepository.findByDefendantId(defendantId))
+                .thenReturn(asList(otherTypeEntity,
+                        requestedTypeEntity));
+
+        final CourtDocumentsSearchResult result = searchWithDocumentTypeIds(
+                createObjectBuilder().add(DEFENDANT_ID_SEARCH_PARAM, defendantId.toString()), DOCUMENT_TYPE_ID_2.toString());
+
+        assertThat(result.getDocumentIndices().size(), is(1));
+        assertThat(result.getDocumentIndices().get(0).getDocument().getCourtDocumentId(), is(requestedType.getCourtDocumentId()));
+    }
+
+    @Test
+    public void shouldNeverReturnAnotherTypeEvenIfTheDatabaseReturnsIt() throws IOException {
+        final UUID caseId = randomUUID();
+        final CourtDocument requestedType = courtDocument(randomUUID(), DOCUMENT_TYPE_ID_2, null);
+        final CourtDocument otherType = courtDocument(randomUUID(), DOCUMENT_TYPE_ID_1, null);
+        final CourtDocumentEntity requestedTypeEntity = courtDocumentEntity(requestedType.getCourtDocumentId(), requestedType);
+        final CourtDocumentEntity otherTypeEntity = courtDocumentEntity(otherType.getCourtDocumentId(), otherType);
+        when(courtDocumentRepository.findByProsecutionCaseIdsAndDocumentTypeIds(singletonList(caseId), singletonList(DOCUMENT_TYPE_ID_2.toString())))
+                .thenReturn(asList(otherTypeEntity,
+                        requestedTypeEntity));
+
+        final CourtDocumentsSearchResult result = searchWithDocumentTypeIds(
+                createObjectBuilder().add(CASE_ID_SEARCH_PARAM, caseId.toString()), DOCUMENT_TYPE_ID_2.toString());
+
+        assertThat(result.getDocumentIndices().size(), is(1));
+        assertThat(result.getDocumentIndices().get(0).getDocument().getDocumentTypeId(), is(DOCUMENT_TYPE_ID_2));
+    }
+
+    @Test
+    public void shouldRejectDocumentTypeIdThatIsNotAUuid() {
+        final JsonEnvelope request = JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(randomUUID()).withName(COURT_DOCUMENTS_SEARCH_NAME)
+                        .withUserId(randomUUID().toString()).build(),
+                createObjectBuilder().add(CASE_ID_SEARCH_PARAM, randomUUID().toString())
+                        .add(DOCUMENT_TYPE_ID_SEARCH_PARAM, "IDPC").build());
+        when(requester.requestAsAdmin(any(JsonEnvelope.class), any())).thenAnswer(invocation -> envelopeFrom(
+                ((JsonEnvelope) invocation.getArguments()[0]).metadata(),
+                createObjectBuilder().add("groups", createArrayBuilder()).build()));
+
+        assertThrows(BadRequestException.class, () -> target.searchCourtDocuments(request));
+        verify(courtDocumentRepository, never()).findByProsecutionCaseIds(anyList());
+        verify(courtDocumentRepository, never()).findByProsecutionCaseIdsAndDocumentTypeIds(anyList(), anyList());
+    }
+
+    private CourtDocumentsSearchResult searchWithDocumentTypeIds(final JsonObjectBuilder searchParameters, final String documentTypeIds) throws IOException {
+        final JsonEnvelope request = JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(randomUUID()).withName(COURT_DOCUMENTS_SEARCH_NAME)
+                        .withUserId(randomUUID().toString()).build(),
+                searchParameters.add(DOCUMENT_TYPE_ID_SEARCH_PARAM, documentTypeIds).build());
+        mockReferenceData(request, createArrayBuilder().add(createObjectBuilder().add("groupName", "Court Clerks")).build());
+        when(courtDocumentTransform.transform(any(), any())).thenAnswer(invocation -> CourtDocumentIndex.courtDocumentIndex()
+                .withDocument((CourtDocument) invocation.getArguments()[0])
+                .withDefendantIds(new ArrayList<>()));
+
+        final JsonEnvelope response = target.searchCourtDocuments(request);
+        return jsonObjectToObjectConverter.convert(response.payloadAsJsonObject(), CourtDocumentsSearchResult.class);
     }
 
     private void addId(List<UUID> caseId, UUID defendantId, List<UUID> applicationId, Map<UUID, CourtDocumentIndex.Builder> id2ExpectedCourtDocumentIndex,
