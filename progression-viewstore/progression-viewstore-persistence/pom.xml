@@ -4,7 +4,7 @@
     <parent>
         <groupId>uk.gov.moj.cpp.progression</groupId>
         <artifactId>progression-viewstore</artifactId>
-        <version>25.104.2-M1-CADB-J25-SNAPSHOT</version>
+        <version>25.104.8-M1-CADB-J25-SNAPSHOT</version>
     </parent>
 
 	<artifactId>progression-viewstore-persistence</artifactId>
@@ -15,7 +15,6 @@
 		<dependency>
 			<groupId>org.hibernate.orm</groupId>
 			<artifactId>hibernate-core</artifactId>
-			<version>6.6.1.Final</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>

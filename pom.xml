@@ -5,13 +5,13 @@
     <parent>
         <groupId>uk.gov.moj.cpp.common</groupId>
         <artifactId>service-parent-pom</artifactId>
-        <version>25.104.2</version>
+        <version>25.104.8</version>
     </parent>
 
 
     <groupId>uk.gov.moj.cpp.progression</groupId>
     <artifactId>progression-parent</artifactId>
-    <version>25.104.2-M1-CADB-J25-SNAPSHOT</version>
+    <version>25.104.8-M1-CADB-J25-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Progression services application</name>
