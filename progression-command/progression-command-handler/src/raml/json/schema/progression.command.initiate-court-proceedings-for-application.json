@@ -16,6 +16,10 @@
       "description": "The details of a new court hearing that are required to be listed",
       "$ref": "http://justice.gov.uk/core/courts/courtHearingRequest.json#"
     },
+    "bookingTypeDetails": {
+      "description": "CVP joining details for the hearing in courtHearing",
+      "$ref": "http://moj.gov.uk/cpp/progression/common/booking-type-details.json#"
+    },
     "summonsApprovalRequired": {
       "description": "Indicates that the summons approval process is required to be initiated",
       "type": "boolean"

@@ -1463,9 +1463,10 @@ public class HearingConfirmedEventProcessorTest {
         doNothing().when(progressionService).prepareSummonsData(any(JsonEnvelope.class), any(ConfirmedHearing.class));
         when(enveloperFunction.apply(any(JsonObject.class))).thenReturn(finalEnvelope);
         when(applicationParameters.getNotifyHearingTemplateId()).thenReturn(("e4648583-eb0f-438e-aab5-5eff29f3f7b4"));
+        final UUID confirmedHearingId = randomUUID();
         when(progressionService.transformConfirmedHearing(any(), any(), any(), any())).thenReturn(
                 Hearing.hearing()
-                        .withId(randomUUID())
+                        .withId(confirmedHearingId)
                         .withHearingDays(singletonList(HearingDay.hearingDay().withSittingDay(new UtcClock().now()).build()))
                         .withProsecutionCases(singletonList(ProsecutionCase.prosecutionCase()
                                 .withId(caseId)
@@ -1514,6 +1515,7 @@ public class HearingConfirmedEventProcessorTest {
                 .getJsonArray("offences").getJsonObject(0);
 
         assertThat(restoredOffence.getJsonObject("civilOffence").getBoolean("isExParte"), is(true));
+        assertThat(notificationCommandPayload.getString("hearingId"), is(confirmedHearingId.toString()));
     }
 
     @Test

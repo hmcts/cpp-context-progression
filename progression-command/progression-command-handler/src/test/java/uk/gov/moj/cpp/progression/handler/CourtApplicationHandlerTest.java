@@ -406,6 +406,7 @@ public class CourtApplicationHandlerTest {
 
     @Test
     public void shouldSendAutoNotificationForApplicationCommand() throws Exception {
+        final UUID hearingId = randomUUID();
         final SendNotificationForAutoApplication sendNotificationForAutoApplication =
                 sendNotificationForAutoApplication()
                         .withCourtApplication(courtApplication()
@@ -425,6 +426,7 @@ public class CourtApplicationHandlerTest {
                         .withCourtCentre(CourtCentre.courtCentre().withCode("COURTCENTER").build())
                         .withJurisdictionType(JurisdictionType.CROWN)
                         .withHearingStartDateTime("2020-06-26T07:51Z")
+                        .withHearingId(hearingId)
                         .build();
 
         applicationAggregate.apply(new CourtApplicationProceedingsInitiated.Builder()
@@ -475,7 +477,8 @@ public class CourtApplicationHandlerTest {
                                 withJsonPath("$.courtApplication", notNullValue()),
                                 withJsonPath("$.jurisdictionType", notNullValue()),
                                 withJsonPath("$.hearingStartDateTime", notNullValue()),
-                                withJsonPath("$.courtCentre", notNullValue()))
+                                withJsonPath("$.courtCentre", notNullValue()),
+                                withJsonPath("$.hearingId", is(hearingId.toString())))
                         )
                 )));
     }
@@ -603,7 +606,9 @@ public class CourtApplicationHandlerTest {
                                         .withCaseStatus("ACTIVE")
                                         .build()))
                                 .build())
-                        .withCourtHearing(CourtHearingRequest.courtHearingRequest().build())
+                        .withCourtHearing(CourtHearingRequest.courtHearingRequest().withBookingType("TELCVP").build())
+                        .withBookingTypeDetails(uk.gov.moj.cpp.progression.common.BookingTypeDetails.bookingTypeDetails()
+                                .withTelephoneNumber("00000 000000").withPin("000000").build())
                         .build();
 
         final Metadata metadata = Envelope
@@ -638,6 +643,10 @@ public class CourtApplicationHandlerTest {
                                 withJsonPath("$.isSJP", is(false)))
                         ).isJson(not(
                                 withJsonPath("$.courtApplication.courtApplicationCases", nullValue()))
+                        ).isJson(allOf(
+                                withJsonPath("$.courtHearing.bookingType", is("TELCVP")),
+                                withJsonPath("$.bookingTypeDetails.telephoneNumber", is("00000 000000")),
+                                withJsonPath("$.bookingTypeDetails.pin", is("000000")))
                         )
                 )));
     }

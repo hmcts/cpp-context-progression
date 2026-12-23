@@ -78,7 +78,8 @@ import uk.gov.justice.core.courts.ProsecutionCaseIdentifier;
 import uk.gov.justice.core.courts.PublicProgressionCourtApplicationSummonsApproved;
 import uk.gov.justice.core.courts.PublicProgressionCourtApplicationSummonsRejected;
 import uk.gov.justice.core.courts.RemoveDefendantCustodialEstablishmentRequested;
-import uk.gov.justice.core.courts.SendNotificationForApplication;
+import uk.gov.justice.core.courts.SendNotificationForApplicationInitiated;
+import uk.gov.moj.cpp.progression.service.dto.CvpBooking;
 import uk.gov.justice.core.courts.SummonsTemplateType;
 import uk.gov.justice.core.courts.SummonsType;
 import uk.gov.justice.hearing.courts.Initiate;
@@ -867,7 +868,8 @@ public class CourtApplicationProcessor {
 
     @Handles("progression.event.send-notification-for-application-initiated")
     public void sendNotificationForApplication(final JsonEnvelope jsonEnvelope) {
-        final SendNotificationForApplication sendNotificationForApplication = jsonObjectToObjectConverter.convert(jsonEnvelope.payloadAsJsonObject(), SendNotificationForApplication.class);
+        final SendNotificationForApplicationInitiated sendNotificationForApplication = jsonObjectToObjectConverter.convert(
+                jsonEnvelope.payloadAsJsonObject(), SendNotificationForApplicationInitiated.class);
         final CourtApplication courtApplication = sendNotificationForApplication.getCourtApplication();
         if (sendNotificationForApplication.getIsWelshTranslationRequired()) {
             final String applicantNameFromMasterDefendant = nonNull(courtApplication.getApplicant().getMasterDefendant()) && nonNull(courtApplication.getApplicant().getMasterDefendant().getPersonDefendant()) ? courtApplication.getApplicant().getMasterDefendant().getPersonDefendant().getPersonDetails().getLastName() + " " + courtApplication.getApplicant().getMasterDefendant().getPersonDefendant().getPersonDetails().getFirstName() : "";
@@ -883,7 +885,9 @@ public class CourtApplicationProcessor {
         }
         final CourtHearingRequest courtHearingRequest = sendNotificationForApplication.getCourtHearing();
         if (nonNull(courtHearingRequest) && (isNull(courtHearingRequest.getCourtCentre().getRoomId()) || nonNull(courtHearingRequest.getWeekCommencingDate()))) {
-            notificationService.sendNotification(jsonEnvelope, courtApplication, sendNotificationForApplication.getIsWelshTranslationRequired(), courtHearingRequest.getCourtCentre(), courtHearingRequest.getEarliestStartDateTime(), courtHearingRequest.getJurisdictionType(), false);
+            notificationService.sendNotification(jsonEnvelope, courtApplication, sendNotificationForApplication.getIsWelshTranslationRequired(), courtHearingRequest.getCourtCentre(),
+                    courtHearingRequest.getEarliestStartDateTime(), courtHearingRequest.getJurisdictionType(), false,
+                    CvpBooking.of(courtHearingRequest.getBookingType(), sendNotificationForApplication.getBookingTypeDetails()).orElse(null));
         }
     }
 

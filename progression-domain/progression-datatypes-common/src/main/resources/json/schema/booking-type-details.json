@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "http://moj.gov.uk/cpp/progression/common/booking-type-details.json",
+  "description": "CVP joining details: VIDCVP uses joiningLink and pin, TELCVP uses telephoneNumber and pin. Never logged or sent to listing.",
+  "type": "object",
+  "properties": {
+    "joiningLink": {
+      "description": "Video CVP joining link",
+      "type": "string"
+    },
+    "telephoneNumber": {
+      "description": "Telephone CVP dial-in number",
+      "type": "string"
+    },
+    "pin": {
+      "description": "CVP PIN",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

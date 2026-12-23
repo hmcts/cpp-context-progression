@@ -10,6 +10,18 @@
     "courtCentre": {
       "$ref": "http://justice.gov.uk/core/courts/courtCentre.json"
     },
+    "hearingId": {
+      "description": "Id of the hearing the notice is for",
+      "$ref": "http://justice.gov.uk/domain/core/common/definitions.json#/definitions/uuid"
+    },
+    "bookingType": {
+      "description": "Booking type code for hearingId, e.g. VIDCVP or TELCVP",
+      "type": "string"
+    },
+    "bookingTypeDetails": {
+      "description": "CVP joining details for this hearing",
+      "$ref": "http://moj.gov.uk/cpp/progression/common/booking-type-details.json#"
+    },
     "hearingStartDateTime": {
       "type": "string"
     },
