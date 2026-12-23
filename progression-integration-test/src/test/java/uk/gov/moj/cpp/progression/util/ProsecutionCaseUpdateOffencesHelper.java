@@ -4,11 +4,14 @@ import uk.gov.justice.services.integrationtest.utils.jms.JmsMessageConsumerClien
 import uk.gov.moj.cpp.progression.helper.AbstractTestHelper;
 
 import java.time.LocalDate;
+import java.util.Iterator;
 import java.util.Optional;
+import java.util.Set;
 
 import javax.json.JsonObject;
 
 import static java.util.UUID.randomUUID;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,6 +23,17 @@ public class ProsecutionCaseUpdateOffencesHelper extends AbstractTestHelper {
 
     public static final String OFFENCE_CODE = "TFL123";
     private static final String WRITE_MEDIA_TYPE = "application/vnd.progression.update-offences-for-prosecution-case+json";
+    private static final Set<String> OFFENCE_COMMAND_FIELDS = Set.of(
+            "allocationDecision", "aquittalDate", "arrestDate", "bailStatus", "chargeDate", "civilOffence",
+            "committingCourt", "convictingCourt", "convictionDate", "count", "ctlClockStopped", "custodyTimeLimit",
+            "dateHeldInCustodySince", "dateOfInformation", "dvlaOffenceCode", "endDate", "endorsableFlag", "id",
+            "indicatedPlea", "indictmentParticular", "introducedAfterInitialProceedings", "isDiscontinued", "isDisposed",
+            "judicialResults", "laaApplnReference", "laidDate", "lastAdjournDate", "lastAdjournedHearingType",
+            "listingNumber", "maxPenalty", "modeOfTrial", "notifiedPlea", "offenceClass", "offenceCode",
+            "offenceDateCode", "offenceDefinitionId", "offenceFacts", "offenceLegislation", "offenceLegislationWelsh",
+            "offenceTitle", "offenceTitleWelsh", "onlinePleaReceived", "orderIndex", "plea",
+            "previousDaysHeldInCustody", "proceedingsConcluded", "reportingRestrictions", "seedingHearing", "startDate",
+            "statementOfFacts", "verdict", "victims", "wording", "wordingWelsh");
     private static final String TEMPLATE_UPDATE_OFFENCES_PAYLOAD = "progression.update-offences-for-prosecution-case.json";
     private static final String TEMPLATE_UPDATE_SINGLE_DEFENDANT_OFFENCES_PAYLOAD = "progression.update-defendant-offences.json";
     private static final String TEMPLATE_UPDATE_OFFENCE_PLEA_PAYLOAD = "progression.update-hearing-offence-plea.json";
@@ -45,6 +59,21 @@ public class ProsecutionCaseUpdateOffencesHelper extends AbstractTestHelper {
 
     public void updateOffenceOfSingleDefendant() {
         updateOffenceOfSingleDefendant(this.offenceId, OFFENCE_CODE);
+    }
+
+    public void updateOnlyIndictmentParticulars(final JSONObject currentOffence, final String indictmentParticular) throws JSONException {
+        final JSONObject offence = copyAllowedOffenceFields(currentOffence);
+        offence.put("indictmentParticular", indictmentParticular);
+
+        final JSONObject defendantCaseOffences = new JSONObject();
+        defendantCaseOffences.put("defendantId", defendantId);
+        defendantCaseOffences.put("prosecutionCaseId", caseId);
+        defendantCaseOffences.put("offences", new JSONArray().put(offence));
+
+        final JSONObject requestPayload = new JSONObject();
+        requestPayload.put("defendantCaseOffences", defendantCaseOffences);
+        request = requestPayload.toString();
+        makePostCall(getWriteUrl("/prosecutioncases/" + caseId + "/defendants/" + defendantId), WRITE_MEDIA_TYPE, request);
     }
 
     public void updateOffences(final String offenceId, final String offenceCode) throws JSONException {
@@ -119,5 +148,17 @@ public class ProsecutionCaseUpdateOffencesHelper extends AbstractTestHelper {
     public void verifyInMessagingQueueForOffencesUpdated(final JmsMessageConsumerClient publicEventsConsumerForOffencesUpdated) {
         final Optional<JsonObject> message = retrieveMessageBody(publicEventsConsumerForOffencesUpdated);
         assertTrue(message.isPresent());
+    }
+
+    private JSONObject copyAllowedOffenceFields(final JSONObject currentOffence) throws JSONException {
+        final JSONObject offence = new JSONObject();
+        final Iterator<String> keys = currentOffence.keys();
+        while (keys.hasNext()) {
+            final String key = keys.next();
+            if (OFFENCE_COMMAND_FIELDS.contains(key) && !currentOffence.isNull(key)) {
+                offence.put(key, currentOffence.get(key));
+            }
+        }
+        return offence;
     }
 }

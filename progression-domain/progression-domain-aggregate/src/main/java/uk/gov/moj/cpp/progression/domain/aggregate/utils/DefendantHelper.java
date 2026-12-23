@@ -389,6 +389,7 @@ public class DefendantHelper {
     private static boolean isOffenceForDefendantChanged(final Offence commandOffenceForDefendant, final Offence previousOffenceForDefendant) {
         return !(new EqualsBuilder().append(commandOffenceForDefendant.getOffenceCode(), previousOffenceForDefendant.getOffenceCode())
                 .append(commandOffenceForDefendant.getWording(), previousOffenceForDefendant.getWording())
+                .append(commandOffenceForDefendant.getIndictmentParticular(), previousOffenceForDefendant.getIndictmentParticular())
                 .append(commandOffenceForDefendant.getStartDate(), previousOffenceForDefendant.getStartDate())
                 .append(commandOffenceForDefendant.getOffenceTitle(), previousOffenceForDefendant.getOffenceTitle())
                 .append(commandOffenceForDefendant.getCount(), previousOffenceForDefendant.getCount())
