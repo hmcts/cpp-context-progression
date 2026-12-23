@@ -46,9 +46,9 @@ import uk.gov.moj.cpp.progression.AbstractIT;
 import java.util.List;
 import java.util.Optional;
 
-import javax.json.JsonArray;
-import javax.json.JsonObject;
-import javax.json.JsonString;
+import jakarta.json.JsonArray;
+import jakarta.json.JsonObject;
+import jakarta.json.JsonString;
 
 import com.jayway.jsonpath.ReadContext;
 import io.restassured.path.json.JsonPath;

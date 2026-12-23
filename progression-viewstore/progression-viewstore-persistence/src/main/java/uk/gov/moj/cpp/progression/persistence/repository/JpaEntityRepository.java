@@ -3,15 +3,15 @@ package uk.gov.moj.cpp.progression.persistence.repository;
 import java.util.List;
 import java.util.Optional;
 
-import javax.persistence.EntityManager;
-import javax.persistence.PersistenceContext;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 /**
  * Replaces DeltaSpike Data's {@code EntityRepository} for the Java 25 stack.
  *
  * DeltaSpike is not merely unmanaged on service-parent-pom 25.104.2 - it cannot work at all, because
  * its own {@code @Query} annotation is compiled against {@code javax.persistence.LockModeType}, which
- * does not exist on a javax classpath. Every repository therefore becomes a concrete
+ * does not exist on a Jakarta classpath. Every repository therefore becomes a concrete
  * {@code @ApplicationScoped} class extending this base.
  *
  * The built-ins below reproduce DeltaSpike's contracts rather than the naive JPA equivalents, because

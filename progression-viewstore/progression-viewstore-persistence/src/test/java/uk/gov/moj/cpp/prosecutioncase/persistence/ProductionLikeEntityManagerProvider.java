@@ -5,9 +5,9 @@ import static java.util.Map.of;
 import java.lang.reflect.Field;
 import java.util.Map;
 
-import javax.persistence.EntityManager;
-import javax.persistence.EntityManagerFactory;
-import javax.persistence.Persistence;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.Persistence;
 
 /**
  * An H2-backed EntityManager configured the way the deployed persistence unit is, specifically with

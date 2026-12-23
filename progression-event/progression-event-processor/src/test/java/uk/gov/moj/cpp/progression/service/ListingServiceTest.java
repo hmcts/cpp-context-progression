@@ -50,15 +50,15 @@ import uk.gov.moj.cpp.progression.listing.domain.ListedCase;
 import uk.gov.moj.cpp.progression.listing.domain.Offence;
 import uk.gov.moj.cpp.progression.service.dto.HearingList;
 
-import javax.json.Json;
-import javax.json.JsonObject;
+import jakarta.json.Json;
+import jakarta.json.JsonObject;
 import java.io.IOException;
 import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-import javax.json.JsonObject;
+import jakarta.json.JsonObject;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

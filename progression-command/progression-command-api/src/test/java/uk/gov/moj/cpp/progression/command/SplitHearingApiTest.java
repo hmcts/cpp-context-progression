@@ -1,8 +1,8 @@
 package uk.gov.moj.cpp.progression.command;
 
 import static java.util.UUID.randomUUID;
-import static javax.json.Json.createArrayBuilder;
-import static javax.json.Json.createObjectBuilder;
+import static jakarta.json.Json.createArrayBuilder;
+import static jakarta.json.Json.createObjectBuilder;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -23,10 +23,10 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 
 import java.util.UUID;
 
-import javax.json.JsonArray;
-import javax.json.JsonArrayBuilder;
-import javax.json.JsonObject;
-import javax.ws.rs.NotFoundException;
+import jakarta.json.JsonArray;
+import jakarta.json.JsonArrayBuilder;
+import jakarta.json.JsonObject;
+import jakarta.ws.rs.NotFoundException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -88,11 +88,11 @@ class SplitHearingApiTest {
         for (final JsonObject prosecutionCase : cases) {
             built.add(prosecutionCase);
         }
-        final javax.json.JsonObjectBuilder hearing = createObjectBuilder()
+        final jakarta.json.JsonObjectBuilder hearing = createObjectBuilder()
                 .add("id", HEARING_ID.toString())
                 .add("prosecutionCases", built);
         // hearingListingStatus is a sibling of hearing in the query response, not a field on it.
-        final javax.json.JsonObjectBuilder response = createObjectBuilder().add("hearing", hearing);
+        final jakarta.json.JsonObjectBuilder response = createObjectBuilder().add("hearing", hearing);
         if (hearingStatus != null) {
             response.add("hearingListingStatus", hearingStatus);
         }

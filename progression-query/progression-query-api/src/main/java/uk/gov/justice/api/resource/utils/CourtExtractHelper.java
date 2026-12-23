@@ -21,7 +21,7 @@ import uk.gov.moj.cpp.progression.listing.domain.JurisdictionType;
 import uk.gov.moj.cpp.progression.listing.domain.SeedingHearing;
 import uk.gov.moj.cpp.progression.query.view.UserGroupsDetails;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;

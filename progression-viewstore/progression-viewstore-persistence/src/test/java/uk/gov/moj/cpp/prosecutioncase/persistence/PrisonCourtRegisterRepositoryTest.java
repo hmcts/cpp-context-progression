@@ -14,7 +14,7 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.repository.PrisonCourtRegister
 import java.time.LocalDate;
 import java.util.UUID;
 
-import javax.persistence.NoResultException;
+import jakarta.persistence.NoResultException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
