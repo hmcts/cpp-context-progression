@@ -447,19 +447,38 @@ public class CourtDocumentQueryView {
         }
 
         final CourtDocument courtDocument = jsonObjectToObjectConverter.convert(jsonFromString(courtDocumentEntity.getPayload()), CourtDocument.class);
-        return POSTAL_NOTIFICATION.equalsIgnoreCase(courtDocument.getName()) && isAddressConfidential(courtDocumentEntity);
+        if (POSTAL_NOTIFICATION.equalsIgnoreCase(courtDocument.getName())) {
+            // Notices stored before CHD-3431 are recognised by their fixed name and the application index
+            return documentMetadata(courtDocumentEntity)
+                    .map(courtDocumentMetadata -> isAddressConfidential(courtDocumentMetadata, applicationIdFromIndex(courtDocumentEntity)))
+                    .orElse(false);
+        }
+
+        // Application hearing notices stored with their role and channel (CHD-3431), whatever their title,
+        // in application material or in a linked case's Electronic Notifications
+        return documentMetadata(courtDocumentEntity)
+                .filter(courtDocumentMetadata -> nonNull(courtDocumentMetadata.getApplicationNotice()))
+                .map(courtDocumentMetadata -> isAddressConfidential(courtDocumentMetadata, ofNullable(courtDocumentMetadata.getApplicationNotice().getApplicationId())))
+                .orElse(false);
     }
 
-    private boolean isAddressConfidential(final CourtDocumentEntity courtDocumentEntity) {
-        final Optional<UUID> applicationId = courtDocumentEntity.getIndices().stream()
+    private Optional<CourtDocumentMetadata> documentMetadata(final CourtDocumentEntity courtDocumentEntity) {
+        return ofNullable(courtDocumentEntity.getDocumentMetadata())
+                .map(stringToJsonObjectConverter::convert)
+                .map(metadataJson -> jsonObjectToObjectConverter.convert(metadataJson, CourtDocumentMetadata.class));
+    }
+
+    private static Optional<UUID> applicationIdFromIndex(final CourtDocumentEntity courtDocumentEntity) {
+        return courtDocumentEntity.getIndices().stream()
                 .map(CourtDocumentIndexEntity::getApplicationId)
                 .filter(Objects::nonNull)
                 .findFirst();
+    }
 
-        if (isNull(courtDocumentEntity.getDocumentMetadata()) || applicationId.isEmpty()) {
+    private boolean isAddressConfidential(final CourtDocumentMetadata courtDocumentMetadata, final Optional<UUID> applicationId) {
+        if (applicationId.isEmpty()) {
             return false;
         }
-        final CourtDocumentMetadata courtDocumentMetadata = jsonObjectToObjectConverter.convert(stringToJsonObjectConverter.convert(courtDocumentEntity.getDocumentMetadata()), CourtDocumentMetadata.class);
 
         final PostalAddressee postalAddressee = courtDocumentMetadata.getPostalAddressee();
         if (isNull(postalAddressee) || isNull(postalAddressee.getCourtApplicationPartyId()) || !PERSON.equals(postalAddressee.getCourtApplicationPartyType())) {

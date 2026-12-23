@@ -1,13 +1,12 @@
 package uk.gov.moj.cpp.progression.service;
 
+import static java.util.Collections.singletonList;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import static java.util.Optional.of;
 import static java.util.Optional.ofNullable;
 import static java.util.UUID.randomUUID;
-import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
-import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.apache.commons.collections.CollectionUtils.isNotEmpty;
 import static uk.gov.justice.core.courts.AddMaterialV2.addMaterialV2;
 import static uk.gov.justice.core.courts.DefendantSubject.defendantSubject;
@@ -15,6 +14,9 @@ import static uk.gov.justice.core.courts.EventNotification.eventNotification;
 import static uk.gov.justice.core.courts.ProsecutionCaseSubject.prosecutionCaseSubject;
 import static uk.gov.justice.core.courts.SummonsTemplateType.NOT_APPLICABLE;
 import static uk.gov.justice.services.core.annotation.Component.EVENT_PROCESSOR;
+import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
+import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
+import static uk.gov.moj.cpp.progression.common.CourtDocumentMetadata.courtDocumentMetadata;
 import static uk.gov.moj.cpp.progression.processor.summons.SummonsPayloadUtil.getCourtTime;
 
 import uk.gov.justice.core.courts.AddMaterialV2;
@@ -51,13 +53,16 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.core.sender.Sender;
 import uk.gov.justice.services.fileservice.api.FileServiceException;
 import uk.gov.justice.services.messaging.JsonEnvelope;
-import uk.gov.moj.cpp.progression.material.client.MaterialUrlGenerator;
+import uk.gov.moj.cpp.progression.common.ApplicationNotice;
+import uk.gov.moj.cpp.progression.common.ApplicationNoticeChannel;
+import uk.gov.moj.cpp.progression.common.ApplicationNoticeRole;
 import uk.gov.moj.cpp.progression.common.CourtApplicationPartyType;
 import uk.gov.moj.cpp.progression.common.CourtDocumentMetadata;
 import uk.gov.moj.cpp.progression.domain.PostalAddress;
 import uk.gov.moj.cpp.progression.domain.PostalAddressee;
 import uk.gov.moj.cpp.progression.domain.PostalNotification;
 import uk.gov.moj.cpp.progression.domain.event.email.PartyType;
+import uk.gov.moj.cpp.progression.material.client.MaterialUrlGenerator;
 import uk.gov.moj.cpp.progression.nows.InvalidNotificationException;
 import uk.gov.moj.cpp.progression.nows.Notification;
 import uk.gov.moj.cpp.progression.service.dto.InformantNotificationTracker;
@@ -72,7 +77,6 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,7 +91,6 @@ import javax.json.JsonArray;
 import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
-import javax.json.JsonValue;
 
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -530,7 +533,7 @@ public class NotificationService {
         requireNonNull(cpsNotification);
         cpsNotification.getCaseVO().ifPresent(caseVO ->
                 sendEmail(event, randomUUID(), caseVO.getCaseId(), null, null,
-                        Collections.singletonList(buildEmailChannel(cpsNotification)))
+                        singletonList(buildEmailChannel(cpsNotification)))
         );
     }
 
@@ -596,7 +599,7 @@ public class NotificationService {
 
         thirdParties.forEach(courtApplicationParty -> {
             checkAndUpdateInformantNotifications(informantNotificationTracker, courtApplicationParty);
-            sendNotification(event, UUID.randomUUID(), courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, "YES", isAmended, issueDate);
+            sendNotification(event, UUID.randomUUID(), courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, "YES", isAmended, issueDate, ApplicationNoticeRole.THIRD_PARTY);
         });
     }
 
@@ -610,7 +613,7 @@ public class NotificationService {
                 return;
             }
             final Optional<AssociatedDefenceOrganisation> associatedDefenceOrganisation = getAssociatedDefenceOrganisation(event, courtApplicationParty.getMasterDefendant());
-            sendNotification(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, courtApplicationParty, associatedDefenceOrganisation, isAmended, issueDate);
+            sendNotification(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, courtApplicationParty, associatedDefenceOrganisation, isAmended, issueDate, ApplicationNoticeRole.RESPONDENT);
 
         });
     }
@@ -619,7 +622,7 @@ public class NotificationService {
         final CourtApplicationParty courtApplicationParty = courtApplication.getApplicant();
         checkAndUpdateInformantNotifications(informantNotificationTracker, courtApplicationParty);
         final Optional<AssociatedDefenceOrganisation> associatedDefenceOrganisation = getAssociatedDefenceOrganisation(event, courtApplicationParty.getMasterDefendant());
-        sendNotification(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, courtApplicationParty, associatedDefenceOrganisation, isAmended, issueDate);
+        sendNotification(event, courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, jurisdictionType, courtApplicationParty, associatedDefenceOrganisation, isAmended, issueDate, ApplicationNoticeRole.APPLICANT);
     }
 
     private static boolean isDefendant(final MasterDefendant masterDefendant) {
@@ -686,28 +689,32 @@ public class NotificationService {
         final UUID informantAuthorityId = courtApplication.getCourtApplicationCases().get(0).getProsecutionCaseIdentifier().getProsecutionAuthorityId();
         final ProsecutingAuthority prosecutingAuthority = courtApplicationService.getProsecutingAuthority(informantAuthorityId, event);
         final PostalNotificationDetails postalNotificationDetails = buildPostalNotificationDetails(courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, null, jurisdictionType, isAmended, issueDate);
+        postalNotificationDetails.setNoticeRole(ApplicationNoticeRole.PROSECUTOR);
         sendNotificationToProsecutor(event, prosecutingAuthority, postalNotificationDetails);
     }
 
-    private void sendNotification(JsonEnvelope event, CourtApplication courtApplication, Boolean isWelshTranslationRequired, CourtCentre courtCentre, String hearingDate, String hearingTime, JurisdictionType jurisdictionType, CourtApplicationParty courtApplicationParty, Optional<AssociatedDefenceOrganisation> associatedDefenceOrganisation, Boolean isAmended, LocalDate issueDate) {
+    @SuppressWarnings({"squid:S00107"})
+    private void sendNotification(JsonEnvelope event, CourtApplication courtApplication, Boolean isWelshTranslationRequired, CourtCentre courtCentre, String hearingDate, String hearingTime, JurisdictionType jurisdictionType, CourtApplicationParty courtApplicationParty, Optional<AssociatedDefenceOrganisation> associatedDefenceOrganisation, Boolean isAmended, LocalDate issueDate, final ApplicationNoticeRole noticeRole) {
         final PostalNotificationDetails postalNotificationDetails = buildPostalNotificationDetails(courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, isAmended, issueDate);
+        postalNotificationDetails.setNoticeRole(noticeRole);
         if (isAssociatedDefenceOrganisationEmailOrAddress(associatedDefenceOrganisation)) {
             final Optional<Address> addressOptional = associatedDefenceOrganisation.filter(defenceOrganisation -> nonNull(defenceOrganisation.getAddress())).map(defenceOrganisation -> toAddress(defenceOrganisation.getAddress()));
             final Optional<String> emailAddressOptional = associatedDefenceOrganisation.filter(defenceOrganisation -> nonNull(defenceOrganisation.getEmail())).map(AssociatedDefenceOrganisation::getEmail);
             sendNotification(event, UUID.randomUUID(), postalNotificationDetails, EMPTY, emailAddressOptional, addressOptional);
         } else {
-            sendNotification(event, UUID.randomUUID(), courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, EMPTY, isAmended, issueDate);
+            sendNotification(event, UUID.randomUUID(), courtApplication, isWelshTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, EMPTY, isAmended, issueDate, noticeRole);
         }
     }
 
     private void sendNotification(final JsonEnvelope event, final UUID notificationId, final CourtApplication courtApplication, final Boolean isWelTranslationRequired, final CourtCentre courtCentre,
                                   final String hearingDate, final String hearingTime, final CourtApplicationParty courtApplicationParty, JurisdictionType jurisdictionType, final String thirdParty,
-                                  final Boolean isAmended, final LocalDate issueDate) {
+                                  final Boolean isAmended, final LocalDate issueDate, final ApplicationNoticeRole noticeRole) {
 
         final Optional<Address> addressOptional = getApplicantAddress(courtApplicationParty);
         final Optional<String> emailAddressOptional = getCourtApplicationPartyEmailAddress(courtApplicationParty, event);
 
         final PostalNotificationDetails postalNotificationDetails = buildPostalNotificationDetails(courtApplication, isWelTranslationRequired, courtCentre, hearingDate, hearingTime, courtApplicationParty, jurisdictionType, isAmended, issueDate);
+        postalNotificationDetails.setNoticeRole(noticeRole);
         sendNotification(event, notificationId, postalNotificationDetails, thirdParty, emailAddressOptional, addressOptional);
     }
 
@@ -730,44 +737,17 @@ public class NotificationService {
     private void sendNotification(final JsonEnvelope event, final UUID notificationId, final PostalNotificationDetails postalNotificationDetails, final String thirdParty, final Optional<String> emailAddressOptional, final Optional<Address> addressOptional) {
         final PostalNotification postalNotification = postalService.getPostalNotificationForCourtApplicationParty(event, postalNotificationDetails.getHearingDate(), postalNotificationDetails.getHearingTime(), postalNotificationDetails.getCourtApplication().getApplicationReference(), postalNotificationDetails.getCourtApplication().getType().getType(), postalNotificationDetails.getCourtApplication().getType().getTypeWelsh(), postalNotificationDetails.getCourtApplication().getType().getLegislation(), postalNotificationDetails.getCourtApplication().getType().getLegislationWelsh(), postalNotificationDetails.getCourtCentre(), postalNotificationDetails.getCourtApplicationParty(), postalNotificationDetails.getJurisdictionType(), postalNotificationDetails.getCourtApplication().getApplicationParticulars(), postalNotificationDetails.getCourtApplication(), thirdParty, postalNotificationDetails.getAmended(), postalNotificationDetails.getWelTranslationRequired(), postalNotificationDetails.getIssueDate());
         final CourtDocumentMetadata courtDocumentMetadata = ofNullable(postalNotification.getAddressee())
-                .map(addressee -> new CourtDocumentMetadata(uk.gov.moj.cpp.progression.common.PostalAddressee.postalAddressee()
+                .map(addressee -> courtDocumentMetadata().withPostalAddressee(uk.gov.moj.cpp.progression.common.PostalAddressee.postalAddressee()
                         .withName(addressee.getName())
                         .withCourtApplicationPartyId(addressee.getCourtApplicationPartyId())
                         .withCourtApplicationPartyType(addressee.getCourtApplicationPartyType())
-                        .build()))
+                        .build()).build())
                 .orElse(null);
         final JsonObject notificationPayload = objectToJsonObjectConverter.convert(postalNotification);
         final UUID materialId = documentGeneratorService.generateDocument(event, notificationPayload, PostalService.POSTAL_NOTIFICATION, sender, null, postalNotificationDetails.getCourtApplication().getId(), false);
         final String materialUrl = materialUrlGenerator.pdfFileStreamUrlFor(materialId);
 
-        if (Boolean.TRUE.equals(postalNotificationDetails.getWelTranslationRequired())) {
-            postalService.sendPostalNotificationAaag(event, postalNotificationDetails.getCourtApplication().getId(), null, materialId, courtDocumentMetadata);
-        } else {
-            emailAddressOptional.ifPresent(emailAddress -> sendEmail(event, notificationId, null, postalNotificationDetails.getCourtApplication().getId(), null, Collections.singletonList(buildEmailChannel(emailAddress, postalNotificationDetails.getCourtApplication().getApplicationReference(), postalNotificationDetails.getCourtApplication().getType().getType(), postalNotificationDetails.getCourtApplication().getType().getLegislation(), postalNotificationDetails.getHearingDate(), postalNotificationDetails.getHearingTime(), ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getName).orElse(EMPTY), ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getAddress).orElse(null), materialUrl))));
-
-            emailAddressOptional.ifPresent(email -> {
-                final CourtDocument courtDocument = postalService.courtDocument(postalNotificationDetails.getCourtApplication().getId(), materialId, event, null);
-                final JsonObject courtDocumentPayload = createObjectBuilder()
-                        .add("courtDocument", objectToJsonObjectConverter.convert(courtDocument))
-                        .add("courtDocumentMetadata",
-                                courtDocumentMetadata != null
-                                        ? objectToJsonObjectConverter.convert(courtDocumentMetadata)
-                                        : JsonValue.NULL)
-                        .build();
-                LOGGER.info("creating court document payload - {}", courtDocumentPayload);
-
-                sender.send(enveloper.withMetadataFrom(event, PostalService.PROGRESSION_COMMAND_CREATE_COURT_DOCUMENT).apply(courtDocumentPayload));
-            });
-
-            addressOptional.ifPresent(address -> {
-                // send postal notification only if email notification was not sent.
-                if (!emailAddressOptional.isPresent()) {
-                    // linkedCaseId null; GPE-15039 Commented temporarily
-                    postalService.sendPostalNotification(event, postalNotificationDetails.getCourtApplication().getId(), postalNotification, null, courtDocumentMetadata);
-                }
-            });
-        }
-
+        storeApplicationNotice(event, notificationId, postalNotificationDetails, notificationPayload, materialId, materialUrl, courtDocumentMetadata, postalNotification, emailAddressOptional, addressOptional);
     }
 
     private void sendNotificationToProsecutor(final JsonEnvelope event,
@@ -815,68 +795,124 @@ public class NotificationService {
                 postalNotificationDetails.getCourtApplication().getId(), false
         );
         final String materialUrl = materialUrlGenerator.pdfFileStreamUrlFor(materialId);
-        final CourtDocumentMetadata courtDocumentMetadata = new CourtDocumentMetadata(uk.gov.moj.cpp.progression.common.PostalAddressee.postalAddressee()
+        final CourtDocumentMetadata courtDocumentMetadata = courtDocumentMetadata().withPostalAddressee(uk.gov.moj.cpp.progression.common.PostalAddressee.postalAddressee()
                 .withName(prosecutingAuthority.getName())
                 .withProsecutionAuthorityId(prosecutingAuthority.getProsecutionAuthorityId())
                 .withCourtApplicationPartyType(CourtApplicationPartyType.PROSECUTING_AUTHORITY)
-                .build());
-        // Handle Welsh translation requirement
+                .build()).build();
+        storeApplicationNotice(event, notificationId, postalNotificationDetails, notificationPayload, materialId, materialUrl, courtDocumentMetadata, postalNotification, emailAddressOptional, addressOptional);
+    }
+
+    /**
+     * CHD-3431: stores the notice titled by the recipient's role and the channel used. Who is
+     * notified, by which channel, and the content are exactly as in the legacy path:
+     * <ul>
+     *     <li>Welsh translation required: stored in application material only, not sent;</li>
+     *     <li>email held: emailed, stored in application material and, with its own PDF, in the
+     *     Electronic Notifications section of each linked case;</li>
+     *     <li>otherwise, address held: posted and stored in application material only.</li>
+     * </ul>
+     */
+    @SuppressWarnings({"squid:S00107"})
+    private void storeApplicationNotice(final JsonEnvelope event, final UUID notificationId,
+                                        final PostalNotificationDetails postalNotificationDetails, final JsonObject notificationPayload,
+                                        final UUID materialId, final String materialUrl,
+                                        final CourtDocumentMetadata addresseeMetadata, final PostalNotification postalNotification,
+                                        final Optional<String> emailAddressOptional, final Optional<Address> addressOptional) {
+
+        final UUID applicationId = postalNotificationDetails.getCourtApplication().getId();
+        final ApplicationNoticeRole noticeRole = postalNotificationDetails.getNoticeRole();
+
         if (Boolean.TRUE.equals(postalNotificationDetails.getWelTranslationRequired())) {
-            postalService.sendPostalNotificationAaag(event, postalNotificationDetails.getCourtApplication().getId(), null, materialId, courtDocumentMetadata);
+            final ApplicationNoticeChannel channel = ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED;
+            postalService.sendPostalNotificationAaag(event, applicationId, null, materialId,
+                    applicationNoticeMetadata(addresseeMetadata, applicationId, noticeRole, channel),
+                    ApplicationNoticeTitle.title(noticeRole, channel));
             return;
         }
 
-        // Send email notification if email is present
-        emailAddressOptional.ifPresentOrElse(
-                email -> sendEmailNotification(event, notificationId, postalNotificationDetails, email, materialUrl, materialId),
-                () -> addressOptional.ifPresent(address ->
-                        postalService.sendPostalNotification(event, postalNotificationDetails.getCourtApplication().getId(), postalNotification, null, courtDocumentMetadata)
-                )
-        );
+        if (emailAddressOptional.isPresent()) {
+            final ApplicationNoticeChannel channel = ApplicationNoticeChannel.EMAIL;
+            final String title = ApplicationNoticeTitle.title(noticeRole, channel);
+            final CourtDocumentMetadata metadata = applicationNoticeMetadata(addresseeMetadata, applicationId, noticeRole, channel);
+
+            sendEmail(event, notificationId, null, applicationId, null,
+                    singletonList(
+                            buildEmailChannel(
+                                    emailAddressOptional.get(), postalNotificationDetails.getCourtApplication().getApplicationReference(),
+                                    postalNotificationDetails.getCourtApplication().getType().getType(),
+                                    postalNotificationDetails.getCourtApplication().getType().getLegislation(),
+                                    postalNotificationDetails.getHearingDate(),
+                                    postalNotificationDetails.getHearingTime(),
+                                    ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getName).orElse(EMPTY),
+                                    ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getAddress).orElse(null), materialUrl)
+                    ));
+
+            sendCreateCourtDocument(event, postalService.courtDocument(applicationId, materialId, event, null, title), metadata);
+            storeCaseNotificationCopies(event, postalNotificationDetails.getCourtApplication(), notificationPayload, metadata, title);
+            return;
+        }
+
+        if (addressOptional.isPresent()) {
+            final ApplicationNoticeChannel channel = ApplicationNoticeChannel.POST;
+            // linkedCaseId null; GPE-15039 Commented temporarily
+            postalService.sendPostalNotification(event, applicationId, postalNotification, null,
+                    applicationNoticeMetadata(addresseeMetadata, applicationId, noticeRole, channel),
+                    ApplicationNoticeTitle.title(noticeRole, channel));
+        }
+    }
+
+    /**
+     * One copy per linked case, each with its own PDF: court_document_material is keyed on the
+     * material id, so a PDF cannot back two court documents. No linked case: no copy.
+     */
+    /**
+     * Files the emailed notice in application material with the same command, and through the same
+     * sender, as before CHD-3431; only the name and metadata differ.
+     */
+    private void sendCreateCourtDocument(final JsonEnvelope event, final CourtDocument courtDocument, final CourtDocumentMetadata metadata) {
+        final JsonObject courtDocumentPayload = createObjectBuilder()
+                .add("courtDocument", objectToJsonObjectConverter.convert(courtDocument))
+                .add("courtDocumentMetadata", objectToJsonObjectConverter.convert(metadata))
+                .build();
+        LOGGER.info("creating court document payload - {}", courtDocumentPayload);
+        sender.send(enveloper.withMetadataFrom(event, PostalService.PROGRESSION_COMMAND_CREATE_COURT_DOCUMENT).apply(courtDocumentPayload));
+    }
+
+    private void storeCaseNotificationCopies(final JsonEnvelope event,
+                                             final CourtApplication courtApplication,
+                                             final JsonObject notificationPayload,
+                                             final CourtDocumentMetadata metadata,
+                                             final String title) {
+        linkedProsecutionCaseIds(courtApplication).forEach(prosecutionCaseId -> {
+            final UUID caseCopyMaterialId = documentGeneratorService.generateDocument(event, notificationPayload, PostalService.POSTAL_NOTIFICATION, sender, null, courtApplication.getId(), false);
+            postalService.storeCaseNotificationCopy(event, prosecutionCaseId, caseCopyMaterialId, metadata, title);
+        });
+    }
+
+    private static List<UUID> linkedProsecutionCaseIds(final CourtApplication courtApplication) {
+        return ofNullable(courtApplication.getCourtApplicationCases()).orElse(new ArrayList<>()).stream()
+                .map(CourtApplicationCase::getProsecutionCaseId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+    }
+
+    private static CourtDocumentMetadata applicationNoticeMetadata(final CourtDocumentMetadata addresseeMetadata,
+                                                                   final UUID applicationId,
+                                                                   final ApplicationNoticeRole noticeRole,
+                                                                   final ApplicationNoticeChannel channel) {
+        return courtDocumentMetadata()
+                .withPostalAddressee(ofNullable(addresseeMetadata).map(CourtDocumentMetadata::getPostalAddressee).orElse(null))
+                .withApplicationNotice(ApplicationNotice.applicationNotice()
+                        .withApplicationId(applicationId)
+                        .withRole(noticeRole)
+                        .withChannel(channel)
+                        .build())
+                .build();
     }
 
     // Extracted method for sending email notification
-    private void sendEmailNotification(final JsonEnvelope event,
-                                       final UUID notificationId,
-                                       final PostalNotificationDetails postalNotificationDetails,
-                                       final String email,
-                                       final String materialUrl,
-                                       final UUID materialId) {
-
-        sendEmail(event, notificationId, null, postalNotificationDetails.getCourtApplication().getId(), null,
-                Collections.singletonList(
-                        buildEmailChannel(
-                                email,
-                                postalNotificationDetails.getCourtApplication().getApplicationReference(),
-                                postalNotificationDetails.getCourtApplication().getType().getType(),
-                                postalNotificationDetails.getCourtApplication().getType().getLegislation(),
-                                postalNotificationDetails.getHearingDate(),
-                                postalNotificationDetails.getHearingTime(),
-                                Optional.ofNullable(postalNotificationDetails.getCourtCentre())
-                                        .map(CourtCentre::getName)
-                                        .orElse(""),
-                                Optional.ofNullable(postalNotificationDetails.getCourtCentre())
-                                        .map(CourtCentre::getAddress)
-                                        .orElse(null),
-                                materialUrl
-                        )
-                )
-        );
-
-        final CourtDocument courtDocument = postalService.courtDocument(
-                postalNotificationDetails.getCourtApplication().getId(), materialId, event, null
-        );
-
-        final JsonObject courtDocumentPayload = createObjectBuilder()
-                .add("courtDocument", objectToJsonObjectConverter.convert(courtDocument))
-                .build();
-
-        LOGGER.info("Creating court document payload - {}", courtDocumentPayload);
-        sender.send(enveloper.withMetadataFrom(event, PostalService.PROGRESSION_COMMAND_CREATE_COURT_DOCUMENT)
-                .apply(courtDocumentPayload));
-    }
-
-
     private boolean isAssociatedDefenceOrganisationEmailOrAddress(final Optional<AssociatedDefenceOrganisation> associatedDefenceOrganisation){
         return  associatedDefenceOrganisation.isPresent() && nonNull(associatedDefenceOrganisation.get().getEmail())
                 || associatedDefenceOrganisation.isPresent() && nonNull(associatedDefenceOrganisation.get().getAddress());

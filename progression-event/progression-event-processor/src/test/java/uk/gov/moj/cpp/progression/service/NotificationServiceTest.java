@@ -223,6 +223,8 @@ public class NotificationServiceTest {
 
     @BeforeEach
     public void setUp() {
+        // CHD-3431: application notices are filed with their title (5-argument courtDocument)
+        when(postalService.courtDocument(any(UUID.class), any(UUID.class), any(JsonEnvelope.class), any(), any(String.class))).thenReturn(getCourtDocument());
         this.caseId = randomUUID();
         this.materialId = randomUUID();
         this.notificationId = randomUUID();
@@ -635,7 +637,7 @@ public class NotificationServiceTest {
                 eq(courtApplication.getApplicationReference()), eq(courtApplication.getType().getType()), eq(courtApplication.getType().getTypeWelsh()),
                 eq(courtApplication.getType().getLegislation()), eq(courtApplication.getType().getLegislationWelsh()), eq(courtCentre), eq(courtApplication.getApplicant()),
                 eq(JurisdictionType.CROWN), eq(courtApplication.getApplicationParticulars()), eq(courtApplication), anyString(), anyBoolean(), anyBoolean(), any(LocalDate.class));
-        verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any());
+        verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any(), any());
     }
 
     @Test
@@ -797,7 +799,7 @@ public class NotificationServiceTest {
         // no email command is sent because the CPS email is blank (the primary email is NOT used as a fallback here)
         verify(sender, never()).send(argThat(jsonEnvelope(metadata().withName(PROGRESSION_COMMAND_EMAIL), payloadIsJson(withJsonPath("$.applicationId")))));
         // instead the postal notification fallback is used, because the applicant has an address
-        verify(postalService).sendPostalNotification(eq(envelope), eq(applicationId), any(), any(), any());
+        verify(postalService).sendPostalNotification(eq(envelope), eq(applicationId), any(), any(), any(), any());
     }
 
     private static List<CourtApplicationCase> createCourtApplications(final UUID prosecutionAuthorityId) {
@@ -947,7 +949,7 @@ public class NotificationServiceTest {
                 eq(courtApplication.getApplicationReference()), eq(courtApplication.getType().getType()), eq(courtApplication.getType().getTypeWelsh()),
                 eq(courtApplication.getType().getLegislation()), eq(courtApplication.getType().getLegislationWelsh()), eq(courtCentre), eq(courtApplication.getRespondents().get(0)),
                 eq(JurisdictionType.CROWN), eq(courtApplication.getApplicationParticulars()), eq(courtApplication), anyString(), anyBoolean(), anyBoolean(), any(LocalDate.class));
-        verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any());
+        verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any(), any());
     }
 
     @Test
