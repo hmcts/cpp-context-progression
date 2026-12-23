@@ -30,6 +30,7 @@ import uk.gov.justice.core.courts.CourtdocumentsWithPagination;
 import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.Material;
 import uk.gov.justice.core.courts.ProsecutionCase;
+import uk.gov.justice.services.adapter.rest.exception.BadRequestException;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
 import uk.gov.justice.services.common.converter.ObjectToJsonObjectConverter;
 import uk.gov.justice.services.common.converter.StringToJsonObjectConverter;
@@ -119,6 +120,7 @@ public class CourtDocumentQueryView {
     private static final String IS_PROSECUTING_CASE = "prosecutingCase";
     public static final String DEFENDANT_ID_SEARCH_PARAM = "defendantId";
     public static final String APPLICATION_ID_SEARCH_PARAM = "applicationId";
+    public static final String DOCUMENT_TYPE_ID_SEARCH_PARAM = "documentTypeId";
     private static final String ID = "id";
     private static final String NOTIFICATION_ID = "notificationId";
     private static final String CASE_ID = "caseId";
@@ -222,6 +224,35 @@ public class CourtDocumentQueryView {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Optional documentTypeId parameter: one or more document type ids, comma separated.
+     * Blank entries and surrounding spaces are ignored. An empty list means "no filter".
+     */
+    private List<UUID> documentTypeIdsFrom(final JsonEnvelope envelope) {
+        final String strDocumentTypeIds = JsonObjects
+                .getString(envelope.payloadAsJsonObject(), DOCUMENT_TYPE_ID_SEARCH_PARAM)
+                .orElse("");
+        try {
+            return Stream.of(strDocumentTypeIds.split(","))
+                    .map(String::trim)
+                    .filter(id -> !id.isEmpty())
+                    .map(UUID::fromString)
+                    .distinct()
+                    .collect(Collectors.toList());
+        } catch (final IllegalArgumentException e) {
+            throw new BadRequestException(String.format("%s: %s must be comma separated UUIDs",
+                    COURT_DOCUMENTS_SEARCH_NAME, DOCUMENT_TYPE_ID_SEARCH_PARAM));
+        }
+    }
+
+    private List<CourtDocumentEntity> findByProsecutionCaseIds(final List<UUID> caseIds, final List<UUID> documentTypeIds) {
+        if (documentTypeIds.isEmpty()) {
+            return courtDocumentRepository.findByProsecutionCaseIds(caseIds);
+        }
+        return courtDocumentRepository.findByProsecutionCaseIdsAndDocumentTypeIds(caseIds,
+                documentTypeIds.stream().map(UUID::toString).collect(Collectors.toList()));
+    }
+
     @Handles(COURT_DOCUMENTS_SEARCH_NAME)
     public JsonEnvelope searchCourtDocuments(final JsonEnvelope envelope) {
         final List<String> userGroupsByUserId = getUserGroupsByUserId(envelope);
@@ -253,6 +284,7 @@ public class CourtDocumentQueryView {
         final Boolean isProsecuting = JsonObjects
                 .getBoolean(envelope.payloadAsJsonObject(), IS_PROSECUTING_CASE)
                 .orElse(null);
+        final List<UUID> documentTypeIds = documentTypeIdsFrom(envelope);
 
         LOGGER.info("Prosecuting value from the envelope is {}", isProsecuting);
 
@@ -299,8 +331,8 @@ public class CourtDocumentQueryView {
 
         } else if (isNotEmpty(strCaseIds)) {
             foundSearchParameter = true;
-            final List<CourtDocumentEntity> byProsecutionCaseIds = courtDocumentRepository
-                    .findByProsecutionCaseIds(commaSeparatedUuidParam2UUIDs(strCaseIds));
+            final List<CourtDocumentEntity> byProsecutionCaseIds =
+                    findByProsecutionCaseIds(commaSeparatedUuidParam2UUIDs(strCaseIds), documentTypeIds);
             if (!byProsecutionCaseIds.isEmpty()) {
                 courtDocumentEntities.addAll(byProsecutionCaseIds);
             }
@@ -338,6 +370,8 @@ public class CourtDocumentQueryView {
                 .filter(entity -> !entity.isRemoved())
                 .filter(entity -> !isPostalNotificationAddressConfidentialForDefenceUser(envelope, entity))
                 .map(this::courtDocument)
+                .filter(courtDocument -> documentTypeIds.isEmpty()
+                        || documentTypeIds.contains(courtDocument.getDocumentTypeId()))
                 .filter(courtDocument -> isAllowedToAccessDocumentForGivenAction(
                         documentTypeAccessReferenceDataList, courtDocument, userGroupsByUserId))
                 .forEach(courtDocument -> id2CourtDocument.put(courtDocument.getCourtDocumentId(), courtDocument));

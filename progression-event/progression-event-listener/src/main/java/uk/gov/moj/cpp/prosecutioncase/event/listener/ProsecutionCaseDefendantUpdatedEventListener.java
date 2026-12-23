@@ -372,8 +372,8 @@ public class ProsecutionCaseDefendantUpdatedEventListener {
         // Please read full description of method signature for more details.
         final PersonDefendant updatedPersonDefendant = getUpdatedPersonDefendant(originDefendant, defendant);
         final List<AssociatedPerson> updatedAssociatedPeople =
-                defendant.getAssociatedPersons() == null
-                        ? originDefendant.getAssociatedPersons()
+                defendant.getAssociatedPersons() == null || defendant.getAssociatedPersons().isEmpty()
+                        ? null
                         : getUpdatedAssociatedPeople(originDefendant.getAssociatedPersons(), defendant.getAssociatedPersons());
 
         return Defendant.defendant()
