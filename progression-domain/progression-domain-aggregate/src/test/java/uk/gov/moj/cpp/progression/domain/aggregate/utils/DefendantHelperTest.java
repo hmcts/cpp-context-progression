@@ -216,6 +216,32 @@ public class DefendantHelperTest {
     }
 
     @Test
+    public void testOffencesUpdatedWhenOnlyIndictmentParticularChanged() {
+        final UUID offenceId = randomUUID();
+        final Offence existingOffence = createOffenceWithDefaults(offenceId, "first")
+                .withIndictmentParticular("original indictment particulars")
+                .build();
+        final Offence updatedOffence = createOffenceWithDefaults(offenceId, "first")
+                .withIndictmentParticular("updated indictment particulars")
+                .build();
+
+        assertTrue(DefendantHelper.isOffencesUpdated(singletonList(updatedOffence), singletonList(existingOffence)));
+    }
+
+    @Test
+    public void testOffencesNotUpdatedWhenIndictmentParticularUnchanged() {
+        final UUID offenceId = randomUUID();
+        final Offence existingOffence = createOffenceWithDefaults(offenceId, "first")
+                .withIndictmentParticular("same indictment particulars")
+                .build();
+        final Offence unchangedOffence = createOffenceWithDefaults(offenceId, "first")
+                .withIndictmentParticular("same indictment particulars")
+                .build();
+
+        assertFalse(DefendantHelper.isOffencesUpdated(singletonList(unchangedOffence), singletonList(existingOffence)));
+    }
+
+    @Test
     public void shouldGetOffencesForDefencesUpdated() {
         UUID offenceId = randomUUID();
         Offence first = createOffence(offenceId, "first");
@@ -422,6 +448,29 @@ public class DefendantHelperTest {
         assertEquals(1, offencesForDefendantChanged.getUpdatedOffences().size());
         assertEquals(newOffences.get(0).getId(), offencesForDefendantChanged.getAddedOffences().get(0).getOffences().get(0).getId());
         assertEquals(updatedOffences.get(0).getId(), offencesForDefendantChanged.getUpdatedOffences().get(0).getOffences().get(0).getId());
+    }
+
+    @Test
+    void getOffencesForDefendantChanged_shouldReturnUpdatedOffenceWhenOnlyIndictmentParticularChanged() {
+        final UUID prosecutionCaseId = UUID.randomUUID();
+        final UUID defendantId = UUID.randomUUID();
+        final UUID offenceId = UUID.randomUUID();
+        final Offence existingOffence = createOffenceWithDefaults(offenceId, "existingOffence")
+                .withIndictmentParticular("original indictment particulars")
+                .build();
+        final Offence updatedOffence = createOffenceWithDefaults(offenceId, "existingOffence")
+                .withIndictmentParticular("updated indictment particulars")
+                .build();
+
+        final Optional<OffencesForDefendantChanged> result = DefendantHelper.getOffencesForDefendantChanged(
+                singletonList(updatedOffence), singletonList(existingOffence), prosecutionCaseId, defendantId, Optional.empty(), false);
+
+        assertTrue(result.isPresent());
+        assertThat(result.get().getAddedOffences(), is(nullValue()));
+        assertThat(result.get().getDeletedOffences(), is(nullValue()));
+        assertEquals(1, result.get().getUpdatedOffences().size());
+        assertEquals(offenceId, result.get().getUpdatedOffences().get(0).getOffences().get(0).getId());
+        assertEquals("updated indictment particulars", result.get().getUpdatedOffences().get(0).getOffences().get(0).getIndictmentParticular());
     }
 
     @Test

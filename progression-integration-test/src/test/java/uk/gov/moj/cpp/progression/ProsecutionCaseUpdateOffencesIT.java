@@ -6,6 +6,7 @@ import uk.gov.moj.cpp.progression.util.ProsecutionCaseUpdateOffencesHelper;
 import java.time.Duration;
 
 import static com.google.common.collect.Lists.newArrayList;
+import static com.jayway.jsonpath.matchers.JsonPathMatchers.isJson;
 import static com.jayway.jsonpath.matchers.JsonPathMatchers.withJsonPath;
 import static java.util.Collections.singletonList;
 import static java.util.UUID.randomUUID;
@@ -14,7 +15,9 @@ import static org.hamcrest.CoreMatchers.hasItem;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.notNullValue;
+import static org.hamcrest.MatcherAssert.assertThat;
 import org.hamcrest.Matcher;
+import org.hamcrest.Matchers;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,8 +26,11 @@ import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageConsum
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addProsecutionCaseToCrownCourt;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getHearingForDefendant;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionFor;
+import static uk.gov.moj.cpp.progression.helper.QueueUtil.retrieveMessageAsJsonPath;
 import static uk.gov.moj.cpp.progression.util.ProsecutionCaseUpdateOffencesHelper.OFFENCE_CODE;
 import static uk.gov.moj.cpp.progression.util.ReferProsecutionCaseToCrownCourtHelper.getProsecutionCaseMatchers;
+
+import io.restassured.path.json.JsonPath;
 
 @SuppressWarnings("java:S2699")
 public class ProsecutionCaseUpdateOffencesIT extends AbstractIT {
@@ -80,6 +86,43 @@ public class ProsecutionCaseUpdateOffencesIT extends AbstractIT {
 
         updateOffencePleaAndVerify(hearingId, orderIndex, offenceId, 1);
 
+    }
+
+    @Test
+    public void shouldRaiseDefendantOffencesChangedWhenOnlyIndictmentParticularsUpdated() throws Exception {
+        addProsecutionCaseToCrownCourt(caseId, defendantId);
+
+        final String casePayload = pollProsecutionCasesProgressionFor(caseId,
+                withJsonPath("$.prosecutionCase.defendants[0].offences[0].offenceCode", is("TTH105HY")),
+                withJsonPath("$.prosecutionCase.defendants[0].offences[0].offenceTitle", notNullValue()),
+                withJsonPath("$.prosecutionCase.defendants[0].offences[0].wording", is("No Travel Card")));
+
+        final JSONObject currentOffence = new JSONObject(casePayload)
+                .getJSONObject("prosecutionCase")
+                .getJSONArray("defendants")
+                .getJSONObject(0)
+                .getJSONArray("offences")
+                .getJSONObject(0);
+        final String originalWording = currentOffence.getString("wording");
+        final String originalOffenceCode = currentOffence.getString("offenceCode");
+        final String updatedIndictmentParticular = "updated indictment particulars only";
+
+        helper.updateOnlyIndictmentParticulars(currentOffence, updatedIndictmentParticular);
+
+        final JsonPath publicEvent = retrieveMessageAsJsonPath(publicEventsConsumerForOffencesUpdated, isJson(Matchers.allOf(
+                withJsonPath("$.updatedOffences[0].prosecutionCaseId", is(caseId)),
+                withJsonPath("$.updatedOffences[0].defendantId", is(defendantId)),
+                withJsonPath("$.updatedOffences[0].offences[0].id", is(offenceId)),
+                withJsonPath("$.updatedOffences[0].offences[0].indictmentParticular", is(updatedIndictmentParticular)),
+                withJsonPath("$.updatedOffences[0].offences[0].wording", is(originalWording)),
+                withJsonPath("$.updatedOffences[0].offences[0].offenceCode", is(originalOffenceCode))
+        )));
+        assertThat(publicEvent, notNullValue());
+
+        pollProsecutionCasesProgressionFor(caseId,
+                withJsonPath("$.prosecutionCase.defendants[0].offences[0].indictmentParticular", is(updatedIndictmentParticular)),
+                withJsonPath("$.prosecutionCase.defendants[0].offences[0].wording", is(originalWording)),
+                withJsonPath("$.prosecutionCase.defendants[0].offences[0].offenceCode", is(originalOffenceCode)));
     }
 
     @Test
