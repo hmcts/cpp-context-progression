@@ -79,6 +79,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -110,6 +111,7 @@ public class NotificationService {
     public static final String STATUS_CODE = "statusCode";
     public static final String COMMA = ",";
     private static final DateTimeFormatter ZONE_DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
+    private static final DateTimeFormatter FILE_TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final Logger LOGGER = LoggerFactory.getLogger(NotificationService.class.getName());
     private static final String APPLICATION_ID = "applicationId";
     private static final String ACCEPTED_TIME = "acceptedTime";
@@ -884,10 +886,24 @@ public class NotificationService {
                                              final JsonObject notificationPayload,
                                              final CourtDocumentMetadata metadata,
                                              final String title) {
-        linkedProsecutionCaseIds(courtApplication).forEach(prosecutionCaseId -> {
-            final UUID caseCopyMaterialId = documentGeneratorService.generateDocument(event, notificationPayload, PostalService.POSTAL_NOTIFICATION, sender, null, courtApplication.getId(), false);
-            postalService.storeCaseNotificationCopy(event, prosecutionCaseId, caseCopyMaterialId, metadata, title);
-        });
+        // Linked case id -> the material id of its copy, in linked-case order
+        final Map<UUID, UUID> caseCopyMaterialIds = linkedProsecutionCaseIds(courtApplication).stream()
+                .collect(Collectors.toMap(prosecutionCaseId -> prosecutionCaseId, prosecutionCaseId -> randomUUID(),
+                        (first, second) -> first, LinkedHashMap::new));
+        if (caseCopyMaterialIds.isEmpty()) {
+            return;
+        }
+        // Rendered once for all linked cases; each copy is stored as its own file and material
+        // (court_document_material is keyed on the material id), and none asks for a letter or email.
+        documentGeneratorService.generateNonNowDocumentCopies(event, notificationPayload, PostalService.POSTAL_NOTIFICATION,
+                new ArrayList<>(caseCopyMaterialIds.values()), caseCopyFileNameWithoutPdfExtension());
+        caseCopyMaterialIds.forEach((prosecutionCaseId, caseCopyMaterialId) ->
+                postalService.storeCaseNotificationCopy(event, prosecutionCaseId, caseCopyMaterialId, metadata, title));
+    }
+
+    /** Same file name as the application copy's PDF: template name and a timestamp. */
+    private static String caseCopyFileNameWithoutPdfExtension() {
+        return String.format("%s_%s", PostalService.POSTAL_NOTIFICATION, ZonedDateTime.now().format(FILE_TIMESTAMP_FORMATTER));
     }
 
     private static List<UUID> linkedProsecutionCaseIds(final CourtApplication courtApplication) {

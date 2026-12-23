@@ -48,6 +48,7 @@ import uk.gov.moj.cpp.system.documentgenerator.client.DocumentGeneratorClientPro
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -265,6 +266,29 @@ public class DocumentGeneratorServiceTest {
                         .add("emailAddress1", "emailAddress1@test.com").build()).build())
                 .add(ACCOUNTING_DIVISION_CODE, "77")
                 .build();
+    }
+
+    @Test
+    public void shouldRenderNonNowDocumentOnceAndUploadItUnderEachMaterialId() throws Exception {
+        final byte[] documentData = {34, 56, 78, 90};
+        final UUID systemUserId = randomUUID();
+        final UUID firstMaterialId = randomUUID();
+        final UUID secondMaterialId = randomUUID();
+        final UUID firstFileId = randomUUID();
+        final UUID secondFileId = randomUUID();
+        final JsonObject documentPayload = createObjectBuilder().add("field", "value").build();
+        when(documentGeneratorClientProducer.documentGeneratorClient()).thenReturn(documentGeneratorClient);
+        when(systemUserProvider.getContextSystemUserId()).thenReturn(Optional.of(systemUserId));
+        when(documentGeneratorClient.generatePdfDocument(documentPayload, "TemplateName", systemUserId)).thenReturn(documentData);
+        when(fileStorer.store(any(), any())).thenReturn(firstFileId, secondFileId);
+
+        documentGeneratorService.generateNonNowDocumentCopies(originatingEnvelope, documentPayload, "TemplateName", List.of(firstMaterialId, secondMaterialId), "Document Title");
+
+        verify(documentGeneratorClient, times(1)).generatePdfDocument(documentPayload, "TemplateName", systemUserId);
+        verify(fileStorer, times(2)).store(fileStorerMetaDataCaptor.capture(), any());
+        assertThat(fileStorerMetaDataCaptor.getValue().getString("fileName"), is("Document Title.pdf"));
+        verify(materialService).uploadMaterial(firstFileId, firstMaterialId, originatingEnvelope);
+        verify(materialService).uploadMaterial(secondFileId, secondMaterialId, originatingEnvelope);
     }
 
     @Test

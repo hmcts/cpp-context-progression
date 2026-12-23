@@ -11,6 +11,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -150,6 +152,9 @@ public class NotificationServiceApplicationNoticeTest {
     @Captor
     private ArgumentCaptor<UUID> caseCopyMaterialCaptor;
 
+    @Captor
+    private ArgumentCaptor<List<UUID>> copyMaterialIdsCaptor;
+
     @BeforeEach
     public void setUp() {
         setField(objectToJsonObjectConverter, "mapper", new ObjectMapperProducer().objectMapper());
@@ -173,6 +178,12 @@ public class NotificationServiceApplicationNoticeTest {
                     generatedMaterialIds.add(materialId);
                     return materialId;
                 });
+        // Case copies are rendered once per notice and stored under the material ids passed in
+        doAnswer(invocation -> {
+            final List<UUID> caseCopyMaterialIds = invocation.getArgument(3);
+            generatedMaterialIds.addAll(caseCopyMaterialIds);
+            return null;
+        }).when(documentGeneratorService).generateNonNowDocumentCopies(eq(envelope), any(JsonObject.class), eq(PostalService.POSTAL_NOTIFICATION), any(), any());
         when(postalService.courtDocument(any(), any(), any(), any(), any())).thenReturn(CourtDocument.courtDocument().withCourtDocumentId(randomUUID()).build());
         when(materialUrlGenerator.pdfFileStreamUrlFor(any())).thenReturn("http://localhost:8080/material/asPdf");
         when(applicationParameters.getApplicationTemplateId()).thenReturn(randomUUID().toString());
@@ -195,10 +206,14 @@ public class NotificationServiceApplicationNoticeTest {
         assertApplicationNotice(applicationCopyMetadata, ApplicationNoticeRole.RESPONDENT, ApplicationNoticeChannel.EMAIL);
         assertThat(applicationCopyMetadata.getJsonObject("postalAddressee").getString("courtApplicationPartyId"), is(addresseePartyId.toString()));
 
-        // one copy per distinct linked case, each with a PDF of its own
+        // one copy per distinct linked case, each with a material of its own, from a single render
+        verify(documentGeneratorService, times(1)).generateNonNowDocumentCopies(eq(envelope), any(JsonObject.class), eq(PostalService.POSTAL_NOTIFICATION),
+                copyMaterialIdsCaptor.capture(), startsWith(PostalService.POSTAL_NOTIFICATION + "_"));
+        assertThat(copyMaterialIdsCaptor.getValue().size(), is(2));
         verify(postalService).storeCaseNotificationCopy(eq(envelope), eq(firstCaseId), caseCopyMaterialCaptor.capture(), metadataCaptor.capture(), eq(title));
         verify(postalService).storeCaseNotificationCopy(eq(envelope), eq(secondCaseId), caseCopyMaterialCaptor.capture(), metadataCaptor.capture(), eq(title));
         verify(postalService, times(2)).storeCaseNotificationCopy(any(), any(), any(), any(), any());
+        assertThat(caseCopyMaterialCaptor.getAllValues(), is(copyMaterialIdsCaptor.getValue()));
         assertDistinctMaterials();
         assertApplicationNotice(metadataCaptor.getValue(), ApplicationNoticeRole.RESPONDENT, ApplicationNoticeChannel.EMAIL);
 
@@ -217,6 +232,7 @@ public class NotificationServiceApplicationNoticeTest {
 
         verify(postalService).courtDocument(eq(applicationId), any(UUID.class), eq(envelope), isNull(), eq("Applicant application hearing notice - by Email"));
         verify(postalService, never()).storeCaseNotificationCopy(any(), any(), any(), any(), any());
+        verify(documentGeneratorService, never()).generateNonNowDocumentCopies(any(), any(), any(), any(), any());
         verifyNoLegacyStorage();
     }
 
@@ -234,6 +250,7 @@ public class NotificationServiceApplicationNoticeTest {
                 eq("Applicant application hearing notice - by Post"));
         assertApplicationNotice(metadataCaptor.getValue(), ApplicationNoticeRole.APPLICANT, ApplicationNoticeChannel.POST);
         verify(postalService, never()).storeCaseNotificationCopy(any(), any(), any(), any(), any());
+        verify(documentGeneratorService, never()).generateNonNowDocumentCopies(any(), any(), any(), any(), any());
         verifyNoLegacyStorage();
     }
 
@@ -270,6 +287,7 @@ public class NotificationServiceApplicationNoticeTest {
                 containsInAnyOrder(ApplicationNoticeRole.APPLICANT, ApplicationNoticeRole.RESPONDENT));
         metadataCaptor.getAllValues().forEach(m -> assertApplicationNotice(m, m.getApplicationNotice().getRole(), ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED));
         verify(postalService, never()).storeCaseNotificationCopy(any(), any(), any(), any(), any());
+        verify(documentGeneratorService, never()).generateNonNowDocumentCopies(any(), any(), any(), any(), any());
         verifyNoEmailSent();
         verifyNoLegacyStorage();
     }
