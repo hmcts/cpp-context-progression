@@ -108,6 +108,8 @@ public class SendNotificationForApplicationIT extends AbstractIT {
     private static final String APPLICANT_NOTICE_BY_EMAIL = "Applicant application hearing notice - by Email";
     private static final String RESPONDENT_NOTICE_BY_EMAIL = "Respondent application hearing notice - by Email";
     private static final String APPLICATION_HEARING_NOTICE = "application hearing notice";
+    private static final String APPLICANT_WELSH_NOTICE = "Applicant application hearing notice";
+    private static final String CHANNEL_SUFFIX = " - by ";
     private static final String POSTAL_NOTIFICATION = "PostalNotification";
     private static final String ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID = "f471eb51-614c-4447-bd8d-28f9c2815c9e";
 
@@ -231,7 +233,7 @@ public class SendNotificationForApplicationIT extends AbstractIT {
     }
 
     @Test
-    void shouldKeepTodaysTitleForWelshApplicationNoticesAndNotCopyThemToTheLinkedCase() throws Exception {
+    void shouldTitleWelshApplicationNoticesByRoleOnlyAndNotCopyThemToTheLinkedCase() throws Exception {
         prosecutionCaseId = caseId;
         stubForAssociatedOrganisation("stub-data/defence.get-associated-organisation.json", respondentDefendantId);
         addProsecutionCaseToCrownCourt(caseId, defendantId);
@@ -244,10 +246,11 @@ public class SendNotificationForApplicationIT extends AbstractIT {
         doSendNotification(PROGRESSION_COMMAND_SEND_NOTIFICATION_FOR_APPLICATION_JSON, parentApplicationId, false, true);
         verifyPublicEvent();
 
-        // Welsh notices are stored, not sent, and keep today's title until the business decides (OQ-2)
+        // Welsh notices are stored, not sent, and titled by role only, with no reference to email or post (BR7, OQ-2)
         getCourtDocumentsByApplication(userId, courtApplicationId, new Matcher[]{
-                withJsonPath("$.documentIndices[*].document.name", hasItem(POSTAL_NOTIFICATION)),
-                withJsonPath("$.documentIndices[*].document.name", not(hasItem(containsString(APPLICATION_HEARING_NOTICE))))
+                withJsonPath("$.documentIndices[*].document.name", hasItem(APPLICANT_WELSH_NOTICE)),
+                withJsonPath("$.documentIndices[*].document.name", not(hasItem(containsString(CHANNEL_SUFFIX)))),
+                withJsonPath("$.documentIndices[*].document.name", not(hasItem(POSTAL_NOTIFICATION)))
         });
 
         // only emailed notices are copied to the linked case; checked after the application copies exist (above)

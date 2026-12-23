@@ -13,12 +13,13 @@ import uk.gov.moj.cpp.progression.common.ApplicationNoticeRole;
  *
  * <p>The PDF template name ({@link PostalService#POSTAL_NOTIFICATION}) is not affected.
  *
- * <p>A Welsh notice (stored, not sent) keeps today's title, {@link PostalService#POSTAL_NOTIFICATION},
- * until the business gives a Welsh title (CHD-3431 OQ-2).
+ * <p>A Welsh notice is stored, not sent, so its title names the role only and does not refer to email
+ * or post, for example "Applicant application hearing notice" (CHD-3431 BR7, OQ-2).
  */
 public final class ApplicationNoticeTitle {
 
-    private static final String TITLE_FORMAT = "%s application hearing notice - %s";
+    private static final String WELSH_TITLE_FORMAT = "%s application hearing notice";
+    private static final String TITLE_FORMAT = WELSH_TITLE_FORMAT + " - %s";
 
     private ApplicationNoticeTitle() {
     }
@@ -27,7 +28,7 @@ public final class ApplicationNoticeTitle {
         requireNonNull(role, "role");
         requireNonNull(channel, "channel");
         if (channel == ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED) {
-            return PostalService.POSTAL_NOTIFICATION;
+            return format(WELSH_TITLE_FORMAT, roleText(role));
         }
         return format(TITLE_FORMAT, roleText(role), channelText(channel));
     }

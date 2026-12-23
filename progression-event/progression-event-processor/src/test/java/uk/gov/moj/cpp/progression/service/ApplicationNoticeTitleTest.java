@@ -24,7 +24,10 @@ public class ApplicationNoticeTitleTest {
                 Arguments.of(ApplicationNoticeRole.THIRD_PARTY, ApplicationNoticeChannel.POST, "Third party application hearing notice - by Post"),
                 Arguments.of(ApplicationNoticeRole.PROSECUTOR, ApplicationNoticeChannel.EMAIL, "Prosecutor application hearing notice - by Email"),
                 Arguments.of(ApplicationNoticeRole.PROSECUTOR, ApplicationNoticeChannel.POST, "Prosecutor application hearing notice - by Post"),
-                Arguments.of(ApplicationNoticeRole.RESPONDENT, ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED, "PostalNotification")
+                Arguments.of(ApplicationNoticeRole.APPLICANT, ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED, "Applicant application hearing notice"),
+                Arguments.of(ApplicationNoticeRole.RESPONDENT, ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED, "Respondent application hearing notice"),
+                Arguments.of(ApplicationNoticeRole.THIRD_PARTY, ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED, "Third party application hearing notice"),
+                Arguments.of(ApplicationNoticeRole.PROSECUTOR, ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED, "Prosecutor application hearing notice")
         );
     }
 

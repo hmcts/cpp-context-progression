@@ -280,11 +280,15 @@ public class NotificationServiceApplicationNoticeTest {
 
         notificationService.sendNotification(envelope, courtApplication, true, courtCentre, hearingDateTime, JurisdictionType.MAGISTRATES, false);
 
-        // both parties are Welsh: each notice is stored under today's title (OQ-2), whether or not the party has contact details
+        // both parties are Welsh: each notice is stored, whether or not the party has contact details, and titled
+        // by role only, with no reference to email or post (BR7, OQ-2)
+        final ArgumentCaptor<String> titleCaptor = ArgumentCaptor.forClass(String.class);
         verify(postalService, times(2)).sendPostalNotificationAaag(eq(envelope), eq(applicationId), isNull(), any(UUID.class), metadataCaptor.capture(),
-                eq("PostalNotification"));
+                titleCaptor.capture());
         assertThat(metadataCaptor.getAllValues().stream().map(m -> m.getApplicationNotice().getRole()).toList(),
                 containsInAnyOrder(ApplicationNoticeRole.APPLICANT, ApplicationNoticeRole.RESPONDENT));
+        assertThat(titleCaptor.getAllValues(),
+                containsInAnyOrder("Applicant application hearing notice", "Respondent application hearing notice"));
         metadataCaptor.getAllValues().forEach(m -> assertApplicationNotice(m, m.getApplicationNotice().getRole(), ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED));
         verify(postalService, never()).storeCaseNotificationCopy(any(), any(), any(), any(), any());
         verify(documentGeneratorService, never()).generateNonNowDocumentCopies(any(), any(), any(), any(), any());
