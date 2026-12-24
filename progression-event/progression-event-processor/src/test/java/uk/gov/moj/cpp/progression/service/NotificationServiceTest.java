@@ -132,6 +132,7 @@ import org.powermock.reflect.Whitebox;
 public class NotificationServiceTest {
 
     private static final String WELSH_TRANSLATION_REQUIRED = "welshTranslationRequired";
+    private static final byte[] NOTICE_PDF = {37, 80, 68, 70};
     private static final String MASTER_DEFENDANT_ID = "masterDefendantId";
     private static final String DEFENDANT_NAME = "defendantName";
     private static final String CASE_URN = "caseURN";
@@ -223,6 +224,8 @@ public class NotificationServiceTest {
 
     @BeforeEach
     public void setUp() {
+        // CHD-3431: application notices are filed with their title (5-argument courtDocument)
+        when(postalService.courtDocument(any(UUID.class), any(UUID.class), any(JsonEnvelope.class), any(), any(String.class))).thenReturn(getCourtDocument());
         this.caseId = randomUUID();
         this.materialId = randomUUID();
         this.notificationId = randomUUID();
@@ -238,7 +241,8 @@ public class NotificationServiceTest {
         when(postalService.getPostalNotificationForProsecutor(any(), any(), any())).thenReturn(postalNotification);
 
         final UUID materialId = UUID.randomUUID();
-        when(documentGeneratorService.generateDocument(eq(envelope), any(JsonObject.class), eq(PostalService.POSTAL_NOTIFICATION), eq(sender), any(), any(UUID.class), eq(false))).thenReturn(materialId);
+        when(documentGeneratorService.renderPdf(any(JsonObject.class), eq(PostalService.POSTAL_NOTIFICATION))).thenReturn(NOTICE_PDF);
+        when(documentGeneratorService.storeDocument(eq(envelope), eq(NOTICE_PDF), eq(PostalService.POSTAL_NOTIFICATION), eq(sender), any(), any(UUID.class), eq(false))).thenReturn(materialId);
         final String materialUrl = "http://localhost:8080/material/asPdf";
         when(materialUrlGenerator.pdfFileStreamUrlFor(materialId)).thenReturn(materialUrl);
     }
@@ -539,7 +543,8 @@ public class NotificationServiceTest {
         notificationService.sendNotification(envelope, courtApplication, false, courtCentre, hearingDateTime, JurisdictionType.CROWN, true);
 
         final UUID materialId = UUID.randomUUID();
-        when(documentGeneratorService.generateDocument(eq(envelope), any(JsonObject.class), eq(PostalService.POSTAL_NOTIFICATION), eq(sender), any(), any(UUID.class), eq(false))).thenReturn(materialId);
+        when(documentGeneratorService.renderPdf(any(JsonObject.class), eq(PostalService.POSTAL_NOTIFICATION))).thenReturn(NOTICE_PDF);
+        when(documentGeneratorService.storeDocument(eq(envelope), eq(NOTICE_PDF), eq(PostalService.POSTAL_NOTIFICATION), eq(sender), any(), any(UUID.class), eq(false))).thenReturn(materialId);
         final String materialUrl = "http://localhost:8080/material/asPdf";
         when(materialUrlGenerator.pdfFileStreamUrlFor(materialId)).thenReturn(materialUrl);
 
@@ -635,7 +640,7 @@ public class NotificationServiceTest {
                 eq(courtApplication.getApplicationReference()), eq(courtApplication.getType().getType()), eq(courtApplication.getType().getTypeWelsh()),
                 eq(courtApplication.getType().getLegislation()), eq(courtApplication.getType().getLegislationWelsh()), eq(courtCentre), eq(courtApplication.getApplicant()),
                 eq(JurisdictionType.CROWN), eq(courtApplication.getApplicationParticulars()), eq(courtApplication), anyString(), anyBoolean(), anyBoolean(), any(LocalDate.class));
-        verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any());
+        verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any(), any());
     }
 
     @Test
@@ -797,7 +802,7 @@ public class NotificationServiceTest {
         // no email command is sent because the CPS email is blank (the primary email is NOT used as a fallback here)
         verify(sender, never()).send(argThat(jsonEnvelope(metadata().withName(PROGRESSION_COMMAND_EMAIL), payloadIsJson(withJsonPath("$.applicationId")))));
         // instead the postal notification fallback is used, because the applicant has an address
-        verify(postalService).sendPostalNotification(eq(envelope), eq(applicationId), any(), any(), any());
+        verify(postalService).sendPostalNotification(eq(envelope), eq(applicationId), any(), any(), any(), any());
     }
 
     private static List<CourtApplicationCase> createCourtApplications(final UUID prosecutionAuthorityId) {
@@ -947,7 +952,7 @@ public class NotificationServiceTest {
                 eq(courtApplication.getApplicationReference()), eq(courtApplication.getType().getType()), eq(courtApplication.getType().getTypeWelsh()),
                 eq(courtApplication.getType().getLegislation()), eq(courtApplication.getType().getLegislationWelsh()), eq(courtCentre), eq(courtApplication.getRespondents().get(0)),
                 eq(JurisdictionType.CROWN), eq(courtApplication.getApplicationParticulars()), eq(courtApplication), anyString(), anyBoolean(), anyBoolean(), any(LocalDate.class));
-        verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any());
+        verify(postalService).sendPostalNotification(eq(envelope), eq(courtApplication.getId()), any(PostalNotification.class), any(), any(), any());
     }
 
     @Test

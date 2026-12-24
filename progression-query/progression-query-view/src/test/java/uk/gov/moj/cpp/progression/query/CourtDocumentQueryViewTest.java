@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 import static uk.gov.justice.services.test.utils.core.reflection.ReflectionUtil.setField;
@@ -65,6 +66,9 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.accesscontrol.common.providers.UserAndGroupProvider;
 import uk.gov.moj.cpp.accesscontrol.refdata.providers.RbacProvider;
 import uk.gov.moj.cpp.progression.common.CourtApplicationPartyType;
+import uk.gov.moj.cpp.progression.common.ApplicationNotice;
+import uk.gov.moj.cpp.progression.common.ApplicationNoticeChannel;
+import uk.gov.moj.cpp.progression.common.ApplicationNoticeRole;
 import uk.gov.moj.cpp.progression.common.CourtDocumentMetadata;
 import uk.gov.moj.cpp.progression.common.PostalAddressee;
 import uk.gov.moj.cpp.progression.domain.constant.NotificationStatus;
@@ -101,6 +105,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import javax.json.JsonArray;
+import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
 import javax.json.JsonValue;
@@ -1526,10 +1531,10 @@ public class CourtDocumentQueryViewTest {
         indices.add(indexEntity);
         courtDocumentEntity.setIndices(indices);
         final UUID applicantId = randomUUID();
-        final JsonObject courtDocumentMetadata = objectToJsonObjectConverter.convert(new CourtDocumentMetadata(PostalAddressee.postalAddressee()
+        final JsonObject courtDocumentMetadata = objectToJsonObjectConverter.convert(CourtDocumentMetadata.courtDocumentMetadata().withPostalAddressee(PostalAddressee.postalAddressee()
                 .withCourtApplicationPartyType(CourtApplicationPartyType.PERSON)
                 .withCourtApplicationPartyId(applicantId)
-                .build()));
+                .build()).build());
         courtDocumentEntity.setDocumentMetadata(courtDocumentMetadata.toString());
         final CourtApplicationEntity courtApplicationEntity = new CourtApplicationEntity();
         final JsonObject applicationJsonObject = createObjectBuilder()
@@ -1585,10 +1590,10 @@ public class CourtDocumentQueryViewTest {
         indices.add(indexEntity);
         courtDocumentEntity.setIndices(indices);
         final UUID applicantId = randomUUID();
-        final JsonObject courtDocumentMetadata = objectToJsonObjectConverter.convert(new CourtDocumentMetadata(PostalAddressee.postalAddressee()
+        final JsonObject courtDocumentMetadata = objectToJsonObjectConverter.convert(CourtDocumentMetadata.courtDocumentMetadata().withPostalAddressee(PostalAddressee.postalAddressee()
                 .withCourtApplicationPartyType(CourtApplicationPartyType.PERSON)
                 .withCourtApplicationPartyId(applicantId)
-                .build()));
+                .build()).build());
         courtDocumentEntity.setDocumentMetadata(courtDocumentMetadata.toString());
         final CourtApplicationEntity courtApplicationEntity = new CourtApplicationEntity();
         final JsonObject applicationJsonObject = createObjectBuilder()
@@ -1651,10 +1656,10 @@ public class CourtDocumentQueryViewTest {
         indices.add(indexEntity);
         courtDocumentEntity.setIndices(indices);
         final UUID subjectId = randomUUID();
-        final JsonObject courtDocumentMetadata = objectToJsonObjectConverter.convert(new CourtDocumentMetadata(PostalAddressee.postalAddressee()
+        final JsonObject courtDocumentMetadata = objectToJsonObjectConverter.convert(CourtDocumentMetadata.courtDocumentMetadata().withPostalAddressee(PostalAddressee.postalAddressee()
                 .withCourtApplicationPartyType(CourtApplicationPartyType.PERSON)
                 .withCourtApplicationPartyId(subjectId)
-                .build()));
+                .build()).build());
         courtDocumentEntity.setDocumentMetadata(courtDocumentMetadata.toString());
         final CourtApplicationEntity courtApplicationEntity = new CourtApplicationEntity();
         final JsonObject applicationJsonObject = createObjectBuilder()
@@ -1715,10 +1720,10 @@ public class CourtDocumentQueryViewTest {
         indices.add(indexEntity);
         courtDocumentEntity.setIndices(indices);
         final UUID subjectId = randomUUID();
-        final JsonObject courtDocumentMetadata = objectToJsonObjectConverter.convert(new CourtDocumentMetadata(PostalAddressee.postalAddressee()
+        final JsonObject courtDocumentMetadata = objectToJsonObjectConverter.convert(CourtDocumentMetadata.courtDocumentMetadata().withPostalAddressee(PostalAddressee.postalAddressee()
                 .withCourtApplicationPartyType(CourtApplicationPartyType.PERSON)
                 .withCourtApplicationPartyId(subjectId)
-                .build()));
+                .build()).build());
         courtDocumentEntity.setDocumentMetadata(courtDocumentMetadata.toString());
         final CourtApplicationEntity courtApplicationEntity = new CourtApplicationEntity();
         final JsonObject applicationJsonObject = createObjectBuilder()
@@ -2258,6 +2263,198 @@ public class CourtDocumentQueryViewTest {
 
     }
 
+
+    @Test
+    void shouldHideRetitledApplicationNoticeWhenAddresseeAddressIsConfidentialAndDefenceQuery() throws IOException {
+        final UUID applicationId = randomUUID();
+        final UUID respondentId = randomUUID();
+        final JsonEnvelope jsonEnvelopeIn = searchEnvelope(APPLICATION_ID, applicationId, true);
+        final CourtDocumentEntity courtDocumentEntity = applicationNoticeEntity("Respondent application hearing notice - by Email", applicationId, null, applicationId, respondentId);
+        when(courtDocumentRepository.findByApplicationIds(singletonList(applicationId))).thenReturn(asList(courtDocumentEntity));
+        mockApplicationWithRespondent(applicationId, respondentId, true);
+
+        final CourtDocumentsSearchResult result = search(jsonEnvelopeIn);
+
+        assertThat(result.getDocumentIndices().isEmpty(), is(true));
+    }
+
+    @Test
+    void shouldHideCaseCopyOfApplicationNoticeWhenAddresseeAddressIsConfidentialAndDefenceQuery() throws IOException {
+        final UUID applicationId = randomUUID();
+        final UUID caseId = randomUUID();
+        final UUID respondentId = randomUUID();
+        final JsonEnvelope jsonEnvelopeIn = searchEnvelope(CASE_ID, caseId, true);
+        // the case copy is indexed by case only: the application id comes from the metadata
+        final CourtDocumentEntity courtDocumentEntity = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, respondentId);
+        when(courtDocumentRepository.findByProsecutionCaseIds(singletonList(caseId))).thenReturn(asList(courtDocumentEntity));
+        mockApplicationWithRespondent(applicationId, respondentId, true);
+
+        final CourtDocumentsSearchResult result = search(jsonEnvelopeIn);
+
+        assertThat(result.getDocumentIndices().isEmpty(), is(true));
+    }
+
+    @Test
+    void shouldShowCaseCopyOfApplicationNoticeWhenAddresseeAddressIsNotConfidential() throws IOException {
+        final UUID applicationId = randomUUID();
+        final UUID caseId = randomUUID();
+        final UUID respondentId = randomUUID();
+        final JsonEnvelope jsonEnvelopeIn = searchEnvelope(CASE_ID, caseId, true);
+        final CourtDocumentEntity courtDocumentEntity = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, respondentId);
+        when(courtDocumentRepository.findByProsecutionCaseIds(singletonList(caseId))).thenReturn(asList(courtDocumentEntity));
+        mockApplicationWithRespondent(applicationId, respondentId, false);
+        when(courtDocumentTransform.transform(any(), any())).thenReturn(CourtDocumentIndex.courtDocumentIndex().withCaseIds(List.of(caseId)));
+
+        final CourtDocumentsSearchResult result = search(jsonEnvelopeIn);
+
+        assertThat(result.getDocumentIndices().size(), is(1));
+    }
+
+    @Test
+    void shouldShowCaseCopyOfApplicationNoticeToNonDefenceUserEvenWhenAddressIsConfidential() throws IOException {
+        final UUID applicationId = randomUUID();
+        final UUID caseId = randomUUID();
+        final UUID respondentId = randomUUID();
+        final JsonEnvelope jsonEnvelopeIn = searchEnvelope(CASE_ID, caseId, false);
+        final CourtDocumentEntity courtDocumentEntity = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, respondentId);
+        when(courtDocumentRepository.findByProsecutionCaseIds(singletonList(caseId))).thenReturn(asList(courtDocumentEntity));
+        mockApplicationWithRespondent(applicationId, respondentId, true);
+        when(courtDocumentTransform.transform(any(), any())).thenReturn(CourtDocumentIndex.courtDocumentIndex().withCaseIds(List.of(caseId)));
+
+        final CourtDocumentsSearchResult result = search(jsonEnvelopeIn);
+
+        assertThat(result.getDocumentIndices().size(), is(1));
+    }
+
+    @Test
+    void shouldReadEachApplicationOnceWhenSeveralNoticesReferToIt() throws IOException {
+        final UUID applicationId = randomUUID();
+        final UUID caseId = randomUUID();
+        final UUID confidentialRespondentId = randomUUID();
+        final UUID otherRespondentId = randomUUID();
+        final JsonEnvelope jsonEnvelopeIn = searchEnvelope(CASE_ID, caseId, true);
+        final CourtDocumentEntity firstNoticeToConfidentialRespondent = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, confidentialRespondentId);
+        final CourtDocumentEntity secondNoticeToConfidentialRespondent = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, confidentialRespondentId);
+        final CourtDocumentEntity noticeToOtherRespondent = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, otherRespondentId);
+        when(courtDocumentRepository.findByProsecutionCaseIds(singletonList(caseId)))
+                .thenReturn(asList(firstNoticeToConfidentialRespondent, secondNoticeToConfidentialRespondent, noticeToOtherRespondent));
+        mockApplicationWithRespondents(applicationId,
+                respondent(confidentialRespondentId, true),
+                respondent(otherRespondentId, false));
+        when(courtDocumentTransform.transform(any(), any())).thenReturn(CourtDocumentIndex.courtDocumentIndex().withCaseIds(List.of(caseId)));
+
+        final CourtDocumentsSearchResult result = search(jsonEnvelopeIn);
+
+        assertThat(result.getDocumentIndices().size(), is(1));
+        verify(courtApplicationRepository, times(1)).findByApplicationId(applicationId);
+    }
+
+    @Test
+    void shouldShowApplicationNoticeWhenItsApplicationIsNotInTheViewStore() throws IOException {
+        final UUID applicationId = randomUUID();
+        final UUID caseId = randomUUID();
+        final UUID respondentId = randomUUID();
+        final JsonEnvelope jsonEnvelopeIn = searchEnvelope(CASE_ID, caseId, true);
+        final CourtDocumentEntity firstNotice = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, respondentId);
+        final CourtDocumentEntity secondNotice = applicationNoticeEntity("Respondent application hearing notice - by Post", null, caseId, applicationId, respondentId);
+        when(courtDocumentRepository.findByProsecutionCaseIds(singletonList(caseId))).thenReturn(asList(firstNotice, secondNotice));
+        when(courtApplicationRepository.findByApplicationId(applicationId)).thenThrow(new NoResultException());
+        when(courtDocumentTransform.transform(any(), any())).thenReturn(CourtDocumentIndex.courtDocumentIndex().withCaseIds(List.of(caseId)));
+
+        final CourtDocumentsSearchResult result = search(jsonEnvelopeIn);
+
+        assertThat(result.getDocumentIndices().size(), is(2));
+        verify(courtApplicationRepository, times(1)).findByApplicationId(applicationId);
+    }
+
+    private JsonObject respondent(final UUID respondentId, final boolean isAddressConfidential) {
+        return objectToJsonObjectConverter.convert(CourtApplicationParty.courtApplicationParty()
+                .withId(respondentId)
+                .withPersonDetails(Person.person().withIsAddressConfidential(isAddressConfidential).build())
+                .build());
+    }
+
+    private void mockApplicationWithRespondents(final UUID applicationId, final JsonObject... respondents) {
+        final JsonArrayBuilder respondentArray = createArrayBuilder();
+        Arrays.stream(respondents).forEach(respondentArray::add);
+        final JsonObject applicationJsonObject = createObjectBuilder()
+                .add("type", createObjectBuilder().add("code", "MC80527").build())
+                .add("respondents", respondentArray)
+                .build();
+        final CourtApplicationEntity courtApplicationEntity = new CourtApplicationEntity();
+        courtApplicationEntity.setPayload(applicationJsonObject.toString());
+        when(courtApplicationRepository.findByApplicationId(applicationId)).thenReturn(courtApplicationEntity);
+        when(stringToJsonObjectConverter.convert(applicationJsonObject.toString())).thenReturn(applicationJsonObject);
+        // lenient: the same converter also turns each document payload into a CourtDocument
+        lenient().when(jsonObjectToObjectConverter.convert(applicationJsonObject, CourtApplication.class)).thenCallRealMethod();
+    }
+
+    private static final String NOTICE_USER_GROUP = "Defence Lawyers";
+
+    private JsonEnvelope searchEnvelope(final String searchParam, final UUID id, final boolean isDefenceQuery) {
+        return JsonEnvelope.envelopeFrom(
+                JsonEnvelope.metadataBuilder().withId(randomUUID())
+                        .withName(COURT_DOCUMENTS_SEARCH_NAME)
+                        .withUserId(randomUUID().toString()).build(),
+                createObjectBuilder()
+                        .add(searchParam, id.toString())
+                        .add("isDefenceQuery", isDefenceQuery)
+                        .build());
+    }
+
+    private CourtDocumentEntity applicationNoticeEntity(final String title, final UUID indexedApplicationId, final UUID indexedCaseId,
+                                                        final UUID noticeApplicationId, final UUID addresseeId) {
+        final List<String> userGroups = singletonList(NOTICE_USER_GROUP);
+        final DocumentTypeRBAC documentTypeRBAC = new DocumentTypeRBAC(userGroups, userGroups, now(), now().plusMonths(5), null, null);
+        final UUID courtDocumentId = randomUUID();
+        final CourtDocumentEntity courtDocumentEntity = courtDocumentEntity(courtDocumentId,
+                courtDocumentApplicationType(courtDocumentId, 10, documentTypeRBAC, userGroups, DOCUMENT_TYPE_ID_1, title));
+        final CourtDocumentIndexEntity indexEntity = new CourtDocumentIndexEntity();
+        indexEntity.setApplicationId(indexedApplicationId);
+        indexEntity.setProsecutionCaseId(indexedCaseId);
+        courtDocumentEntity.setIndices(new HashSet<>(singletonList(indexEntity)));
+
+        final JsonObject courtDocumentMetadata = objectToJsonObjectConverter.convert(CourtDocumentMetadata.courtDocumentMetadata()
+                .withPostalAddressee(PostalAddressee.postalAddressee()
+                        .withCourtApplicationPartyType(CourtApplicationPartyType.PERSON)
+                        .withCourtApplicationPartyId(addresseeId)
+                        .build())
+                .withApplicationNotice(ApplicationNotice.applicationNotice()
+                        .withApplicationId(noticeApplicationId)
+                        .withRole(ApplicationNoticeRole.RESPONDENT)
+                        .withChannel(ApplicationNoticeChannel.EMAIL)
+                        .build())
+                .build());
+        courtDocumentEntity.setDocumentMetadata(courtDocumentMetadata.toString());
+        lenient().when(stringToJsonObjectConverter.convert(courtDocumentEntity.getDocumentMetadata())).thenReturn(courtDocumentMetadata);
+        return courtDocumentEntity;
+    }
+
+    private void mockApplicationWithRespondent(final UUID applicationId, final UUID respondentId, final boolean isAddressConfidential) throws IOException {
+        final JsonObject applicationJsonObject = createObjectBuilder()
+                .add("type", createObjectBuilder().add("code", "MC80527").build())
+                .add("respondents", createArrayBuilder().add(objectToJsonObjectConverter.convert(CourtApplicationParty.courtApplicationParty()
+                        .withId(respondentId)
+                        .withPersonDetails(Person.person().withIsAddressConfidential(isAddressConfidential).build())
+                        .build())))
+                .build();
+        final CourtApplicationEntity courtApplicationEntity = new CourtApplicationEntity();
+        courtApplicationEntity.setPayload(applicationJsonObject.toString());
+        lenient().when(courtApplicationRepository.findByApplicationId(applicationId)).thenReturn(courtApplicationEntity);
+        lenient().when(stringToJsonObjectConverter.convert(applicationJsonObject.toString())).thenReturn(applicationJsonObject);
+        // lenient: on a case search the notice metadata is converted before the application is read,
+        // and a non-defence search does not read them at all
+        lenient().when(jsonObjectToObjectConverter.convert(applicationJsonObject, CourtApplication.class)).thenCallRealMethod();
+        lenient().when(userDetailsLoader.isUserHasPermissionForApplicationTypeCode(any(), any())).thenReturn(true);
+    }
+
+    private CourtDocumentsSearchResult search(final JsonEnvelope jsonEnvelopeIn) throws IOException {
+        mockReferenceData(jsonEnvelopeIn, createArrayBuilder()
+                .add(createObjectBuilder().add("groupName", NOTICE_USER_GROUP).build())
+                .build());
+        final JsonEnvelope jsonEnvelopeOut = target.searchCourtDocuments(jsonEnvelopeIn);
+        return jsonObjectToObjectConverter.convert(jsonEnvelopeOut.payloadAsJsonObject(), CourtDocumentsSearchResult.class);
+    }
 
     private void mockReferenceData(final JsonEnvelope jsonEnvelopeIn, final JsonArray userGroupArray) throws IOException {
 

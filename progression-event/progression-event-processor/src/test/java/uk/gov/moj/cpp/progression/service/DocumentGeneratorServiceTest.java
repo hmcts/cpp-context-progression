@@ -11,7 +11,10 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.anyOf;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static uk.gov.justice.services.messaging.JsonEnvelope.metadataBuilder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.moj.cpp.progression.service.DocumentGeneratorService.ACCOUNTING_DIVISION_CODE;
@@ -34,6 +37,7 @@ import uk.gov.justice.services.fileservice.api.FileStorer;
 import uk.gov.justice.services.messaging.Envelope;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.messaging.Metadata;
+import uk.gov.moj.cpp.progression.processor.exceptions.InvalidHearingTimeException;
 import uk.gov.moj.cpp.progression.material.client.MaterialUrlGenerator;
 import uk.gov.moj.cpp.progression.event.nows.order.Address;
 import uk.gov.moj.cpp.progression.event.nows.order.Cases;
@@ -45,9 +49,11 @@ import uk.gov.moj.cpp.progression.test.TestTemplates;
 import uk.gov.moj.cpp.system.documentgenerator.client.DocumentGeneratorClient;
 import uk.gov.moj.cpp.system.documentgenerator.client.DocumentGeneratorClientProducer;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -265,6 +271,74 @@ public class DocumentGeneratorServiceTest {
                         .add("emailAddress1", "emailAddress1@test.com").build()).build())
                 .add(ACCOUNTING_DIVISION_CODE, "77")
                 .build();
+    }
+
+    @Test
+    public void shouldUploadAnAlreadyRenderedNonNowDocumentUnderEachMaterialIdWithoutRenderingIt() throws Exception {
+        final byte[] documentData = {34, 56, 78, 90};
+        final UUID firstMaterialId = randomUUID();
+        final UUID secondMaterialId = randomUUID();
+        final UUID firstFileId = randomUUID();
+        final UUID secondFileId = randomUUID();
+        when(fileStorer.store(any(), any())).thenReturn(firstFileId, secondFileId);
+
+        documentGeneratorService.storeNonNowDocumentCopies(originatingEnvelope, documentData, List.of(firstMaterialId, secondMaterialId), "Document Title");
+
+        verify(documentGeneratorClientProducer, never()).documentGeneratorClient();
+        verify(fileStorer, times(2)).store(fileStorerMetaDataCaptor.capture(), fileStorerInputStreamCaptor.capture());
+        assertThat(fileStorerMetaDataCaptor.getValue().getString("fileName"), is("Document Title.pdf"));
+        for (final InputStream storedContent : fileStorerInputStreamCaptor.getAllValues()) {
+            assertThat(storedContent.readAllBytes(), is(documentData));
+        }
+        verify(materialService).uploadMaterial(firstFileId, firstMaterialId, originatingEnvelope);
+        verify(materialService).uploadMaterial(secondFileId, secondMaterialId, originatingEnvelope);
+    }
+
+    @Test
+    public void shouldRenderPdfWithTheSystemUser() throws Exception {
+        final byte[] documentData = {34, 56, 78, 90};
+        final UUID systemUserId = randomUUID();
+        final JsonObject documentPayload = createObjectBuilder().add("field", "value").build();
+        when(documentGeneratorClientProducer.documentGeneratorClient()).thenReturn(documentGeneratorClient);
+        when(systemUserProvider.getContextSystemUserId()).thenReturn(Optional.of(systemUserId));
+        when(documentGeneratorClient.generatePdfDocument(documentPayload, "TemplateName", systemUserId)).thenReturn(documentData);
+
+        assertThat(documentGeneratorService.renderPdf(documentPayload, "TemplateName"), is(documentData));
+
+        verify(fileStorer, never()).store(any(), any());
+    }
+
+    @Test
+    public void shouldWrapARenderFailure() throws Exception {
+        final UUID systemUserId = randomUUID();
+        final JsonObject documentPayload = createObjectBuilder().add("field", "value").build();
+        when(documentGeneratorClientProducer.documentGeneratorClient()).thenReturn(documentGeneratorClient);
+        when(systemUserProvider.getContextSystemUserId()).thenReturn(Optional.of(systemUserId));
+        when(documentGeneratorClient.generatePdfDocument(documentPayload, "TemplateName", systemUserId)).thenThrow(new IOException("down"));
+
+        assertThrows(InvalidHearingTimeException.class, () -> documentGeneratorService.renderPdf(documentPayload, "TemplateName"));
+    }
+
+    @Test
+    public void shouldStoreAnAlreadyRenderedDocumentAsANewMaterialWithoutRenderingIt() throws Exception {
+        final byte[] documentData = {34, 56, 78, 90};
+        final UUID applicationId = randomUUID();
+        final UUID fileId = randomUUID();
+        final Metadata metadata = metadataBuilder().withId(randomUUID()).withName("progression.event.test").withUserId(randomUUID().toString()).build();
+        when(originatingEnvelope.metadata()).thenReturn(metadata);
+        when(fileStorer.store(any(), any())).thenReturn(fileId);
+
+        final UUID materialId = documentGeneratorService.storeDocument(originatingEnvelope, documentData, "PostalNotification", sender, null, applicationId, false);
+
+        verify(documentGeneratorClientProducer, never()).documentGeneratorClient();
+        verify(fileStorer).store(fileStorerMetaDataCaptor.capture(), fileStorerInputStreamCaptor.capture());
+        assertThat(fileStorerMetaDataCaptor.getValue().getString("fileName").startsWith("PostalNotification"), is(true));
+        assertThat(fileStorerInputStreamCaptor.getValue().readAllBytes(), is(documentData));
+        verify(uploadMaterialService).uploadFile(uploadMaterialContextArgumentCaptor.capture());
+        final UploadMaterialContext uploadMaterialContext = uploadMaterialContextArgumentCaptor.getValue();
+        assertThat(uploadMaterialContext.getMaterialId(), is(materialId));
+        assertThat(uploadMaterialContext.getFileId(), is(fileId));
+        assertThat(uploadMaterialContext.getApplicationId(), is(applicationId));
     }
 
     @Test

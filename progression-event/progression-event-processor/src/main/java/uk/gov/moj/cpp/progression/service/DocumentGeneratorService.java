@@ -189,22 +189,51 @@ public class DocumentGeneratorService {
         }
     }
 
-        @Transactional(REQUIRES_NEW)
+    @Transactional(REQUIRES_NEW)
     public UUID generateDocument(final JsonEnvelope envelope, final JsonObject documentPayload, String templateName,
                                  final Sender sender, final UUID prosecutionCaseId, final UUID applicationId, final boolean isRemotePrintingRequired) {
+        return uploadRenderedDocument(envelope, renderPdf(documentPayload, templateName), templateName, sender, prosecutionCaseId, applicationId, isRemotePrintingRequired);
+    }
+
+    /**
+     * Renders the document as a PDF, outside any transaction, so the caller can store the same bytes more
+     * than once without rendering them again.
+     */
+    public byte[] renderPdf(final JsonObject documentPayload, final String templateName) {
+        try {
+            return documentGeneratorClientProducer.documentGeneratorClient().generatePdfDocument(documentPayload, templateName, getSystemUserUuid());
+        } catch (IOException | RuntimeException e) {
+            LOGGER.error(ERROR_MESSAGE, e);
+            throw new InvalidHearingTimeException("Error while generating document");
+        }
+    }
+
+    /**
+     * Stores an already rendered PDF as a new material, exactly as {@link #generateDocument} does after rendering.
+     */
+    @Transactional(REQUIRES_NEW)
+    public UUID storeDocument(final JsonEnvelope envelope, final byte[] pdf, final String templateName,
+                              final Sender sender, final UUID prosecutionCaseId, final UUID applicationId, final boolean isRemotePrintingRequired) {
+        return uploadRenderedDocument(envelope, pdf, templateName, sender, prosecutionCaseId, applicationId, isRemotePrintingRequired);
+    }
+
+    /**
+     * Shared by {@link #generateDocument} and {@link #storeDocument}; private, so each public method's own
+     * transaction applies and neither calls the other through {@code this}.
+     */
+    private UUID uploadRenderedDocument(final JsonEnvelope envelope, final byte[] pdf, final String templateName,
+                                        final Sender sender, final UUID prosecutionCaseId, final UUID applicationId, final boolean isRemotePrintingRequired) {
 
         final UUID materialId = randomUUID();
 
         try {
             final UUID userId = fromString(envelope.metadata().userId().orElseThrow(() -> new RuntimeException("UserId missing from event.")));
 
-            final byte[] resultOrderAsByteArray = documentGeneratorClientProducer.documentGeneratorClient().generatePdfDocument(documentPayload, templateName, getSystemUserUuid());
-
             addDocumentToMaterial(
                     sender,
                     envelope,
                     getTimeStampAmendedFileName(templateName),
-                    new ByteArrayInputStream(resultOrderAsByteArray),
+                    new ByteArrayInputStream(pdf),
                     userId,
                     randomUUID().toString(),
                     materialId,
@@ -212,7 +241,7 @@ public class DocumentGeneratorService {
                     applicationId,
                     isRemotePrintingRequired);
 
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             LOGGER.error(ERROR_MESSAGE, e);
             throw new InvalidHearingTimeException("Error while generating document");
         }
@@ -271,23 +300,38 @@ public class DocumentGeneratorService {
 
     @Transactional(REQUIRES_NEW)
     public void generateNonNowDocument(final JsonEnvelope envelope, final JsonObject documentPayload, String templateName, final UUID materialId, final String fileNameWithoutPdfExtension) {
+        renderAndUploadNonNowDocument(envelope, documentPayload, templateName, Collections.singletonList(materialId), fileNameWithoutPdfExtension);
+    }
 
-        final String fileName = fileNameWithoutPdfExtension+".pdf";
+    /**
+     * Uploads an already rendered PDF under each of the given material ids, in one transaction, without
+     * rendering it again. Each copy has its own file and material because the view store maps one material
+     * to one court document.
+     */
+    @Transactional(REQUIRES_NEW)
+    public void storeNonNowDocumentCopies(final JsonEnvelope envelope, final byte[] pdf,
+                                          final List<UUID> materialIds, final String fileNameWithoutPdfExtension) {
+        uploadNonNowDocument(envelope, pdf, materialIds, fileNameWithoutPdfExtension);
+    }
+
+    private void renderAndUploadNonNowDocument(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
+                                               final List<UUID> materialIds, final String fileNameWithoutPdfExtension) {
+        final byte[] document;
         try {
-            final byte[] resultOrderAsByteArray = documentGeneratorClientProducer
+            document = documentGeneratorClientProducer
                     .documentGeneratorClient()
                     .generatePdfDocument(documentPayload, templateName, getSystemUserUuid());
-
-            addDocumentToMaterial(
-                    envelope,
-                    fileName,
-                    new ByteArrayInputStream(resultOrderAsByteArray),
-                    materialId);
-
         } catch (IOException e) {
             LOGGER.error(ERROR_MESSAGE, e);
             throw new InvalidHearingTimeException("Error while generating non now document", e);
         }
+        uploadNonNowDocument(envelope, document, materialIds, fileNameWithoutPdfExtension);
+    }
+
+    private void uploadNonNowDocument(final JsonEnvelope envelope, final byte[] pdf,
+                                      final List<UUID> materialIds, final String fileNameWithoutPdfExtension) {
+        final String fileName = fileNameWithoutPdfExtension + ".pdf";
+        materialIds.forEach(materialId -> addDocumentToMaterial(envelope, fileName, new ByteArrayInputStream(pdf), materialId));
     }
 
     private void addDocumentToMaterial(Sender sender, JsonEnvelope originatingEnvelope, final String filename, final InputStream fileContent,
