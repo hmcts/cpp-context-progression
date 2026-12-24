@@ -131,7 +131,7 @@ public class SummonsDataPreparedEventProcessor {
      *     <li>generate summons document content</li>
      *     <li>generate template name</li>
      *     <li>create court document object and add document to CDES</li>
-     *     <li>documentGeneratorService.generateSummonsDocument for case ID or application ID and initiate upload material flow</li>
+     *     <li>documentGeneratorService.generateDocumentWithCopies for case ID or application ID and initiate upload material flow</li>
      * </ul>
      *
      * @param jsonEnvelope envelope with metadata and payload

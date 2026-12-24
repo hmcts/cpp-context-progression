@@ -44,6 +44,7 @@ import uk.gov.justice.core.courts.ContactNumber;
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtApplicationType;
+import uk.gov.justice.core.courts.CourtDocument;
 import uk.gov.justice.core.courts.CourtCentre;
 import uk.gov.justice.core.courts.JurisdictionType;
 import uk.gov.justice.core.courts.LegalEntityDefendant;
@@ -58,6 +59,10 @@ import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.core.sender.Sender;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.test.utils.core.enveloper.EnveloperFactory;
+import uk.gov.moj.cpp.progression.common.ApplicationNotice;
+import uk.gov.moj.cpp.progression.common.ApplicationNoticeChannel;
+import uk.gov.moj.cpp.progression.common.ApplicationNoticeRole;
+import uk.gov.moj.cpp.progression.common.CourtDocumentMetadata;
 import uk.gov.moj.cpp.progression.common.CourtApplicationPartyType;
 import uk.gov.moj.cpp.progression.domain.PostalAddress;
 import uk.gov.moj.cpp.progression.domain.PostalAddressee;
@@ -1495,6 +1500,89 @@ public class PostalServiceTest {
         assertThat(result.getLjaName(), is("East Hampshire Magistrates' Court"));
         assertThat(result.getApplicantName(), is("John Edward"));
         assertThat(result.getAddressee().getAddress().getLine1(), is("line1"));
+    }
+
+    @Test
+    public void shouldStorePostedNoticeUnderTheGivenTitleWithTheSameTemplate() {
+        final UUID postedMaterialId = randomUUID();
+        when(documentGeneratorService.generateDocument(any(), any(), eq(PostalService.POSTAL_NOTIFICATION), any(), any(), any(), anyBoolean())).thenReturn(postedMaterialId);
+        when(referenceDataService.getDocumentTypeAccessData(any(), any(), any())).thenReturn(Optional.of(generateDocumentTypeAccessForApplication(APPLICATION_DOCUMENT_TYPE_ID)));
+
+        postalService.sendPostalNotification(envelope, applicationId, PostalNotification.builder().withApplicantName("applicant").build(), null,
+                applicationNoticeMetadata(ApplicationNoticeRole.APPLICANT, ApplicationNoticeChannel.POST), "Applicant application hearing notice - by Post");
+
+        verify(sender).send(argThat(jsonEnvelope(
+                withMetadataEnvelopedFrom(envelope).withName(PROGRESSION_CREATE_DOCUMENT),
+                payloadIsJson(allOf(
+                        withJsonPath("$.courtDocument.name", equalTo("Applicant application hearing notice - by Post")),
+                        withJsonPath("$.courtDocument.materials[0].name", equalTo("Applicant application hearing notice - by Post")),
+                        withJsonPath("$.courtDocument.materials[0].id", equalTo(postedMaterialId.toString())),
+                        withJsonPath("$.courtDocument.documentCategory.applicationDocument.applicationId", equalTo(applicationId.toString())),
+                        withJsonPath("$.courtDocument.documentTypeId", equalTo(APPLICATION_DOCUMENT_TYPE_ID.toString())),
+                        withJsonPath("$.courtDocumentMetadata.applicationNotice.applicationId", equalTo(applicationId.toString())),
+                        withJsonPath("$.courtDocumentMetadata.applicationNotice.role", equalTo("APPLICANT")),
+                        withJsonPath("$.courtDocumentMetadata.applicationNotice.channel", equalTo("POST"))
+                )))));
+    }
+
+    @Test
+    public void shouldStoreCaseCopyInElectronicNotificationsOfTheLinkedCase() {
+        final UUID caseCopyMaterialId = randomUUID();
+
+        postalService.storeCaseNotificationCopy(envelope, caseId, caseCopyMaterialId,
+                applicationNoticeMetadata(ApplicationNoticeRole.RESPONDENT, ApplicationNoticeChannel.EMAIL), "Respondent application hearing notice - by Email");
+
+        verify(sender).send(argThat(jsonEnvelope(
+                withMetadataEnvelopedFrom(envelope).withName(PROGRESSION_CREATE_DOCUMENT),
+                payloadIsJson(allOf(
+                        withJsonPath("$.courtDocument.name", equalTo("Respondent application hearing notice - by Email")),
+                        withJsonPath("$.courtDocument.documentCategory.caseDocument.prosecutionCaseId", equalTo(caseId.toString())),
+                        withJsonPath("$.courtDocument.documentTypeId", equalTo(PostalService.ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID.toString())),
+                        withJsonPath("$.courtDocument.documentTypeDescription", equalTo("Electronic Notifications")),
+                        withJsonPath("$.courtDocument.materials[0].id", equalTo(caseCopyMaterialId.toString())),
+                        withJsonPath("$.courtDocument.mimeType", equalTo("application/pdf")),
+                        withJsonPath("$.courtDocumentMetadata.applicationNotice.applicationId", equalTo(applicationId.toString())),
+                        withJsonPath("$.courtDocumentMetadata.applicationNotice.role", equalTo("RESPONDENT")),
+                        withJsonPath("$.courtDocumentMetadata.applicationNotice.channel", equalTo("EMAIL"))
+                )))));
+    }
+
+    @Test
+    public void shouldStoreWelshNoticeUnderTheGivenTitle() {
+        final UUID welshMaterialId = randomUUID();
+        when(referenceDataService.getDocumentTypeAccessData(any(), any(), any())).thenReturn(Optional.of(generateDocumentTypeAccessForApplication(APPLICATION_DOCUMENT_TYPE_ID)));
+
+        postalService.sendPostalNotificationAaag(envelope, applicationId, null, welshMaterialId,
+                applicationNoticeMetadata(ApplicationNoticeRole.RESPONDENT, ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED),
+                "Respondent application hearing notice - awaiting Welsh translation");
+
+        verify(sender).send(argThat(jsonEnvelope(
+                withMetadataEnvelopedFrom(envelope).withName(PROGRESSION_CREATE_DOCUMENT),
+                payloadIsJson(allOf(
+                        withJsonPath("$.courtDocument.name", equalTo("Respondent application hearing notice - awaiting Welsh translation")),
+                        withJsonPath("$.courtDocument.materials[0].id", equalTo(welshMaterialId.toString())),
+                        withJsonPath("$.courtDocument.documentCategory.applicationDocument.applicationId", equalTo(applicationId.toString()))
+                )))));
+    }
+
+    @Test
+    public void shouldKeepPostalNotificationNameWhenNoTitleIsGiven() {
+        when(referenceDataService.getDocumentTypeAccessData(any(), any(), any())).thenReturn(Optional.of(generateDocumentTypeAccessForApplication(APPLICATION_DOCUMENT_TYPE_ID)));
+
+        final CourtDocument courtDocument = postalService.courtDocument(applicationId, randomUUID(), envelope, null);
+
+        assertThat(courtDocument.getName(), is(PostalService.POSTAL_NOTIFICATION));
+        assertThat(courtDocument.getMaterials().get(0).getName(), is(PostalService.POSTAL_NOTIFICATION));
+    }
+
+    private CourtDocumentMetadata applicationNoticeMetadata(final ApplicationNoticeRole role, final ApplicationNoticeChannel channel) {
+        return CourtDocumentMetadata.courtDocumentMetadata()
+                .withApplicationNotice(ApplicationNotice.applicationNotice()
+                        .withApplicationId(applicationId)
+                        .withRole(role)
+                        .withChannel(channel)
+                        .build())
+                .build();
     }
 
     private static JsonObject generateDocumentTypeAccessForApplication(UUID id) {
