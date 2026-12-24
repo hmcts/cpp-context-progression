@@ -3,6 +3,7 @@ package uk.gov.moj.cpp.progression.query;
 import static java.lang.Boolean.TRUE;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
+import static java.util.Collections.emptySet;
 import static java.util.Optional.ofNullable;
 import static java.util.UUID.randomUUID;
 import static java.util.stream.Collectors.toList;
@@ -366,9 +367,13 @@ public class CourtDocumentQueryView {
 
         final List<DocumentTypeAccessReferenceData> documentTypeAccessReferenceDataList = getAllDocumentTypeAccess();
 
+        // One application read per search, however many notices refer to it; never kept beyond this request,
+        // so a party whose address becomes confidential is filtered on the next search
+        final Map<UUID, Set<UUID>> confidentialAddressPartyIdsByApplicationId = new HashMap<>();
+
         courtDocumentEntities.stream()
                 .filter(entity -> !entity.isRemoved())
-                .filter(entity -> !isPostalNotificationAddressConfidentialForDefenceUser(envelope, entity))
+                .filter(entity -> !isPostalNotificationAddressConfidentialForDefenceUser(envelope, entity, confidentialAddressPartyIdsByApplicationId))
                 .map(this::courtDocument)
                 .filter(courtDocument -> documentTypeIds.isEmpty()
                         || documentTypeIds.contains(courtDocument.getDocumentTypeId()))
@@ -441,7 +446,8 @@ public class CourtDocumentQueryView {
     }
 
 
-    private boolean isPostalNotificationAddressConfidentialForDefenceUser(final JsonEnvelope envelope, final CourtDocumentEntity courtDocumentEntity) {
+    private boolean isPostalNotificationAddressConfidentialForDefenceUser(final JsonEnvelope envelope, final CourtDocumentEntity courtDocumentEntity,
+                                                                           final Map<UUID, Set<UUID>> confidentialAddressPartyIdsByApplicationId) {
         if(!envelope.payloadAsJsonObject().containsKey(IS_DEFENCE_QUERY) || Boolean.FALSE.equals(envelope.payloadAsJsonObject().getBoolean(IS_DEFENCE_QUERY))) {
             return false;
         }
@@ -450,7 +456,7 @@ public class CourtDocumentQueryView {
         if (POSTAL_NOTIFICATION.equalsIgnoreCase(courtDocument.getName())) {
             // Notices stored before CHD-3431 are recognised by their fixed name and the application index
             return documentMetadata(courtDocumentEntity)
-                    .map(courtDocumentMetadata -> isAddressConfidential(courtDocumentMetadata, applicationIdFromIndex(courtDocumentEntity)))
+                    .map(courtDocumentMetadata -> isAddressConfidential(courtDocumentMetadata, applicationIdFromIndex(courtDocumentEntity), confidentialAddressPartyIdsByApplicationId))
                     .orElse(false);
         }
 
@@ -458,7 +464,8 @@ public class CourtDocumentQueryView {
         // in application material or in a linked case's Electronic Notifications
         return documentMetadata(courtDocumentEntity)
                 .filter(courtDocumentMetadata -> nonNull(courtDocumentMetadata.getApplicationNotice()))
-                .map(courtDocumentMetadata -> isAddressConfidential(courtDocumentMetadata, ofNullable(courtDocumentMetadata.getApplicationNotice().getApplicationId())))
+                .map(courtDocumentMetadata -> isAddressConfidential(courtDocumentMetadata, ofNullable(courtDocumentMetadata.getApplicationNotice().getApplicationId()),
+                        confidentialAddressPartyIdsByApplicationId))
                 .orElse(false);
     }
 
@@ -475,7 +482,8 @@ public class CourtDocumentQueryView {
                 .findFirst();
     }
 
-    private boolean isAddressConfidential(final CourtDocumentMetadata courtDocumentMetadata, final Optional<UUID> applicationId) {
+    private boolean isAddressConfidential(final CourtDocumentMetadata courtDocumentMetadata, final Optional<UUID> applicationId,
+                                          final Map<UUID, Set<UUID>> confidentialAddressPartyIdsByApplicationId) {
         if (applicationId.isEmpty()) {
             return false;
         }
@@ -484,18 +492,29 @@ public class CourtDocumentQueryView {
         if (isNull(postalAddressee) || isNull(postalAddressee.getCourtApplicationPartyId()) || !PERSON.equals(postalAddressee.getCourtApplicationPartyType())) {
             return false;
         }
-        final CourtApplication courtApplication = getCourtApplication(applicationId.get());
 
-        return Stream.of(
-                        Stream.ofNullable(courtApplication.getApplicant()),
-                        nonNull(courtApplication.getRespondents()) ? courtApplication.getRespondents().stream() : Stream.<CourtApplicationParty>empty(),
-                        nonNull(courtApplication.getThirdParties()) ? courtApplication.getThirdParties().stream() : Stream.<CourtApplicationParty>empty()
-                ).flatMap(s -> s)
-                .anyMatch(party ->
-                        postalAddressee.getCourtApplicationPartyId().equals(party.getId()) &&
-                                party.getPersonDetails() != null &&
-                                Boolean.TRUE.equals(party.getPersonDetails().getIsAddressConfidential())
-                );
+        return confidentialAddressPartyIdsByApplicationId
+                .computeIfAbsent(applicationId.get(), this::confidentialAddressPartyIds)
+                .contains(postalAddressee.getCourtApplicationPartyId());
+    }
+
+    /**
+     * The ids of the application's applicant, respondents and third parties whose address is confidential;
+     * empty when the application is not in the view store.
+     */
+    private Set<UUID> confidentialAddressPartyIds(final UUID applicationId) {
+        return ofNullable(getCourtApplication(applicationId))
+                .map(courtApplication -> Stream.of(
+                                Stream.ofNullable(courtApplication.getApplicant()),
+                                nonNull(courtApplication.getRespondents()) ? courtApplication.getRespondents().stream() : Stream.<CourtApplicationParty>empty(),
+                                nonNull(courtApplication.getThirdParties()) ? courtApplication.getThirdParties().stream() : Stream.<CourtApplicationParty>empty()
+                        ).flatMap(s -> s)
+                        .filter(party -> nonNull(party.getId())
+                                && nonNull(party.getPersonDetails())
+                                && TRUE.equals(party.getPersonDetails().getIsAddressConfidential()))
+                        .map(CourtApplicationParty::getId)
+                        .collect(Collectors.toSet()))
+                .orElse(emptySet());
     }
 
 

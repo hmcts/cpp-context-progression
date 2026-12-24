@@ -105,6 +105,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import javax.json.JsonArray;
+import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
 import javax.json.JsonValue;
@@ -2323,6 +2324,69 @@ public class CourtDocumentQueryViewTest {
         final CourtDocumentsSearchResult result = search(jsonEnvelopeIn);
 
         assertThat(result.getDocumentIndices().size(), is(1));
+    }
+
+    @Test
+    void shouldReadEachApplicationOnceWhenSeveralNoticesReferToIt() throws IOException {
+        final UUID applicationId = randomUUID();
+        final UUID caseId = randomUUID();
+        final UUID confidentialRespondentId = randomUUID();
+        final UUID otherRespondentId = randomUUID();
+        final JsonEnvelope jsonEnvelopeIn = searchEnvelope(CASE_ID, caseId, true);
+        final CourtDocumentEntity firstNoticeToConfidentialRespondent = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, confidentialRespondentId);
+        final CourtDocumentEntity secondNoticeToConfidentialRespondent = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, confidentialRespondentId);
+        final CourtDocumentEntity noticeToOtherRespondent = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, otherRespondentId);
+        when(courtDocumentRepository.findByProsecutionCaseIds(singletonList(caseId)))
+                .thenReturn(asList(firstNoticeToConfidentialRespondent, secondNoticeToConfidentialRespondent, noticeToOtherRespondent));
+        mockApplicationWithRespondents(applicationId,
+                respondent(confidentialRespondentId, true),
+                respondent(otherRespondentId, false));
+        when(courtDocumentTransform.transform(any(), any())).thenReturn(CourtDocumentIndex.courtDocumentIndex().withCaseIds(List.of(caseId)));
+
+        final CourtDocumentsSearchResult result = search(jsonEnvelopeIn);
+
+        assertThat(result.getDocumentIndices().size(), is(1));
+        verify(courtApplicationRepository, times(1)).findByApplicationId(applicationId);
+    }
+
+    @Test
+    void shouldShowApplicationNoticeWhenItsApplicationIsNotInTheViewStore() throws IOException {
+        final UUID applicationId = randomUUID();
+        final UUID caseId = randomUUID();
+        final UUID respondentId = randomUUID();
+        final JsonEnvelope jsonEnvelopeIn = searchEnvelope(CASE_ID, caseId, true);
+        final CourtDocumentEntity firstNotice = applicationNoticeEntity("Respondent application hearing notice - by Email", null, caseId, applicationId, respondentId);
+        final CourtDocumentEntity secondNotice = applicationNoticeEntity("Respondent application hearing notice - by Post", null, caseId, applicationId, respondentId);
+        when(courtDocumentRepository.findByProsecutionCaseIds(singletonList(caseId))).thenReturn(asList(firstNotice, secondNotice));
+        when(courtApplicationRepository.findByApplicationId(applicationId)).thenThrow(new NoResultException());
+        when(courtDocumentTransform.transform(any(), any())).thenReturn(CourtDocumentIndex.courtDocumentIndex().withCaseIds(List.of(caseId)));
+
+        final CourtDocumentsSearchResult result = search(jsonEnvelopeIn);
+
+        assertThat(result.getDocumentIndices().size(), is(2));
+        verify(courtApplicationRepository, times(1)).findByApplicationId(applicationId);
+    }
+
+    private JsonObject respondent(final UUID respondentId, final boolean isAddressConfidential) {
+        return objectToJsonObjectConverter.convert(CourtApplicationParty.courtApplicationParty()
+                .withId(respondentId)
+                .withPersonDetails(Person.person().withIsAddressConfidential(isAddressConfidential).build())
+                .build());
+    }
+
+    private void mockApplicationWithRespondents(final UUID applicationId, final JsonObject... respondents) {
+        final JsonArrayBuilder respondentArray = createArrayBuilder();
+        Arrays.stream(respondents).forEach(respondentArray::add);
+        final JsonObject applicationJsonObject = createObjectBuilder()
+                .add("type", createObjectBuilder().add("code", "MC80527").build())
+                .add("respondents", respondentArray)
+                .build();
+        final CourtApplicationEntity courtApplicationEntity = new CourtApplicationEntity();
+        courtApplicationEntity.setPayload(applicationJsonObject.toString());
+        when(courtApplicationRepository.findByApplicationId(applicationId)).thenReturn(courtApplicationEntity);
+        when(stringToJsonObjectConverter.convert(applicationJsonObject.toString())).thenReturn(applicationJsonObject);
+        // lenient: the same converter also turns each document payload into a CourtDocument
+        lenient().when(jsonObjectToObjectConverter.convert(applicationJsonObject, CourtApplication.class)).thenCallRealMethod();
     }
 
     private static final String NOTICE_USER_GROUP = "Defence Lawyers";

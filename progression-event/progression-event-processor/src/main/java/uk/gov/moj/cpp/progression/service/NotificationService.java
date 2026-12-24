@@ -746,10 +746,11 @@ public class NotificationService {
                         .build()).build())
                 .orElse(null);
         final JsonObject notificationPayload = objectToJsonObjectConverter.convert(postalNotification);
-        final UUID materialId = documentGeneratorService.generateDocument(event, notificationPayload, PostalService.POSTAL_NOTIFICATION, sender, null, postalNotificationDetails.getCourtApplication().getId(), false);
-        final String materialUrl = materialUrlGenerator.pdfFileStreamUrlFor(materialId);
+        // Rendered once for this party: the same bytes back the application copy and any linked-case copies
+        final byte[] noticePdf = documentGeneratorService.renderPdf(notificationPayload, PostalService.POSTAL_NOTIFICATION);
+        final UUID materialId = documentGeneratorService.storeDocument(event, noticePdf, PostalService.POSTAL_NOTIFICATION, sender, null, postalNotificationDetails.getCourtApplication().getId(), false);
 
-        storeApplicationNotice(event, notificationId, postalNotificationDetails, notificationPayload, materialId, materialUrl, courtDocumentMetadata, postalNotification, emailAddressOptional, addressOptional);
+        sendAndStoreApplicationNotice(event, notificationId, postalNotificationDetails, noticePdf, materialId, courtDocumentMetadata, postalNotification, emailAddressOptional, addressOptional);
     }
 
     private void sendNotificationToProsecutor(final JsonEnvelope event,
@@ -790,84 +791,108 @@ public class NotificationService {
         // Create PostalNotification
         final PostalNotification postalNotification = postalService.getPostalNotificationForProsecutor(event, postalNotificationDetails, postalAddressee);
 
-        // Convert PostalNotification to JSON and generate document
+        // Convert PostalNotification to JSON and render it once: the same bytes back the application copy
+        // and any linked-case copies
         final JsonObject notificationPayload = objectToJsonObjectConverter.convert(postalNotification);
-        final UUID materialId = documentGeneratorService.generateDocument(
-                event, notificationPayload, PostalService.POSTAL_NOTIFICATION, sender, null,
+        final byte[] noticePdf = documentGeneratorService.renderPdf(notificationPayload, PostalService.POSTAL_NOTIFICATION);
+        final UUID materialId = documentGeneratorService.storeDocument(
+                event, noticePdf, PostalService.POSTAL_NOTIFICATION, sender, null,
                 postalNotificationDetails.getCourtApplication().getId(), false
         );
-        final String materialUrl = materialUrlGenerator.pdfFileStreamUrlFor(materialId);
         final CourtDocumentMetadata courtDocumentMetadata = courtDocumentMetadata().withPostalAddressee(uk.gov.moj.cpp.progression.common.PostalAddressee.postalAddressee()
                 .withName(prosecutingAuthority.getName())
                 .withProsecutionAuthorityId(prosecutingAuthority.getProsecutionAuthorityId())
                 .withCourtApplicationPartyType(CourtApplicationPartyType.PROSECUTING_AUTHORITY)
                 .build()).build();
-        storeApplicationNotice(event, notificationId, postalNotificationDetails, notificationPayload, materialId, materialUrl, courtDocumentMetadata, postalNotification, emailAddressOptional, addressOptional);
+        sendAndStoreApplicationNotice(event, notificationId, postalNotificationDetails, noticePdf, materialId, courtDocumentMetadata, postalNotification, emailAddressOptional, addressOptional);
     }
 
     /**
-     * CHD-3431: stores the notice titled by the recipient's role and the channel used. Who is
-     * notified, by which channel, and the content are exactly as in the legacy path:
+     * CHD-3431: chooses how the notice reaches the party, then sends and stores it, titled by the
+     * recipient's role and the channel used. Who is notified, by which channel, and the content are
+     * exactly as in the legacy path:
      * <ul>
      *     <li>Welsh translation required: stored in application material only, not sent;</li>
-     *     <li>email held: emailed, stored in application material and, with its own PDF, in the
-     *     Electronic Notifications section of each linked case;</li>
-     *     <li>otherwise, address held: posted and stored in application material only.</li>
+     *     <li>email held: emailed, stored in application material and in the Electronic Notifications
+     *     section of each linked case;</li>
+     *     <li>otherwise, address held: posted and stored in application material only;</li>
+     *     <li>neither: nothing is sent or stored.</li>
      * </ul>
      */
     @SuppressWarnings({"squid:S00107"})
-    private void storeApplicationNotice(final JsonEnvelope event, final UUID notificationId,
-                                        final PostalNotificationDetails postalNotificationDetails, final JsonObject notificationPayload,
-                                        final UUID materialId, final String materialUrl,
-                                        final CourtDocumentMetadata addresseeMetadata, final PostalNotification postalNotification,
-                                        final Optional<String> emailAddressOptional, final Optional<Address> addressOptional) {
-
-        final UUID applicationId = postalNotificationDetails.getCourtApplication().getId();
-        final ApplicationNoticeRole noticeRole = postalNotificationDetails.getNoticeRole();
-
+    private void sendAndStoreApplicationNotice(final JsonEnvelope event, final UUID notificationId,
+                                               final PostalNotificationDetails postalNotificationDetails, final byte[] noticePdf,
+                                               final UUID materialId, final CourtDocumentMetadata addresseeMetadata,
+                                               final PostalNotification postalNotification,
+                                               final Optional<String> emailAddressOptional, final Optional<Address> addressOptional) {
         if (Boolean.TRUE.equals(postalNotificationDetails.getWelTranslationRequired())) {
-            final ApplicationNoticeChannel channel = ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED;
-            postalService.sendPostalNotificationAaag(event, applicationId, null, materialId,
-                    applicationNoticeMetadata(addresseeMetadata, applicationId, noticeRole, channel),
-                    ApplicationNoticeTitle.title(noticeRole, channel));
-            return;
-        }
-
-        if (emailAddressOptional.isPresent()) {
-            final ApplicationNoticeChannel channel = ApplicationNoticeChannel.EMAIL;
-            final String title = ApplicationNoticeTitle.title(noticeRole, channel);
-            final CourtDocumentMetadata metadata = applicationNoticeMetadata(addresseeMetadata, applicationId, noticeRole, channel);
-
-            sendEmail(event, notificationId, null, applicationId, null,
-                    singletonList(
-                            buildEmailChannel(
-                                    emailAddressOptional.get(), postalNotificationDetails.getCourtApplication().getApplicationReference(),
-                                    postalNotificationDetails.getCourtApplication().getType().getType(),
-                                    postalNotificationDetails.getCourtApplication().getType().getLegislation(),
-                                    postalNotificationDetails.getHearingDate(),
-                                    postalNotificationDetails.getHearingTime(),
-                                    ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getName).orElse(EMPTY),
-                                    ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getAddress).orElse(null), materialUrl)
-                    ));
-
-            sendCreateCourtDocument(event, postalService.courtDocument(applicationId, materialId, event, null, title), metadata);
-            storeCaseNotificationCopies(event, postalNotificationDetails.getCourtApplication(), notificationPayload, metadata, title);
-            return;
-        }
-
-        if (addressOptional.isPresent()) {
-            final ApplicationNoticeChannel channel = ApplicationNoticeChannel.POST;
-            // linkedCaseId null; GPE-15039 Commented temporarily
-            postalService.sendPostalNotification(event, applicationId, postalNotification, null,
-                    applicationNoticeMetadata(addresseeMetadata, applicationId, noticeRole, channel),
-                    ApplicationNoticeTitle.title(noticeRole, channel));
+            storeWelshApplicationNotice(event, postalNotificationDetails, materialId, addresseeMetadata);
+        } else if (emailAddressOptional.isPresent()) {
+            emailAndStoreApplicationNotice(event, notificationId, postalNotificationDetails, noticePdf, materialId, addresseeMetadata, emailAddressOptional.get());
+        } else if (addressOptional.isPresent()) {
+            postAndStoreApplicationNotice(event, postalNotificationDetails, postalNotification, addresseeMetadata);
         }
     }
 
     /**
-     * One copy per linked case, each with its own PDF: court_document_material is keyed on the
-     * material id, so a PDF cannot back two court documents. No linked case: no copy.
+     * Welsh translation required: stored in application material, titled by role only (BR7, OQ-2), and not sent.
      */
+    private void storeWelshApplicationNotice(final JsonEnvelope event, final PostalNotificationDetails postalNotificationDetails,
+                                             final UUID materialId, final CourtDocumentMetadata addresseeMetadata) {
+        final UUID applicationId = postalNotificationDetails.getCourtApplication().getId();
+        final ApplicationNoticeRole noticeRole = postalNotificationDetails.getNoticeRole();
+        final ApplicationNoticeChannel channel = ApplicationNoticeChannel.WELSH_TRANSLATION_REQUIRED;
+        postalService.sendPostalNotificationAaag(event, applicationId, null, materialId,
+                applicationNoticeMetadata(addresseeMetadata, applicationId, noticeRole, channel),
+                ApplicationNoticeTitle.title(noticeRole, channel));
+    }
+
+    /**
+     * Email held: emailed with a link to the PDF, stored in application material and, with the same
+     * rendered PDF, in the Electronic Notifications section of each linked case.
+     */
+    private void emailAndStoreApplicationNotice(final JsonEnvelope event, final UUID notificationId,
+                                                final PostalNotificationDetails postalNotificationDetails, final byte[] noticePdf,
+                                                final UUID materialId, final CourtDocumentMetadata addresseeMetadata,
+                                                final String emailAddress) {
+        final CourtApplication courtApplication = postalNotificationDetails.getCourtApplication();
+        final UUID applicationId = courtApplication.getId();
+        final ApplicationNoticeRole noticeRole = postalNotificationDetails.getNoticeRole();
+        final ApplicationNoticeChannel channel = ApplicationNoticeChannel.EMAIL;
+        final String title = ApplicationNoticeTitle.title(noticeRole, channel);
+        final CourtDocumentMetadata metadata = applicationNoticeMetadata(addresseeMetadata, applicationId, noticeRole, channel);
+        final String materialUrl = materialUrlGenerator.pdfFileStreamUrlFor(materialId);
+
+        sendEmail(event, notificationId, null, applicationId, null,
+                singletonList(
+                        buildEmailChannel(
+                                emailAddress, courtApplication.getApplicationReference(),
+                                courtApplication.getType().getType(),
+                                courtApplication.getType().getLegislation(),
+                                postalNotificationDetails.getHearingDate(),
+                                postalNotificationDetails.getHearingTime(),
+                                ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getName).orElse(EMPTY),
+                                ofNullable(postalNotificationDetails.getCourtCentre()).map(CourtCentre::getAddress).orElse(null), materialUrl)
+                ));
+
+        sendCreateCourtDocument(event, postalService.courtDocument(applicationId, materialId, event, null, title), metadata);
+        storeCaseNotificationCopies(event, courtApplication, noticePdf, metadata, title);
+    }
+
+    /**
+     * No email, address held: posted and stored in application material only.
+     */
+    private void postAndStoreApplicationNotice(final JsonEnvelope event, final PostalNotificationDetails postalNotificationDetails,
+                                               final PostalNotification postalNotification, final CourtDocumentMetadata addresseeMetadata) {
+        final UUID applicationId = postalNotificationDetails.getCourtApplication().getId();
+        final ApplicationNoticeRole noticeRole = postalNotificationDetails.getNoticeRole();
+        final ApplicationNoticeChannel channel = ApplicationNoticeChannel.POST;
+        // linkedCaseId null; GPE-15039 Commented temporarily
+        postalService.sendPostalNotification(event, applicationId, postalNotification, null,
+                applicationNoticeMetadata(addresseeMetadata, applicationId, noticeRole, channel),
+                ApplicationNoticeTitle.title(noticeRole, channel));
+    }
+
     /**
      * Files the emailed notice in application material with the same command, and through the same
      * sender, as before CHD-3431; only the name and metadata differ.
@@ -881,9 +906,14 @@ public class NotificationService {
         sender.send(enveloper.withMetadataFrom(event, PostalService.PROGRESSION_COMMAND_CREATE_COURT_DOCUMENT).apply(courtDocumentPayload));
     }
 
+    /**
+     * One copy per linked case, each stored as its own file and material from the same rendered PDF:
+     * court_document_material is keyed on the material id, so one material cannot back two court
+     * documents. No linked case: no copy.
+     */
     private void storeCaseNotificationCopies(final JsonEnvelope event,
                                              final CourtApplication courtApplication,
-                                             final JsonObject notificationPayload,
+                                             final byte[] noticePdf,
                                              final CourtDocumentMetadata metadata,
                                              final String title) {
         // Linked case id -> the material id of its copy, in linked-case order
@@ -893,9 +923,9 @@ public class NotificationService {
         if (caseCopyMaterialIds.isEmpty()) {
             return;
         }
-        // Rendered once for all linked cases; each copy is stored as its own file and material
-        // (court_document_material is keyed on the material id), and none asks for a letter or email.
-        documentGeneratorService.generateNonNowDocumentCopies(event, notificationPayload, PostalService.POSTAL_NOTIFICATION,
+        // The PDF already rendered for the application copy, not rendered again; each copy is stored as its own
+        // file and material (court_document_material is keyed on the material id), and none asks for a letter or email.
+        documentGeneratorService.storeNonNowDocumentCopies(event, noticePdf,
                 new ArrayList<>(caseCopyMaterialIds.values()), caseCopyFileNameWithoutPdfExtension());
         caseCopyMaterialIds.forEach((prosecutionCaseId, caseCopyMaterialId) ->
                 postalService.storeCaseNotificationCopy(event, prosecutionCaseId, caseCopyMaterialId, metadata, title));
