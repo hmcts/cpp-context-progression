@@ -189,10 +189,10 @@ public class DocumentGeneratorService {
         }
     }
 
-        @Transactional(REQUIRES_NEW)
+    @Transactional(REQUIRES_NEW)
     public UUID generateDocument(final JsonEnvelope envelope, final JsonObject documentPayload, String templateName,
                                  final Sender sender, final UUID prosecutionCaseId, final UUID applicationId, final boolean isRemotePrintingRequired) {
-        return storeDocument(envelope, renderPdf(documentPayload, templateName), templateName, sender, prosecutionCaseId, applicationId, isRemotePrintingRequired);
+        return uploadRenderedDocument(envelope, renderPdf(documentPayload, templateName), templateName, sender, prosecutionCaseId, applicationId, isRemotePrintingRequired);
     }
 
     /**
@@ -214,6 +214,15 @@ public class DocumentGeneratorService {
     @Transactional(REQUIRES_NEW)
     public UUID storeDocument(final JsonEnvelope envelope, final byte[] pdf, final String templateName,
                               final Sender sender, final UUID prosecutionCaseId, final UUID applicationId, final boolean isRemotePrintingRequired) {
+        return uploadRenderedDocument(envelope, pdf, templateName, sender, prosecutionCaseId, applicationId, isRemotePrintingRequired);
+    }
+
+    /**
+     * Shared by {@link #generateDocument} and {@link #storeDocument}; private, so each public method's own
+     * transaction applies and neither calls the other through {@code this}.
+     */
+    private UUID uploadRenderedDocument(final JsonEnvelope envelope, final byte[] pdf, final String templateName,
+                                        final Sender sender, final UUID prosecutionCaseId, final UUID applicationId, final boolean isRemotePrintingRequired) {
 
         final UUID materialId = randomUUID();
 
