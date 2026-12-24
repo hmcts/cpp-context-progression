@@ -5,7 +5,7 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CourtDocumentMaterialEn
 
 import java.util.UUID;
 
-import javax.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
 public class CourtDocumentMaterialRepository extends JpaEntityRepository<CourtDocumentMaterialEntity, UUID> {

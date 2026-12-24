@@ -31,8 +31,8 @@ For example, you can find the 5.11.1 RAR file at
             </resources>
         
             <dependencies>
-                <module name="javax.api"/>
-                <module name="javax.transaction.api"/>
+                <module name="jakarta.api"/>
+                <module name="jakarta.transaction.api"/>
             </dependencies>
         </module>
 

@@ -5,7 +5,7 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.entity.InitiateCourtApplicatio
 
 import java.util.UUID;
 
-import javax.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
 public class InitiateCourtApplicationRepository extends JpaEntityRepository<InitiateCourtApplicationEntity, UUID> {

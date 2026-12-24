@@ -6,7 +6,7 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CourtDocumentEntity;
 import java.util.List;
 import java.util.UUID;
 
-import javax.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ApplicationScoped;
 
 /**
  * The DeltaSpike queries referenced raw column names in HQL - prosecution_case_id, defendant_id,

@@ -26,12 +26,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import javax.inject.Inject;
-import javax.json.JsonArray;
-import javax.json.JsonArrayBuilder;
-import javax.json.JsonObject;
-import javax.json.JsonObjectBuilder;
-import javax.ws.rs.NotFoundException;
+import jakarta.inject.Inject;
+import jakarta.json.JsonArray;
+import jakarta.json.JsonArrayBuilder;
+import jakarta.json.JsonObject;
+import jakarta.json.JsonObjectBuilder;
+import jakarta.ws.rs.NotFoundException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -178,7 +178,7 @@ public class SplitHearingApi {
                     .computeIfAbsent(caseId, key -> new LinkedHashMap<>())
                     .computeIfAbsent(defendantId, key -> new LinkedHashSet<>());
             if (request.containsKey(DEFENDANT_OFFENCES) && !request.isNull(DEFENDANT_OFFENCES)) {
-                request.getJsonArray(DEFENDANT_OFFENCES).getValuesAs(javax.json.JsonString.class)
+                request.getJsonArray(DEFENDANT_OFFENCES).getValuesAs(jakarta.json.JsonString.class)
                         .forEach(offence -> offenceIds.add(offenceId(offence.getString())));
             }
         }
@@ -233,18 +233,18 @@ public class SplitHearingApi {
     }
 
     private static JsonArray prosecutionCasesToRemove(final Map<UUID, Map<UUID, Set<UUID>>> requested) {
-        final JsonArrayBuilder cases = javax.json.Json.createArrayBuilder();
+        final JsonArrayBuilder cases = jakarta.json.Json.createArrayBuilder();
         requested.forEach((caseId, byDefendant) -> {
-            final JsonArrayBuilder defendants = javax.json.Json.createArrayBuilder();
+            final JsonArrayBuilder defendants = jakarta.json.Json.createArrayBuilder();
             byDefendant.forEach((defendantId, offenceIds) -> {
-                final JsonArrayBuilder offences = javax.json.Json.createArrayBuilder();
+                final JsonArrayBuilder offences = jakarta.json.Json.createArrayBuilder();
                 offenceIds.forEach(offenceId ->
-                        offences.add(javax.json.Json.createObjectBuilder().add("offenceId", offenceId.toString())));
-                defendants.add(javax.json.Json.createObjectBuilder()
+                        offences.add(jakarta.json.Json.createObjectBuilder().add("offenceId", offenceId.toString())));
+                defendants.add(jakarta.json.Json.createObjectBuilder()
                         .add(DEFENDANT_ID, defendantId.toString())
                         .add("offencesToRemove", offences));
             });
-            cases.add(javax.json.Json.createObjectBuilder()
+            cases.add(jakarta.json.Json.createObjectBuilder()
                     .add("caseId", caseId.toString())
                     .add("defendantsToRemove", defendants));
         });

@@ -39,8 +39,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
-import javax.json.JsonObject;
-import javax.ws.rs.core.Response;
+import jakarta.json.JsonObject;
+import jakarta.ws.rs.core.Response;
 
 import org.awaitility.core.ConditionTimeoutException;
 import org.hamcrest.MatcherAssert;

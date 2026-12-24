@@ -12,7 +12,7 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.entity.CourtApplicationEntity;
 import java.util.List;
 import java.util.UUID;
 
-import javax.persistence.NoResultException;
+import jakarta.persistence.NoResultException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -4,7 +4,7 @@ import uk.gov.moj.cpp.progression.persistence.entity.Defendant;
 
 import java.util.UUID;
 
-import javax.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ApplicationScoped;
 
 
 /**

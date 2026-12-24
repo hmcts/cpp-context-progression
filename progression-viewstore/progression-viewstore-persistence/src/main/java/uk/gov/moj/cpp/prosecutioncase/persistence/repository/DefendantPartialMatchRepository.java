@@ -6,7 +6,7 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.entity.DefendantPartialMatchEn
 import java.util.List;
 import java.util.UUID;
 
-import javax.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ApplicationScoped;
 
 /**
  * The ordered finders previously returned DeltaSpike's QueryResult, and the query view paged it with

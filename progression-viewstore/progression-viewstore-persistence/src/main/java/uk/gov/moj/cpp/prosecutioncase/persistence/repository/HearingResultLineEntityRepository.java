@@ -5,7 +5,7 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.entity.HearingResultLineEntity
 
 import java.util.UUID;
 
-import javax.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
 public class HearingResultLineEntityRepository extends JpaEntityRepository<HearingResultLineEntity, UUID> {

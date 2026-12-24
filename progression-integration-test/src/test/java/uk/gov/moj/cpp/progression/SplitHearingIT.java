@@ -48,9 +48,9 @@ import uk.gov.justice.services.integrationtest.utils.jms.JmsMessageProducerClien
 import uk.gov.justice.services.messaging.JsonEnvelope;
 
 
-import javax.json.JsonArray;
-import javax.json.JsonObject;
-import javax.json.JsonObjectBuilder;
+import jakarta.json.JsonArray;
+import jakarta.json.JsonObject;
+import jakarta.json.JsonObjectBuilder;
 
 import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
@@ -402,7 +402,7 @@ public class SplitHearingIT extends AbstractIT {
                                            final String caseId,
                                            final String defendantId,
                                            final String... offenceIds) {
-        final javax.json.JsonArrayBuilder offences = createArrayBuilder();
+        final jakarta.json.JsonArrayBuilder offences = createArrayBuilder();
         for (final String offenceId : offenceIds) {
             offences.add(offenceId);
         }
@@ -464,7 +464,7 @@ public class SplitHearingIT extends AbstractIT {
                                                      final JsonObject weekCommencingDate,
                                                      final boolean sendNotificationToParties,
                                                      final String... offenceIds) {
-        final javax.json.JsonArrayBuilder offences = createArrayBuilder();
+        final jakarta.json.JsonArrayBuilder offences = createArrayBuilder();
         for (final String offenceId : offenceIds) {
             offences.add(offenceId);
         }

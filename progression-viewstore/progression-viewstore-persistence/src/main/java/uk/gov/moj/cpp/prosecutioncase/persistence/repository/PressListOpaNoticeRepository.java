@@ -5,7 +5,7 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.entity.PressListOpaNotice;
 
 import java.util.UUID;
 
-import javax.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
 public class PressListOpaNoticeRepository extends JpaEntityRepository<PressListOpaNotice, UUID> {

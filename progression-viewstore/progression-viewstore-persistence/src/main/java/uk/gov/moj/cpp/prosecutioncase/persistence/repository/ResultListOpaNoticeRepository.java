@@ -5,7 +5,7 @@ import uk.gov.moj.cpp.prosecutioncase.persistence.entity.ResultListOpaNotice;
 
 import java.util.UUID;
 
-import javax.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
 public class ResultListOpaNoticeRepository extends JpaEntityRepository<ResultListOpaNotice, UUID> {
