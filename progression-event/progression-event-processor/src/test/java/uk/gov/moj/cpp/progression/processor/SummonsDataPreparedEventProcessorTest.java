@@ -28,6 +28,8 @@ import static uk.gov.justice.core.courts.Address.address;
 import static uk.gov.justice.core.courts.AssociatedPerson.associatedPerson;
 import static uk.gov.justice.core.courts.ConfirmedProsecutionCaseId.confirmedProsecutionCaseId;
 import static uk.gov.justice.core.courts.CourtApplicationCase.courtApplicationCase;
+import static uk.gov.justice.core.courts.CourtOrder.courtOrder;
+import static uk.gov.justice.core.courts.CourtOrderOffence.courtOrderOffence;
 import static uk.gov.justice.core.courts.CourtApplicationParty.courtApplicationParty;
 import static uk.gov.justice.core.courts.CourtCentre.courtCentre;
 import static uk.gov.justice.core.courts.Defendant.defendant;
@@ -58,6 +60,7 @@ import uk.gov.justice.core.courts.AssociatedPerson;
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtApplicationPartyListingNeeds;
+import uk.gov.justice.core.courts.CourtOrderOffence;
 import uk.gov.justice.core.courts.Defendant;
 import uk.gov.justice.core.courts.InitiationCode;
 import uk.gov.justice.core.courts.ListDefendantRequest;
@@ -693,6 +696,43 @@ public class SummonsDataPreparedEventProcessorTest {
     }
 
     @Test
+    public void shouldCopyYouthBreachSummonsesToCourtOrderCaseWhenApplicationHasNoLinkedCasesAndServedByProsecutor() {
+        final CourtApplication courtApplication = breachCourtApplicationLinkedThroughCourtOrder(List.of(), CASE_ID);
+        givenApplicationSummons(BREACH, true, true, courtApplication);
+
+        summonsDataPreparedEventProcessor.requestSummons(envelope);
+
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(SUBJECT_TEMPLATE_NAME),
+                eq("Defendant Summons - by Email"), eq(false), eq(EMAIL_CHANNEL), notNull(UUID.class), eq(List.of(CASE_ID)));
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(PARENT_TEMPLATE_NAME),
+                eq("Parent/Guardian Summons - by Email"), eq(false), eq(EMAIL_CHANNEL), notNull(UUID.class), eq(List.of(CASE_ID)));
+    }
+
+    @Test
+    public void shouldCopyBreachSummonsOncePerCaseWhenCaseIsLinkedAndInCourtOrder() {
+        final CourtApplication courtApplication = breachCourtApplicationLinkedThroughCourtOrder(List.of(CASE_ID), CASE_ID, SECOND_CASE_ID);
+        givenApplicationSummons(BREACH, true, false, courtApplication);
+
+        summonsDataPreparedEventProcessor.requestSummons(envelope);
+
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(SUBJECT_TEMPLATE_NAME),
+                eq("Defendant Summons - by Email"), eq(false), eq(EMAIL_CHANNEL), notNull(UUID.class), eq(List.of(CASE_ID, SECOND_CASE_ID)));
+    }
+
+    @Test
+    public void shouldNotCopyYouthBreachSummonsesToCourtOrderCaseWhenSentForRemotePrinting() {
+        final CourtApplication courtApplication = breachCourtApplicationLinkedThroughCourtOrder(List.of(), CASE_ID);
+        givenApplicationSummons(BREACH, false, true, courtApplication);
+
+        summonsDataPreparedEventProcessor.requestSummons(envelope);
+
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(SUBJECT_TEMPLATE_NAME),
+                eq("Defendant Summons - by Post"), eq(true), eq(EMAIL_CHANNEL), notNull(UUID.class), eq(emptyList()));
+        verify(publishSummonsDocumentService).generateApplicationSummonsCourtDocument(eq(envelope), eq(APPLICATION_ID), any(SummonsDocument.class), eq(PARENT_TEMPLATE_NAME),
+                eq("Parent/Guardian Summons - by Post"), eq(true), eq(EMAIL_CHANNEL), notNull(UUID.class), eq(emptyList()));
+    }
+
+    @Test
     public void shouldKeepSummonsTitleAndStoreNoElectronicNotificationsCopyForNonBreachApplication() {
         final CourtApplication courtApplication = breachCourtApplication(prosecutorApplicant());
         givenApplicationSummons(APPLICATION, true, false, courtApplication);
@@ -748,6 +788,19 @@ public class SummonsDataPreparedEventProcessorTest {
                 .withCourtApplicationCases(List.of(
                         courtApplicationCase().withProsecutionCaseId(CASE_ID).build(),
                         courtApplicationCase().withProsecutionCaseId(SECOND_CASE_ID).build()))
+                .build();
+    }
+
+    private CourtApplication breachCourtApplicationLinkedThroughCourtOrder(final List<UUID> linkedCaseIds, final UUID... courtOrderCaseIds) {
+        final List<CourtOrderOffence> offences = Stream.of(courtOrderCaseIds)
+                .map(caseId -> courtOrderOffence().withProsecutionCaseId(caseId).build())
+                .toList();
+        return CourtApplication.courtApplication()
+                .withValuesFrom(breachCourtApplication(prosecutorApplicant()))
+                .withCourtApplicationCases(linkedCaseIds.stream()
+                        .map(caseId -> courtApplicationCase().withProsecutionCaseId(caseId).build())
+                        .toList())
+                .withCourtOrder(courtOrder().withId(randomUUID()).withCourtOrderOffences(offences).build())
                 .build();
     }
 

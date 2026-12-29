@@ -262,9 +262,10 @@ public class BreachSummonsOutcomeNotificationDocumentService {
     /**
      * Cases the application relates to, keyed by prosecution case id: the application's linked cases
      * first, then the cases of the breached court order's offences (a breach application is usually
-     * linked only through its court order). Each case appears once.
+     * linked only through its court order). Cases without an id are skipped and each case appears once.
+     * Also used by the breach summons, so both file their Electronic Notifications copies to the same cases.
      */
-    private static Map<UUID, ProsecutionCaseIdentifier> linkedCases(final CourtApplication courtApplication) {
+    public static Map<UUID, ProsecutionCaseIdentifier> linkedCases(final CourtApplication courtApplication) {
         final Map<UUID, ProsecutionCaseIdentifier> cases = new LinkedHashMap<>();
         ofNullable(courtApplication.getCourtApplicationCases()).orElse(emptyList()).stream()
                 .filter(linkedCase -> nonNull(linkedCase.getProsecutionCaseId()))

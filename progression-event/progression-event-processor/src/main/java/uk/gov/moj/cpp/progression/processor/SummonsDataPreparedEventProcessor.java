@@ -14,12 +14,12 @@ import static uk.gov.justice.core.courts.SummonsType.BREACH;
 import static uk.gov.justice.core.courts.SummonsType.FIRST_HEARING;
 import static uk.gov.justice.core.courts.SummonsType.SJP_REFERRAL;
 import static uk.gov.justice.core.courts.summons.SummonsDocument.summonsDocument;
+import static uk.gov.moj.cpp.progression.processor.summons.BreachSummonsOutcomeNotificationDocumentService.linkedCases;
 import static uk.gov.moj.cpp.progression.processor.summons.SummonsCode.generateSummons;
 import static uk.gov.moj.cpp.progression.processor.summons.SummonsCode.getSummonsCode;
 import static uk.gov.moj.cpp.progression.processor.summons.SummonsPayloadUtil.populateSummonsAddressee;
 
 import uk.gov.justice.core.courts.ConfirmedProsecutionCaseId;
-import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtApplicationPartyListingNeeds;
@@ -57,6 +57,7 @@ import uk.gov.moj.cpp.progression.service.RefDataService;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -232,7 +233,7 @@ public class SummonsDataPreparedEventProcessor {
      */
     private List<UUID> electronicNotificationCaseIds(final ApplicationSummonsContext context) {
         if (BREACH == context.summonsRequired() && !context.sendForRemotePrinting()) {
-            return linkedCaseIds(context.courtApplication());
+            return new ArrayList<>(linkedCases(context.courtApplication()).keySet());
         }
         return emptyList();
     }
@@ -246,15 +247,6 @@ public class SummonsDataPreparedEventProcessor {
             return SUMMONS_DOCUMENT_NAME;
         }
         return addressee + (sendForRemotePrinting ? BY_POST : BY_EMAIL);
-    }
-
-    private List<UUID> linkedCaseIds(final CourtApplication courtApplication) {
-        if (courtApplication.getCourtApplicationCases() == null) {
-            return emptyList();
-        }
-        return courtApplication.getCourtApplicationCases().stream()
-                .map(CourtApplicationCase::getProsecutionCaseId)
-                .toList();
     }
 
     private CourtApplication getCourtApplication(final JsonEnvelope jsonEnvelope, final UUID applicationId) {
