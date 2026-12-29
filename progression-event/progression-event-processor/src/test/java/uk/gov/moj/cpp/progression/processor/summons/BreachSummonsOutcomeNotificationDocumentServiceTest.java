@@ -5,6 +5,8 @@ import static java.util.Collections.singletonList;
 import static java.util.Optional.of;
 import static java.util.UUID.randomUUID;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.anEmptyMap;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
@@ -44,6 +46,7 @@ import uk.gov.justice.core.courts.CourtApplicationCase;
 import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtDocument;
 import uk.gov.justice.core.courts.CourtOrderOffence;
+import uk.gov.justice.core.courts.ProsecutionCaseIdentifier;
 import uk.gov.justice.core.courts.SummonsOutcome;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
 import uk.gov.justice.services.common.converter.ObjectToJsonObjectConverter;
@@ -57,7 +60,9 @@ import uk.gov.moj.cpp.progression.service.ProgressionService;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -475,6 +480,37 @@ public class BreachSummonsOutcomeNotificationDocumentServiceTest {
 
     private JsonEnvelope sourceEvent(final String name) {
         return envelopeFrom(metadataBuilder().withId(randomUUID()).withName(name), createObjectBuilder().build());
+    }
+
+    @Test
+    void shouldResolveNoLinkedCasesWhenApplicationHasNeitherLinkedCasesNorCourtOrder() {
+        assertThat(BreachSummonsOutcomeNotificationDocumentService.linkedCases(courtApplication().withId(APPLICATION_ID).build()), is(anEmptyMap()));
+    }
+
+    @Test
+    void shouldResolveCourtOrderCasesWhenApplicationHasNoLinkedCases() {
+        final CourtApplication application = courtOrderBreachApplication(prosecutorApplicant(PROSECUTION_AUTHORITY_ID), null, breachedOffence(CASE_ID, "TESTURN0001"));
+
+        final Map<UUID, ProsecutionCaseIdentifier> cases = BreachSummonsOutcomeNotificationDocumentService.linkedCases(application);
+
+        assertThat(new ArrayList<>(cases.keySet()), contains(CASE_ID));
+        assertThat(cases.get(CASE_ID).getCaseURN(), is("TESTURN0001"));
+    }
+
+    @Test
+    void shouldResolveLinkedCasesFirstThenCourtOrderCasesEachOnceSkippingCasesWithoutAnId() {
+        final UUID thirdCaseId = randomUUID();
+        final CourtApplication application = courtApplication()
+                .withValuesFrom(courtOrderBreachApplication(prosecutorApplicant(PROSECUTION_AUTHORITY_ID), null,
+                        breachedOffence(CASE_ID, "TESTURN0001"), breachedOffence(SECOND_CASE_ID, "TESTURN0002-ORDER"), breachedOffence(null, "TESTURN0000"),
+                        breachedOffence(CASE_ID, "TESTURN0001"), breachedOffence(thirdCaseId, "TESTURN0003")))
+                .withCourtApplicationCases(List.of(linkedCase(SECOND_CASE_ID, "TESTURN0002"), linkedCase(null, "TESTURN0000")))
+                .build();
+
+        final Map<UUID, ProsecutionCaseIdentifier> cases = BreachSummonsOutcomeNotificationDocumentService.linkedCases(application);
+
+        assertThat(new ArrayList<>(cases.keySet()), contains(SECOND_CASE_ID, CASE_ID, thirdCaseId));
+        assertThat(cases.get(SECOND_CASE_ID).getCaseURN(), is("TESTURN0002"));
     }
 
     private CourtApplication breachApplication(final CourtApplicationParty applicant) {
