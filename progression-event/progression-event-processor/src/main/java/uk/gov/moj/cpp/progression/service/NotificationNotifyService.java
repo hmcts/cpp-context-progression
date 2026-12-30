@@ -75,7 +75,8 @@ public class NotificationNotifyService {
     public void sendEmailNotification(final JsonEnvelope event, final JsonObject emailNotification) {
 
         if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("sending email notification - {} ", emailNotification);
+            LOGGER.info("sending email notification - notificationId: {}, templateId: {}",
+                    emailNotification.getString(FIELD_NOTIFICATION_ID, null), emailNotification.getString(FIELD_TEMPLATE_ID, null));
         }
 
         sender.sendAsAdmin(
@@ -90,7 +91,7 @@ public class NotificationNotifyService {
 
         final JsonObject notificationJsonObject = buildNotifyJsonObject(urn, email, notificationId, emailTemplateId, attachmentMaterialId);
         if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("sending email notification with attachment url - {} ", notificationJsonObject);
+            LOGGER.info("sending email notification with attachment url - notificationId: {}, templateId: {}", notificationId, emailTemplateId);
         }
 
         sender.sendAsAdmin(

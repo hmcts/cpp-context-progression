@@ -10,6 +10,8 @@ import static uk.gov.moj.cpp.progression.service.MetadataUtil.metadataWithNewAct
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 
 import uk.gov.justice.core.courts.CommittingCourt;
+import uk.gov.justice.core.courts.HearingListingNeeds;
+import uk.gov.justice.core.courts.HearingUnscheduledListingNeeds;
 import uk.gov.justice.core.courts.JurisdictionType;
 import uk.gov.justice.core.courts.ListCourtHearing;
 import uk.gov.justice.core.courts.ListUnscheduledCourtHearing;
@@ -79,7 +81,8 @@ public class ListingService {
 
     public void listCourtHearing(final JsonEnvelope jsonEnvelope, final ListCourtHearing listCourtHearing) {
         final JsonObject listCourtHearingJson = objectToJsonObjectConverter.convert(listCourtHearing);
-        LOGGER.info("Posting Send Case For Listing to listing '{}' ", listCourtHearingJson);
+        LOGGER.info("Posting Send Case For Listing to listing for hearings {}",
+                ofNullable(listCourtHearing.getHearings()).orElseGet(List::of).stream().map(HearingListingNeeds::getId).toList());
         sender.send(Enveloper.envelop(listCourtHearingJson).withName(LISTING_COMMAND_SEND_CASE_FOR_LISTING).withMetadataFrom(jsonEnvelope));
     }
 
@@ -106,7 +109,8 @@ public class ListingService {
 
     public void listUnscheduledHearings(final JsonEnvelope jsonEnvelope, final ListUnscheduledCourtHearing listUnscheduledCourtHearing) {
         final JsonObject payloadJson = objectToJsonObjectConverter.convert(listUnscheduledCourtHearing);
-        LOGGER.info("Posting UnscheduledCourtHearing to listing '{}' ", payloadJson);
+        LOGGER.info("Posting UnscheduledCourtHearing to listing for hearings {}",
+                ofNullable(listUnscheduledCourtHearing.getHearings()).orElseGet(List::of).stream().map(HearingUnscheduledListingNeeds::getId).toList());
         sender.send(Enveloper.envelop(payloadJson).withName(LISTING_COMMAND_SEND_UNSCHEDULED_COURT_HEARING).withMetadataFrom(jsonEnvelope));
     }
 

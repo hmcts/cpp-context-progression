@@ -42,6 +42,7 @@ import static uk.gov.justice.services.test.utils.core.random.RandomGenerator.STR
 import static uk.gov.justice.services.test.utils.core.reflection.ReflectionUtil.setField;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 
+import uk.gov.justice.core.courts.ContactNumber;
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.ConfirmedDefendant;
 import uk.gov.justice.core.courts.ConfirmedHearing;
@@ -2075,12 +2076,14 @@ public class HearingConfirmedEventProcessorTest {
 
     @Test
     public void shouldSendPostalNotificationForStandaloneApplicationsWhenHearingIsToday() {
-        processHearingConfirmedForStandaloneApplication(new UtcClock().now());
+        final UUID applicationId = processHearingConfirmedForStandaloneApplication(new UtcClock().now());
 
         verify(enveloper).withMetadataFrom(any(), eq(PROGRESSION_COMMAND_SEND_NOTIFICATION_FOR_AUTO_APPLICATION));
+        // the application holds the applicant's email, so only its id may be logged
+        verify(logger).info("sending notification for Application : {}", applicationId);
     }
 
-    private void processHearingConfirmedForStandaloneApplication(final ZonedDateTime sittingDay) {
+    private UUID processHearingConfirmedForStandaloneApplication(final ZonedDateTime sittingDay) {
         final UUID applicationId = randomUUID();
         final UUID hearingTypeId = randomUUID();
 
@@ -2105,7 +2108,14 @@ public class HearingConfirmedEventProcessorTest {
                         .withId(randomUUID())
                         .withJurisdictionType(JurisdictionType.MAGISTRATES)
                         .withCourtCentre(CourtCentre.courtCentre().withId(randomUUID()).build())
-                        .withCourtApplications(List.of(CourtApplication.courtApplication().withId(applicationId).build()))
+                        .withCourtApplications(List.of(CourtApplication.courtApplication()
+                                .withId(applicationId)
+                                .withApplicant(CourtApplicationParty.courtApplicationParty()
+                                        .withPersonDetails(Person.person()
+                                                .withContact(ContactNumber.contactNumber().withPrimaryEmail("applicant@test.com").build())
+                                                .build())
+                                        .build())
+                                .build()))
                         .withHearingDays(singletonList(HearingDay.hearingDay().withSittingDay(sittingDay).build()))
                         .withType(HearingType.hearingType().withId(hearingTypeId).withDescription("Plea").build())
                         .build());
@@ -2114,5 +2124,6 @@ public class HearingConfirmedEventProcessorTest {
         when(enveloperFunction.apply(any())).thenReturn(finalEnvelope);
 
         eventProcessor.processEvent(envelope);
+        return applicationId;
     }
 }

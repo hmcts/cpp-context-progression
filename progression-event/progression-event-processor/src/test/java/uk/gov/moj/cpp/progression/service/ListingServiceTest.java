@@ -7,6 +7,8 @@ import static java.util.stream.Collectors.toList;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.core.Is.is;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,6 +51,7 @@ import uk.gov.moj.cpp.progression.listing.domain.HearingDay;
 import uk.gov.moj.cpp.progression.listing.domain.ListedCase;
 import uk.gov.moj.cpp.progression.listing.domain.Offence;
 import uk.gov.moj.cpp.progression.service.dto.HearingList;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import javax.json.Json;
 import javax.json.JsonObject;
@@ -126,7 +129,7 @@ public class ListingServiceTest {
         //given
         ListCourtHearing listCourtHearing = getListCourtHearing();
 
-        final JsonObject listcourthearingjson = createObjectBuilder().build();
+        final JsonObject listcourthearingjson = createObjectBuilder().add("primaryEmail", "applicant@test.com").build();
 
         final JsonEnvelope envelopeReferral = JsonEnvelope.envelopeFrom(
                 JsonEnvelope.metadataBuilder().withId(randomUUID()).withName("referral").build(),
@@ -142,11 +145,18 @@ public class ListingServiceTest {
 
         final JsonEnvelope jsonEnvelope = buildJsonEnvelope();
 
-        listingService.listCourtHearing(jsonEnvelope, listCourtHearing);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            listingService.listCourtHearing(jsonEnvelope, listCourtHearing);
+            logged = logCapture.output();
+        }
 
         verify(sender).send(envelopeArgumentCaptor.capture());
         final Metadata metadata = envelopeArgumentCaptor.getValue().metadata();
         assertThat(metadata.name(), is(LISTING_COMMAND_SEND_CASE_FOR_LISTING));
+        assertThat(envelopeArgumentCaptor.getValue().payload().toString(), containsString("applicant@test.com"));
+        assertThat(logged, containsString(listCourtHearing.getHearings().get(0).getId().toString()));
+        assertThat(logged, not(containsString("applicant@test.com")));
 
 
         verifyNoMoreInteractions(sender);
@@ -157,7 +167,7 @@ public class ListingServiceTest {
         //given
         ListUnscheduledCourtHearing listCourtHearing = getListUnscheduledCourtHearing();
 
-        final JsonObject listCourtHearingJson = createObjectBuilder().build();
+        final JsonObject listCourtHearingJson = createObjectBuilder().add("primaryEmail", "applicant@test.com").build();
 
         final JsonEnvelope envelopeReferral = JsonEnvelope.envelopeFrom(
                 JsonEnvelope.metadataBuilder().withId(randomUUID()).withName("referral").build(),
@@ -170,11 +180,20 @@ public class ListingServiceTest {
 
         final JsonEnvelope jsonEnvelope = buildJsonEnvelope();
 
-        listingService.listUnscheduledHearings(jsonEnvelope, listCourtHearing);
+        when(objectToJsonObjectConverter.convert(any(ListUnscheduledCourtHearing.class))).thenReturn(listCourtHearingJson);
+
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            listingService.listUnscheduledHearings(jsonEnvelope, listCourtHearing);
+            logged = logCapture.output();
+        }
 
         verify(sender).send(envelopeArgumentCaptor.capture());
         final Metadata metadata = envelopeArgumentCaptor.getValue().metadata();
         assertThat(metadata.name(), is(LISTING_COMMAND_SEND_UNSCHEDULED_COURT_HEARING));
+        assertThat(envelopeArgumentCaptor.getValue().payload().toString(), containsString("applicant@test.com"));
+        assertThat(logged, containsString(listCourtHearing.getHearings().get(0).getId().toString()));
+        assertThat(logged, not(containsString("applicant@test.com")));
 
         verifyNoMoreInteractions(sender);
     }

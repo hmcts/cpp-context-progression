@@ -1015,7 +1015,7 @@ public class ProgressionService {
             }
 
             final JsonObject hearingListingStatusCommand = hearingListingStatusCommandBuilder.build();
-            LOGGER.info("update hearing listing status after send case for listing with payload {}", hearingListingStatusCommand);
+            LOGGER.info("update hearing listing status after send case for listing with hearingId {}", hearing.getId());
             sender.send(enveloper.withMetadataFrom(jsonEnvelope, PROGRESSION_UPDATE_DEFENDANT_LISTING_STATUS_COMMAND).apply(hearingListingStatusCommand));
         } else {
 
@@ -1029,7 +1029,7 @@ public class ProgressionService {
 
             final JsonObject hearingCreatedForApplicationCommand = hearingCreatedForApplicationCommandBuilder.build();
 
-            LOGGER.info("create hearing listing status after send application for listing with payload {}", hearingCreatedForApplicationCommand);
+            LOGGER.info("create hearing listing status after send application for listing with hearingId {}", hearing.getId());
 
             sender.send(JsonEnvelope.envelopeFrom(JsonEnvelope.metadataFrom(jsonEnvelope.metadata()).withName(PROGRESSION_CREATE_HEARING_FOR_APPLICATION_COMMAND),
                     hearingCreatedForApplicationCommand));
@@ -1198,7 +1198,7 @@ public class ProgressionService {
         final JsonObject hearingDetailChangedPayload = createObjectBuilder()
                 .add(HEARING, objectToJsonObjectConverter.convert(transformUpdatedHearing(confirmedHearing, jsonEnvelope)))
                 .build();
-        LOGGER.info("publish public hearing details changed event with payload {}", hearingDetailChangedPayload);
+        LOGGER.info("publish public hearing details changed event with hearingId {}", confirmedHearing.getId());
         sender.send(enveloper.withMetadataFrom(jsonEnvelope, PUBLIC_EVENT_HEARING_DETAIL_CHANGED).apply(hearingDetailChangedPayload));
     }
 

@@ -1,10 +1,15 @@
 package uk.gov.moj.cpp.progression.processor;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 import static uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory.metadataWithRandomUUID;
+import static uk.gov.moj.cpp.progression.test.TestTemplates.SAMPLE_OF_REPLY_TO_ADDRESS;
+import static uk.gov.moj.cpp.progression.test.TestTemplates.SAMPLE_OF_THE_SEND_TO_ADDRESS;
 import static uk.gov.moj.cpp.progression.test.TestTemplates.generateNcesNotificationRequested;
 
 import uk.gov.justice.core.courts.nces.NcesNotificationRequested;
@@ -17,6 +22,7 @@ import uk.gov.moj.cpp.progression.material.client.MaterialUrlGenerator;
 import uk.gov.moj.cpp.progression.service.ApplicationParameters;
 import uk.gov.moj.cpp.progression.service.DocumentGeneratorService;
 import uk.gov.moj.cpp.progression.service.NotificationService;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import java.util.UUID;
 
@@ -80,9 +86,17 @@ public class NCESNotificationRequestedEventProcessorTest {
         final JsonEnvelope eventEnvelope = envelope(nowDocumentRequest);
 
         when(applicationParameters.getNcesEmailTemplateId()).thenReturn(UUID.randomUUID().toString());
-        this.eventProcessor.processPublicNCESNotificationRequested(eventEnvelope);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            this.eventProcessor.processPublicNCESNotificationRequested(eventEnvelope);
+            logged = logCapture.output();
+        }
         verify(documentGeneratorService).generateNcesDocument(any(),any(),any(),any());
         verify(notificationService).sendEmail(any(),any(),any(),any(),any(),any());
+        assertThat(logged, containsString(nowDocumentRequest.getMaterialId().toString()));
+        assertThat(logged, not(containsString(SAMPLE_OF_THE_SEND_TO_ADDRESS)));
+        assertThat(logged, not(containsString(SAMPLE_OF_REPLY_TO_ADDRESS)));
+        assertThat(logged, not(containsString(nowDocumentRequest.getDocumentContent().getGobAccountNumber())));
     }
 
 

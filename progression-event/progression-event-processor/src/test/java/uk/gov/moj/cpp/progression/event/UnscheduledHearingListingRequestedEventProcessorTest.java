@@ -4,7 +4,9 @@ import static java.util.UUID.randomUUID;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
@@ -20,6 +22,7 @@ import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.progression.helper.HearingResultUnscheduledListingHelper;
 import uk.gov.moj.cpp.progression.helper.HearingUnscheduledListingHelper;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import java.util.List;
 import java.util.UUID;
@@ -69,6 +72,9 @@ public class UnscheduledHearingListingRequestedEventProcessorTest {
         final JsonArray courtApplications = createArrayBuilder()
                 .add(createObjectBuilder()
                         .add("id", APPLICATION_ID.toString())
+                        .add("applicant", createObjectBuilder()
+                                .add("personDetails", createObjectBuilder()
+                                        .add("contact", createObjectBuilder().add("primaryEmail", "applicant@test.com"))))
                         .add("judicialResults", createArrayBuilder()
                                 .add(createObjectBuilder()
                                         .add("judicialResultId", randomUUID().toString())
@@ -85,13 +91,19 @@ public class UnscheduledHearingListingRequestedEventProcessorTest {
 
         when(jsonObjectToObjectConverter.convert(any(), any())).thenReturn(unscheduledHearingListingRequested);
 
-        processor.process(event);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            processor.process(event);
+            logged = logCapture.output();
+        }
 
         verify(hearingResultUnscheduledListingHelper, times(1))
                 .processUnscheduledCourtHearings(any(), argumentCaptor.capture());
 
         assertThat(argumentCaptor.getValue(), notNullValue());
         assertThat(argumentCaptor.getValue().getId(), is(HEARING_ID));
+        assertThat(logged, containsString(HEARING_ID.toString()));
+        assertThat(logged, not(containsString("applicant@test.com")));
     }
 
     @Test

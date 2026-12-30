@@ -1,5 +1,8 @@
 package uk.gov.moj.cpp.progression.processor;
 
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static com.google.common.io.Resources.getResource;
 import static java.nio.charset.Charset.defaultCharset;
 import static org.mockito.ArgumentMatchers.any;
@@ -14,6 +17,7 @@ import uk.gov.justice.services.common.converter.StringToJsonObjectConverter;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory;
 import uk.gov.moj.cpp.progression.service.RestEasyClientService;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import java.io.IOException;
 
@@ -64,13 +68,19 @@ public class ProbationCaseworkerProcessorTest {
                 MetadataBuilderFactory.metadataWithRandomUUID("progression.events.hearing-populated-to-probation-caseworker"),
                 payload);
 
-        probationCaseworkerProcessor.processHearingPopulatedToProbationCaseworker(jsonEnvelope);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            probationCaseworkerProcessor.processHearingPopulatedToProbationCaseworker(jsonEnvelope);
+            logged = logCapture.output();
+        }
 
         final String expectedHearing = Resources.toString(getResource("expected.hearing.json"), defaultCharset());
 
         verify(restEasyClientService).post(eq(HEARING_DETAILS_URL),
                 eq(expectedHearing),
                 any());
+        assertThat(logged, containsString(hearing.getString("id")));
+        assertThat(logged, not(containsString("abc@test.com")));
     }
 
     @Test
@@ -85,12 +95,18 @@ public class ProbationCaseworkerProcessorTest {
                 MetadataBuilderFactory.metadataWithRandomUUID("progression.events.hearing-populated-to-probation-caseworker"),
                 payload);
 
-        probationCaseworkerProcessor.processDeletedHearingPopulatedToProbationCaseworker(jsonEnvelope);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            probationCaseworkerProcessor.processDeletedHearingPopulatedToProbationCaseworker(jsonEnvelope);
+            logged = logCapture.output();
+        }
 
         final String expectedHearing = Resources.toString(getResource("expected.hearing.json"), defaultCharset());
 
         verify(restEasyClientService).post(eq(HEARING_DELETED_URL),
                 eq(expectedHearing),
                 any());
+        assertThat(logged, containsString(hearing.getString("id")));
+        assertThat(logged, not(containsString("abc@test.com")));
     }
 }

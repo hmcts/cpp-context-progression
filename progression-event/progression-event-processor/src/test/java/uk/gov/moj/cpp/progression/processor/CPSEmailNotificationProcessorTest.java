@@ -5,7 +5,9 @@ import static java.util.UUID.randomUUID;
 import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -25,6 +27,8 @@ import uk.gov.moj.cpp.progression.service.NotificationService;
 import uk.gov.moj.cpp.progression.service.ProgressionService;
 import uk.gov.moj.cpp.progression.service.RefDataService;
 import uk.gov.moj.cpp.progression.service.UsersGroupService;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
+import uk.gov.moj.cpp.progression.value.object.CPSNotificationVO;
 import uk.gov.moj.cpp.progression.value.object.DefenceOrganisationVO;
 
 import java.util.List;
@@ -150,9 +154,15 @@ class CPSEmailNotificationProcessorTest {
             when(usersGroupService.getDefenceOrganisationDetails(any(), any()))
                     .thenReturn(buildDefenceOrganisationVO());
 
-            cpsEmailNotificationProcessor.processInstructedEmailNotification(envelope);
+            final String logged;
+            try (final LogCapture logCapture = LogCapture.start()) {
+                cpsEmailNotificationProcessor.processInstructedEmailNotification(envelope);
+                logged = logCapture.output();
+            }
 
             verify(notificationService, times(1)).sendCPSNotification(any(), any());
+            assertThat(logged, containsString(courtCentreId.toString()));
+            assertThat(logged, not(containsString("cps-mc@cps.gov.uk")));
         }
 
         @Test
@@ -556,6 +566,69 @@ class CPSEmailNotificationProcessorTest {
 
     @Nested
     class CriminalCase {
+
+        @Test
+        void shouldSendCPSNotificationUsingCourtCentreEmailWithoutLoggingIt() {
+            final UUID caseId = randomUUID();
+            final UUID defendantId = randomUUID();
+            final UUID courtCentreId = randomUUID();
+            final String cpsEmail = "cps-court@cps.gov.uk";
+
+            final JsonObject prosecutionCaseResponse = createObjectBuilder()
+                    .add("prosecutionCase", createObjectBuilder()
+                            .add("id", caseId.toString())
+                            .add("prosecutionCaseIdentifier", createObjectBuilder()
+                                    .add("prosecutionAuthorityReference", "TVL12345")
+                                    .add("prosecutionAuthorityCode", "TVL"))
+                            .add("defendants", createArrayBuilder()
+                                    .add(createObjectBuilder()
+                                            .add("id", defendantId.toString())
+                                            .add("personDefendant", createObjectBuilder()
+                                                    .add("personDetails", createObjectBuilder()
+                                                            .add("firstName", "Fred")
+                                                            .add("lastName", "Smith"))))))
+                    .add("hearingsAtAGlance", createObjectBuilder()
+                            .add("latestHearingJurisdictionType", "MAGISTRATES")
+                            .add("hearings", createArrayBuilder()
+                                    .add(createObjectBuilder()
+                                            .add("id", randomUUID().toString())
+                                            .add("hearingListingStatus", "HEARING_INITIALISED")
+                                            .add("courtCentre", createObjectBuilder()
+                                                    .add("id", courtCentreId.toString())
+                                                    .add("name", "Test Court"))
+                                            .add("hearingDays", createArrayBuilder()
+                                                    .add(createObjectBuilder()
+                                                            .add("sittingDay", "2099-12-31T09:00:00.000Z"))))))
+                    .build();
+
+            final JsonEnvelope envelope = JsonEnvelope.envelopeFrom(
+                    MetadataBuilderFactory.metadataWithRandomUUID("public.defence.event.record-instruction-details"),
+                    createObjectBuilder()
+                            .add("firstInstruction", true)
+                            .add("caseId", caseId.toString())
+                            .add("defendantId", defendantId.toString())
+                            .add("organisationId", randomUUID().toString())
+                            .build());
+
+            when(progressionService.getProsecutionCaseDetailById(any(), any()))
+                    .thenReturn(Optional.of(prosecutionCaseResponse));
+            when(usersGroupService.getDefenceOrganisationDetails(any(), any()))
+                    .thenReturn(buildDefenceOrganisationVO());
+            when(referenceDataService.getOrganisationUnitById(eq(courtCentreId), any(), any()))
+                    .thenReturn(Optional.of(createObjectBuilder().add("cpsEmailAddress", cpsEmail).build()));
+
+            final String logged;
+            try (final LogCapture logCapture = LogCapture.start()) {
+                cpsEmailNotificationProcessor.processInstructedEmailNotification(envelope);
+                logged = logCapture.output();
+            }
+
+            final ArgumentCaptor<CPSNotificationVO> notificationCaptor = ArgumentCaptor.forClass(CPSNotificationVO.class);
+            verify(notificationService, times(1)).sendCPSNotification(any(), notificationCaptor.capture());
+            assertThat(notificationCaptor.getValue().getCpsEmailAddress(), is(cpsEmail));
+            assertThat(logged, containsString(courtCentreId.toString()));
+            assertThat(logged, not(containsString(cpsEmail)));
+        }
 
         @Test
         void shouldNotSendDisassociationCommandWhenIsLAA() {

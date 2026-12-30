@@ -31,9 +31,8 @@ public class UnscheduledHearingListingRequestedEventProcessor {
 
     @Handles("progression.event.unscheduled-hearing-listing-requested")
     public void process(final JsonEnvelope event) {
-
-        LOGGER.info("Unscheduled listing , Processing progression.event.unscheduled-hearing-listing-requested {}.", event.payloadAsJsonObject());
         final UnscheduledHearingListingRequested unscheduledHearingListingRequested = jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), UnscheduledHearingListingRequested.class);
+        LOGGER.info("Unscheduled listing , Processing progression.event.unscheduled-hearing-listing-requested with hearingId {}.", unscheduledHearingListingRequested.getHearing().getId());
 
         if (isHearingResulted(unscheduledHearingListingRequested)) {
             hearingResultUnscheduledListingHelper.processUnscheduledCourtHearings(event, unscheduledHearingListingRequested.getHearing());

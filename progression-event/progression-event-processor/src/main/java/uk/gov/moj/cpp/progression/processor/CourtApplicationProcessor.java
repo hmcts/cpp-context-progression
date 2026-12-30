@@ -347,7 +347,7 @@ public class CourtApplicationProcessor {
         prosecutionCases.forEach(prosecutionCase -> prosecutionsWithCaseArray.add(objectToJsonObjectConverter.convert(prosecutionCase)));
         courtApplicationWithCase.add("prosecutionCases", prosecutionsWithCaseArray);
         final JsonObject courtApplicationWithCaseJsonObject = courtApplicationWithCase.build();
-        LOGGER.info("Raising event {} with jsonObject {} ", PUBLIC_PROGRESSION_COURT_APPLICATION_PROCEEDINGS_INITIATED, courtApplicationWithCaseJsonObject);
+        LOGGER.info("Raising event {} for applicationId {}", PUBLIC_PROGRESSION_COURT_APPLICATION_PROCEEDINGS_INITIATED, courtApplicationProceedingsInitiated.getCourtApplication().getId());
         sender.send(envelopeFrom(metadataFrom(event.metadata()).withName(PUBLIC_PROGRESSION_COURT_APPLICATION_PROCEEDINGS_INITIATED), courtApplicationWithCaseJsonObject));
     }
 
@@ -566,7 +566,7 @@ public class CourtApplicationProcessor {
         final List<CourtApplication> courtApplications = ofNullable(hearingInitiate.getHearing().getCourtApplications()).orElse(new ArrayList<>());
         courtApplications.forEach(courtApplication -> progressionService.updateCourtApplicationStatus(jsonEnvelope, courtApplication.getId(), ApplicationStatus.IN_PROGRESS));
 
-        LOGGER.info(" Box work Referred with payload {}", hearingInitiateCommand);
+        LOGGER.info("Box work Referred with applicationId {} and hearingId {}", applicationReferredToBoxwork.getApplication().getId(), hearing.getId());
         sender.send(envelopeFrom(metadataFrom(jsonEnvelope.metadata()).withName(PUBLIC_PROGRESSION_BOXWORK_APPLICATION_REFERRED), hearingInitiateCommand));
     }
 

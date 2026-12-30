@@ -82,8 +82,8 @@ public class VejCaseworkerProcessor {
             return;
         }
         final JsonObject payload = jsonEnvelope.payloadAsJsonObject();
-        LOGGER.info("progression.events.vej-hearing-populated-to-probation-caseworker event received with metadata {} and payload {}",
-                jsonEnvelope.metadata(), payload);
+        LOGGER.info("progression.events.vej-hearing-populated-to-probation-caseworker event received with metadata {} and hearingId {}",
+                jsonEnvelope.metadata(), getHearingId(payload));
         final JsonObject transformedHearingPayload = transformedHearing(payload);
         final JsonObject externalPayload = createObjectBuilder()
                 .add(HEARING, extractPoliceCases(transformedHearingPayload).get(HEARING))
@@ -92,8 +92,8 @@ public class VejCaseworkerProcessor {
         final JsonArray policeCaseProsecutors = (JsonArray) hearing.get(PROSECUTION_CASES);
         if (null != policeCaseProsecutors && !policeCaseProsecutors.isEmpty()) {
             final Response response = restEasyClientService.post(vejHearingDetailsUrl, externalPayload.toString(), subscriptionKey);
-            LOGGER.info("Azure Function VEP hearing populated API {} invoked with Request: {} Received response: {}",
-                    vejHearingDetailsUrl, externalPayload, response.getStatus());
+            LOGGER.info("Azure Function VEP hearing populated API {} invoked with hearingId: {} Received response: {}",
+                    vejHearingDetailsUrl, getHearingId(payload), response.getStatus());
         } else {
             LOGGER.info("Azure Function VEP hearing populated API is not invoked as the prosecutionPoliceCases is Empty {}",
                     policeCaseProsecutors);
@@ -106,10 +106,10 @@ public class VejCaseworkerProcessor {
             return;
         }
         final JsonObject payload = jsonEnvelope.payloadAsJsonObject();
-        LOGGER.info("progression.events.vej-deleted-hearing-populated-to-probation-caseworker event received with metadata {} and payload {}",
-                jsonEnvelope.metadata(), payload);
-        LOGGER.info("CHECK: progression.events.vej-deleted-hearing-populated-to-probation-caseworker:vejHearingDeleteUrl:{}, subscriptionKey:{}",
-                vejHearingDeleteUrl, subscriptionKey);
+        LOGGER.info("progression.events.vej-deleted-hearing-populated-to-probation-caseworker event received with metadata {} and hearingId {}",
+                jsonEnvelope.metadata(), getHearingId(payload));
+        LOGGER.info("CHECK: progression.events.vej-deleted-hearing-populated-to-probation-caseworker:vejHearingDeleteUrl:{}",
+                vejHearingDeleteUrl);
         final JsonObject transformedHearingPayload = transformedHearing(payload);
         final JsonObject externalPayload = createObjectBuilder()
                 .add(HEARING, extractPoliceCases(transformedHearingPayload).get(HEARING))
@@ -118,8 +118,8 @@ public class VejCaseworkerProcessor {
         final JsonArray policeCaseProsecutors = (JsonArray) hearing.get(PROSECUTION_CASES);
         if (null != policeCaseProsecutors && !policeCaseProsecutors.isEmpty()) {
             final Response response = restEasyClientService.post(vejHearingDeleteUrl, externalPayload.toString(), subscriptionKey);
-            LOGGER.info("Azure Function VEP hearing deleted API {} invoked with Request: {} Received response: {}",
-                    vejHearingDeleteUrl, externalPayload, response.getStatus());
+            LOGGER.info("Azure Function VEP hearing deleted API {} invoked with hearingId: {} Received response: {}",
+                    vejHearingDeleteUrl, getHearingId(payload), response.getStatus());
         } else {
             LOGGER.info("Azure Function VEP hearing deleted API is not invoked as the prosecutionPoliceCases is Empty {}",
                     policeCaseProsecutors);
@@ -128,7 +128,7 @@ public class VejCaseworkerProcessor {
 
     private JsonObject extractPoliceCases(final JsonObject hearingParent) {
         final JsonObject hearingObj = ((JsonObject) hearingParent.get(HEARING));
-        LOGGER.info("Starting extractPoliceCases prosecution cases from hearingParent {}", hearingParent);
+        LOGGER.info("Starting extractPoliceCases prosecution cases for hearingId {}", getHearingId(hearingParent));
         final JsonArray prosecutionCases = (JsonArray) hearingObj.get(PROSECUTION_CASES);
         final JsonArrayBuilder policeCaseProsecutionCasesBuilder = createArrayBuilder();
         final JsonArrayBuilder policeCasesBuilder = createArrayBuilder();
@@ -160,7 +160,7 @@ public class VejCaseworkerProcessor {
 
         JsonObject hearingParent1 = removeProperty(hearingParent, HEARING);
         hearingParent1 = addProperty(hearingParent1, HEARING, hearingObj1);
-        LOGGER.info("Ending extractPoliceCases prosecution cases from hearingParent1 {}", hearingParent1);
+        LOGGER.info("Ending extractPoliceCases prosecution cases for hearingId {}", getHearingId(hearingParent));
         return hearingParent1;
     }
 
@@ -334,4 +334,7 @@ public class VejCaseworkerProcessor {
         return createObjectBuilder();
     }
 
+    private static String getHearingId(final JsonObject payload) {
+        return payload.getJsonObject(HEARING).getString("id", null);
+    }
 }

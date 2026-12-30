@@ -1,8 +1,12 @@
 package uk.gov.moj.cpp.progression.processor;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 
 import uk.gov.justice.core.courts.ApplicationStatus;
 import uk.gov.justice.core.courts.CourtApplication;
@@ -15,6 +19,7 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.progression.service.ListingService;
 import uk.gov.moj.cpp.progression.service.ProgressionService;
 import uk.gov.moj.cpp.progression.transformer.ListCourtHearingTransformer;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -48,9 +53,6 @@ public class SlotsBookedForApplicationEventProcessorTest {
 
     @Mock
     private JsonEnvelope jsonEnvelope;
-
-    @Mock
-    private JsonObject payload;
 
     @Mock
     private JsonObjectToObjectConverter jsonObjectToObjectConverter;
@@ -91,13 +93,20 @@ public class SlotsBookedForApplicationEventProcessorTest {
                         .withStartTime(ZonedDateTime.now()).build()))
                 .withCourtApplications(Arrays.asList(courtApplication)).build();
 
+        final JsonObject payload = createObjectBuilder().add("primaryEmail", "applicant@test.com").build();
         when(jsonEnvelope.payloadAsJsonObject()).thenReturn(payload);
         when(jsonObjectToObjectConverter.convert(jsonEnvelope.payloadAsJsonObject(), SlotsBookedForApplication.class))
                 .thenReturn(slotsBookedForApplication);
         when(slotsBookedForApplication.getHearingRequest()).thenReturn(hearingListingNeeds);
         when(listCourtHearingTransformer.transform(any())).thenReturn(listCourtHearing);
 
-        this.eventProcessor.process(jsonEnvelope);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            this.eventProcessor.process(jsonEnvelope);
+            logged = logCapture.output();
+        }
+        assertThat(logged, containsString(hearingListingNeeds.getId().toString()));
+        assertThat(logged, not(containsString("applicant@test.com")));
         verify(progressionService).updateHearingListingStatusToSentForListing(jsonEnvelope, listCourtHearing);
         verify(progressionService).updateCourtApplicationStatus(jsonEnvelope, courtApplication.getId(), ApplicationStatus.UN_ALLOCATED);
         verify(listingService).listCourtHearing(jsonEnvelope, listCourtHearing);

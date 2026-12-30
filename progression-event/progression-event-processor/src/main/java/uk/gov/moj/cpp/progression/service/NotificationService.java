@@ -214,7 +214,7 @@ public class NotificationService {
 
             final JsonObject emailPayload = payloadBuilder.build();
 
-            LOGGER.info("sending email payload - {}", emailPayload);
+            LOGGER.info("sending email - notificationId: {}, caseId: {}, applicationId: {}, materialId: {}", notificationId, caseId, applicationId, materialId);
 
             sender.send(enveloper.withMetadataFrom(sourceEnvelope, "progression.command.email").apply(emailPayload));
 
@@ -255,7 +255,8 @@ public class NotificationService {
 
             final JsonObject emailPayload = payloadBuilder.build();
 
-            LOGGER.info("sending email payload - {}", emailPayload);
+            final List<UUID> notificationIds = notifications.stream().map(Notification::getNotificationId).toList();
+            LOGGER.info("sending email - notificationIds: {}, caseId: {}, applicationId: {}, materialId: {}", notificationIds, caseId, applicationId, materialId);
 
             sender.send(enveloper.withMetadataFrom(sourceEnvelope, "progression.command.email").apply(emailPayload));
 

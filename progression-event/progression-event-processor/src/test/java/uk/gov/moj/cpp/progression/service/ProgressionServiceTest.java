@@ -75,6 +75,7 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.progression.exception.DataValidationException;
 import uk.gov.moj.cpp.progression.processor.exceptions.CourtApplicationAndCaseNotFoundException;
 import uk.gov.moj.cpp.progression.transformer.HearingOffenceFilter;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import javax.json.JsonArray;
 import javax.json.JsonObject;
@@ -296,11 +297,17 @@ public class ProgressionServiceTest {
         when(referenceDataService.getOrganisationUnitById(updatedHearing.getCourtCentre().getId(), envelope, requester)).thenReturn(of(generateCourtCentreJson()));
         when(referenceDataService.getJudiciariesByJudiciaryIdList(asList(JUDICIARY_ID_1, JUDICIARY_ID_2), envelope, requester)).thenReturn(of(generateJudiciariesJson()));
 
-        progressionService.publishHearingDetailChangedPublicEvent(envelope, hearingUpdatedProcessed.getConfirmedHearing());
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            progressionService.publishHearingDetailChangedPublicEvent(envelope, hearingUpdatedProcessed.getConfirmedHearing());
+            logged = logCapture.output();
+        }
 
         verify(sender).send(envelopeArgumentCaptor.capture());
 
         assertThat(envelopeArgumentCaptor.getValue(), jsonEnvelope(metadata().withName(PUBLIC_EVENT_HEARING_DETAIL_CHANGED), payloadIsJson(allOf(withJsonPath("$.hearing.id", is(updatedHearing.getId().toString())), withJsonPath("$.hearing.type.description", is(updatedHearing.getType().getDescription())), withJsonPath("$.hearing.type.id", is(updatedHearing.getType().getId().toString())), withJsonPath("$.hearing.jurisdictionType", is(updatedHearing.getJurisdictionType().toString())), withJsonPath("$.hearing.reportingRestrictionReason", is(updatedHearing.getReportingRestrictionReason())), withJsonPath("$.hearing.hearingLanguage", is(updatedHearing.getHearingLanguage().toString())), withJsonPath("$.hearing.hearingDays[0].sittingDay", is(HEARING_DATE_1)), withJsonPath("$.hearing.hearingDays[1].sittingDay", is(HEARING_DATE_2)), withJsonPath("$.hearing.hearingDays[2].sittingDay", is(HEARING_DATE_3)), withJsonPath("$.hearing.courtCentre.id", is(COURT_CENTRE_ID.toString())), withJsonPath("$.hearing.courtCentre.name", is(COURT_CENTRE_NAME)), withJsonPath("$.hearing.judiciary[0].judicialId", is(JUDICIARY_ID_1.toString())), withJsonPath("$.hearing.judiciary[0].title", is(JUDICIARY_TITLE_1)), withJsonPath("$.hearing.judiciary[0].firstName", is(JUDICIARY_FIRST_NAME_1)), withJsonPath("$.hearing.judiciary[0].lastName", is(JUDICIARY_LAST_NAME_1)), withJsonPath("$.hearing.judiciary[0].judicialRoleType.judiciaryType", is(updatedHearing.getJudiciary().get(0).getJudicialRoleType().getJudiciaryType())), withJsonPath("$.hearing.judiciary[0].isDeputy", is(updatedHearing.getJudiciary().get(0).getIsDeputy())), withJsonPath("$.hearing.judiciary[0].isBenchChairman", is(updatedHearing.getJudiciary().get(0).getIsBenchChairman())), withJsonPath("$.hearing.judiciary[1].judicialId", is(JUDICIARY_ID_2.toString())), withJsonPath("$.hearing.judiciary[1].title", is(JUDICIARY_TITLE_2)), withJsonPath("$.hearing.judiciary[1].firstName", is(JUDICIARY_FIRST_NAME_2)), withJsonPath("$.hearing.judiciary[1].lastName", is(JUDICIARY_LAST_NAME_2)), withJsonPath("$.hearing.judiciary[1].judicialRoleType.judiciaryType", is(updatedHearing.getJudiciary().get(1).getJudicialRoleType().getJudiciaryType())), withJsonPath("$.hearing.judiciary[1].isDeputy", is(updatedHearing.getJudiciary().get(1).getIsDeputy())), withJsonPath("$.hearing.judiciary[1].isBenchChairman", is(updatedHearing.getJudiciary().get(1).getIsBenchChairman()))))));
+        assertThat(logged, containsString(updatedHearing.getId().toString()));
+        assertThat(logged, not(containsString(JUDICIARY_LAST_NAME_1)));
     }
 
     @Test
@@ -1386,6 +1393,71 @@ public class ProgressionServiceTest {
         assertThat(newApplications.get(0).getJudicialResults(), is(nullValue()));
         assertThat(newApplications.get(0).getCourtApplicationCases().get(0).getOffences().get(0).getJudicialResults(), is(nullValue()));
         assertThat(newApplications.get(0).getCourtOrder().getCourtOrderOffences().get(0).getOffence().getJudicialResults(), is(nullValue()));
+    }
+
+    @Test
+    public void shouldNotLogApplicantEmailWhenApplicationHearingIsSentForListing() {
+        final UUID hearingId = randomUUID();
+        final HearingListingNeeds hearing = HearingListingNeeds.hearingListingNeeds()
+                .withListedStartDateTime(ZonedDateTimes.fromString("2019-08-12T05:27:17.210Z"))
+                .withId(hearingId)
+                .withCourtApplications(singletonList(courtApplication()
+                        .withId(randomUUID())
+                        .withApplicant(CourtApplicationParty.courtApplicationParty()
+                                .withPersonDetails(Person.person()
+                                        .withContact(ContactNumber.contactNumber().withPrimaryEmail("applicant@test.com").build())
+                                        .build())
+                                .build())
+                        .build()))
+                .build();
+
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            progressionService.updateHearingListingStatusToSentForListing(getEnvelope(PROGRESSION_EVENT_NEXT_HEARINGS_REQUESTED), singletonList(hearing), null);
+            logged = logCapture.output();
+        }
+
+        verify(sender).send(envelopeArgumentCaptor.capture());
+        assertThat(envelopeArgumentCaptor.getValue().metadata().name(), is(PROGRESSION_CREATE_HEARING_FOR_APPLICATION_COMMAND));
+        assertThat(envelopeArgumentCaptor.getValue().payloadAsJsonObject().toString(), containsString("applicant@test.com"));
+        assertThat(logged, containsString(hearingId.toString()));
+        assertThat(logged, not(containsString("applicant@test.com")));
+    }
+
+    @Test
+    public void shouldNotLogApplicantEmailWhenCaseHearingIsSentForListing() {
+        final UUID hearingId = randomUUID();
+        final HearingListingNeeds hearing = HearingListingNeeds.hearingListingNeeds()
+                .withListedStartDateTime(ZonedDateTimes.fromString("2019-08-12T05:27:17.210Z"))
+                .withId(hearingId)
+                .withCourtApplications(singletonList(courtApplication()
+                        .withId(randomUUID())
+                        .withApplicant(CourtApplicationParty.courtApplicationParty()
+                                .withPersonDetails(Person.person()
+                                        .withContact(ContactNumber.contactNumber().withPrimaryEmail("applicant@test.com").build())
+                                        .build())
+                                .build())
+                        .build()))
+                .withProsecutionCases(singletonList(ProsecutionCase.prosecutionCase()
+                        .withId(randomUUID())
+                        .withDefendants(singletonList(Defendant.defendant()
+                                .withId(randomUUID())
+                                .withOffences(singletonList(Offence.offence().withId(randomUUID()).build()))
+                                .build()))
+                        .build()))
+                .build();
+
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            progressionService.updateHearingListingStatusToSentForListing(getEnvelope(PROGRESSION_EVENT_NEXT_HEARINGS_REQUESTED), singletonList(hearing), null);
+            logged = logCapture.output();
+        }
+
+        verify(sender).send(envelopeArgumentCaptor.capture());
+        assertThat(envelopeArgumentCaptor.getValue().metadata().name(), is(PROGRESSION_UPDATE_DEFENDANT_LISTING_STATUS_COMMAND));
+        assertThat(envelopeArgumentCaptor.getValue().payloadAsJsonObject().toString(), containsString("applicant@test.com"));
+        assertThat(logged, containsString(hearingId.toString()));
+        assertThat(logged, not(containsString("applicant@test.com")));
     }
 
     @Test

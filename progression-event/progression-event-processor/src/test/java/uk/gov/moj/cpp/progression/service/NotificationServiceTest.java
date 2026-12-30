@@ -13,8 +13,10 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.equalToIgnoringCase;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -74,9 +76,11 @@ import uk.gov.justice.core.courts.Offence;
 import uk.gov.justice.core.courts.Organisation;
 import uk.gov.justice.core.courts.Person;
 import uk.gov.justice.core.courts.PersonDefendant;
+import uk.gov.justice.core.courts.Personalisation;
 import uk.gov.justice.core.courts.ProsecutingAuthority;
 import uk.gov.justice.core.courts.ProsecutionCase;
 import uk.gov.justice.core.courts.SendNotificationForAutoApplicationInitiated;
+import uk.gov.justice.core.courts.notification.EmailChannel;
 import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
 import uk.gov.justice.services.common.converter.ObjectToJsonObjectConverter;
 import uk.gov.justice.services.common.converter.StringToJsonObjectConverter;
@@ -101,6 +105,7 @@ import uk.gov.moj.cpp.progression.value.object.DefenceOrganisationVO;
 import uk.gov.moj.cpp.progression.value.object.DefendantVO;
 import uk.gov.moj.cpp.progression.value.object.EmailTemplateType;
 import uk.gov.moj.cpp.progression.value.object.HearingVO;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -258,6 +263,61 @@ public class NotificationServiceTest {
                         withJsonPath("$.notificationId", equalTo(notificationId.toString())),
                         withJsonPath("$.materialId", equalTo(materialId.toString())))
                 ))));
+    }
+
+    @Test
+    public void shouldSendEmailWithNotificationIdWithoutLoggingEmailOrPersonalisation() {
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            notificationService.sendEmail(envelope, notificationId, caseId, null, materialId, singletonList(emailChannelWithPersonalData()));
+            logged = logCapture.output();
+        }
+
+        verifyEmailCommandSentWithPersonalData();
+        assertThat(logged, containsString(notificationId.toString()));
+        assertThat(logged, containsString(caseId.toString()));
+        assertThat(logged, containsString(materialId.toString()));
+        assertNoPersonalDataIn(logged);
+    }
+
+    @Test
+    public void shouldSendEmailWithGeneratedNotificationIdWithoutLoggingEmailOrPersonalisation() {
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            notificationService.sendEmail(envelope, null, applicationId, null, singletonList(emailChannelWithPersonalData()));
+            logged = logCapture.output();
+        }
+
+        verifyEmailCommandSentWithPersonalData();
+        final ArgumentCaptor<UUID> generatedNotificationId = ArgumentCaptor.forClass(UUID.class);
+        verify(systemIdMapperService).mapNotificationIdToApplicationId(eq(applicationId), generatedNotificationId.capture());
+        assertThat(logged, containsString(generatedNotificationId.getValue().toString()));
+        assertThat(logged, containsString(applicationId.toString()));
+        assertNoPersonalDataIn(logged);
+    }
+
+    private EmailChannel emailChannelWithPersonalData() {
+        return EmailChannel.emailChannel()
+                .withTemplateId(randomUUID())
+                .withSendToAddress("recipient@test.com")
+                .withReplyToAddress("replyto@test.com")
+                .withPersonalisation(Personalisation.personalisation().withAdditionalProperty("defendantName", "Fred Smith").build())
+                .build();
+    }
+
+    private void verifyEmailCommandSentWithPersonalData() {
+        verify(sender).send(argThat(jsonEnvelope(
+                withMetadataEnvelopedFrom(envelope).withName(PROGRESSION_COMMAND_EMAIL),
+                payloadIsJson(allOf(
+                        withJsonPath("$.notifications[0].sendToAddress", equalTo("recipient@test.com")),
+                        withJsonPath("$.notifications[0].replyToAddress", equalTo("replyto@test.com")),
+                        withJsonPath("$.notifications[0].personalisation.defendantName", equalTo("Fred Smith")))))));
+    }
+
+    private void assertNoPersonalDataIn(final String logged) {
+        assertThat(logged, not(containsString("recipient@test.com")));
+        assertThat(logged, not(containsString("replyto@test.com")));
+        assertThat(logged, not(containsString("Fred Smith")));
     }
 
     @Test
