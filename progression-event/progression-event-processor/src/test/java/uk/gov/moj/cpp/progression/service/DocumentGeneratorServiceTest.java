@@ -271,7 +271,7 @@ public class DocumentGeneratorServiceTest {
     }
 
     @Test
-    public void shouldRenderSummonsOnceAndStoreCopiesWithoutEmailOrLetterInTheSameCall() throws Exception {
+    public void shouldRenderDocumentOnceAndStoreCopiesWithoutEmailOrLetterInTheSameCall() throws Exception {
         final byte[] documentData = {34, 56, 78, 90};
         final UUID systemUserId = randomUUID();
         final UUID applicationId = randomUUID();
@@ -291,7 +291,7 @@ public class DocumentGeneratorServiceTest {
         when(documentGeneratorClient.generatePdfDocument(documentPayload, "BreachSummons", systemUserId)).thenReturn(documentData);
         when(fileStorer.store(any(), any())).thenReturn(summonsFileId, firstCopyFileId, secondCopyFileId);
 
-        documentGeneratorService.generateSummonsDocument(envelope, documentPayload, "BreachSummons", sender, null, applicationId,
+        documentGeneratorService.generateDocumentWithCopies(envelope, documentPayload, "BreachSummons", sender, null, applicationId,
                 false, emailChannel, materialId, List.of(firstCopyMaterialId, secondCopyMaterialId));
 
         verify(documentGeneratorClient, times(1)).generatePdfDocument(documentPayload, "BreachSummons", systemUserId);

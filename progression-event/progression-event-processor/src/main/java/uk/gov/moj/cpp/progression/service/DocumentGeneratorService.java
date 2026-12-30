@@ -220,16 +220,17 @@ public class DocumentGeneratorService {
     }
 
     /**
-     * Renders the summons once and uploads it under {@code materialId} with its email and letter, then
-     * stores the same document under each of {@code copyMaterialIds} (empty when there are no copies)
-     * without any email or letter. All uploads happen in this one transaction, so a failing copy cannot
-     * leave the summons (and its email) committed and resent on retry.
+     * Renders the document once and uploads it under {@code materialId}, with its email and letter when asked
+     * for, then stores the same document under each of {@code copyMaterialIds} (empty when there are no copies)
+     * without any email or letter. Used for summonses and their copies, and for application hearing notices
+     * and their linked-case copies. All uploads happen in this one transaction, so a failing copy cannot leave
+     * the document (and its email) committed and resent on retry.
      */
     @Transactional(REQUIRES_NEW)
-    public void generateSummonsDocument(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
-                                        final Sender sender, final UUID prosecutionCaseId, final UUID applicationId,
-                                        final boolean sendForRemotePrinting, final EmailChannel emailChannel, final UUID materialId,
-                                        final List<UUID> copyMaterialIds) {
+    public void generateDocumentWithCopies(final JsonEnvelope envelope, final JsonObject documentPayload, final String templateName,
+                                           final Sender sender, final UUID prosecutionCaseId, final UUID applicationId,
+                                           final boolean sendForRemotePrinting, final EmailChannel emailChannel, final UUID materialId,
+                                           final List<UUID> copyMaterialIds) {
         try {
             final UUID userId = fromString(envelope.metadata().userId().orElseThrow(() -> new RuntimeException(format("UserId missing from event %s", envelope.toObfuscatedDebugString()))));
 

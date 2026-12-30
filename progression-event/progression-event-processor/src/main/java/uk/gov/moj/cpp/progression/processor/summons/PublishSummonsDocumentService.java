@@ -117,7 +117,7 @@ public class PublishSummonsDocumentService {
                                          final EmailChannel emailChannel,
                                          final UUID materialId,
                                          final List<UUID> copyMaterialIds) {
-        documentGeneratorService.generateSummonsDocument(jsonEnvelope,
+        documentGeneratorService.generateDocumentWithCopies(jsonEnvelope,
                 objectToJsonObjectConverter.convert(summonsDocumentContent),
                 templateName,
                 sender,

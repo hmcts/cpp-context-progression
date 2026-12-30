@@ -35,6 +35,7 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addCou
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addProsecutionCaseToCrownCourt;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.civilCaseInitiateCourtProceedings;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getApplicationFor;
+import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsByApplication;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.getCourtDocumentsPerCase;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollCaseAndGetHearingForDefendant;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionFor;
@@ -42,6 +43,7 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.sendNo
 import static uk.gov.moj.cpp.progression.stub.DefenceStub.stubForAssociatedOrganisation;
 import static uk.gov.moj.cpp.progression.stub.NotificationServiceStub.verifyEmailNotificationIsNotRaisedWithContent;
 import static uk.gov.moj.cpp.progression.stub.NotificationServiceStub.verifyEmailNotificationIsRaisedWithAttachment;
+import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubGetDocumentsTypeAccess;
 import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubQueryCpsProsecutorData;
 import static uk.gov.moj.cpp.progression.stub.ReferenceDataStub.stubQueryProsecutorDataForGivenProsecutionAuthorityId;
 import static uk.gov.moj.cpp.progression.util.FileUtil.getPayload;
@@ -99,6 +101,14 @@ public class SendNotificationForApplicationIT extends AbstractIT {
     public static final String PROGRESSION_COMMAND_SEND_NOTIFICATION_FOR_APPLICATION_JSON = "progression.command.send-notification-for-application.json";
     private static final StringToJsonObjectConverter stringToJsonObjectConverter = new StringToJsonObjectConverter();
     private static final String PUBLIC_PROGRESSION_EVENTS_WELSH_TRANSLATION_REQUIRED = "public.progression.welsh-translation-required";
+    // CHD-3431: stored titles of application hearing notices and the case section their copies go to
+    private static final String APPLICANT_NOTICE_BY_EMAIL = "Applicant application hearing notice - by Email";
+    private static final String RESPONDENT_NOTICE_BY_EMAIL = "Respondent application hearing notice - by Email";
+    private static final String APPLICATION_HEARING_NOTICE = "application hearing notice";
+    private static final String APPLICANT_WELSH_NOTICE = "Applicant application hearing notice";
+    private static final String CHANNEL_SUFFIX = " - by ";
+    private static final String POSTAL_NOTIFICATION = "PostalNotification";
+    private static final String ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID = "f471eb51-614c-4447-bd8d-28f9c2815c9e";
 
     private JmsMessageConsumerClient consumerForPublicEvent;
 
@@ -150,6 +160,8 @@ public class SendNotificationForApplicationIT extends AbstractIT {
     public void setUp() {
         setupData();
         stubQueryCpsProsecutorData("/restResource/referencedata.query.cps.prosecutor.by.oucode.json", randomUUID(), HttpStatus.SC_OK);
+        // the application documents query checks each document's type access in reference data
+        stubGetDocumentsTypeAccess("/restResource/get-all-document-type-access.json");
         consumerForPublicEvent =
                 newPublicJmsMessageConsumerClientProvider().withEventNames(PUBLIC_PROGRESSION_EVENTS_WELSH_TRANSLATION_REQUIRED).getMessageConsumerClient();
 
@@ -183,6 +195,70 @@ public class SendNotificationForApplicationIT extends AbstractIT {
         verifyApplicationAtAGlance(courtApplicationId);
         doSendNotification(PROGRESSION_COMMAND_SEND_NOTIFICATION_FOR_APPLICATION_JSON, parentApplicationId, false, true);
         verifyPublicEvent();
+    }
+
+    @Test
+    void shouldTitleEmailedApplicationNoticesByRoleAndCopyThemToTheLinkedCase() throws Exception {
+        // the application is linked to the case created below, so emailed notices are also stored on that case
+        prosecutionCaseId = caseId;
+        givenDefendantIsRepresentedByDefenceOrganisation(respondentDefendantId);
+        addProsecutionCaseToCrownCourt(caseId, defendantId);
+        hearingId = pollCaseAndGetHearingForDefendant(caseId, defendantId);
+        doHearingConfirmedAndVerify();
+        final String parentApplicationId = randomUUID().toString();
+        doAddCourtApplicationAndVerify(PROGRESSION_COMMAND_CREATE_COURT_APPLICATION_JSON, parentApplicationId, null);
+        doAddCourtApplicationAndVerify(PROGRESSION_COMMAND_CREATE_COURT_APPLICATION_JSON, courtApplicationId, parentApplicationId);
+
+        doSendNotification(PROGRESSION_COMMAND_SEND_NOTIFICATION_FOR_APPLICATION_JSON, parentApplicationId, false, false);
+
+        // sending is unchanged
+        verifyEmailNotificationIsRaisedWithAttachment(singletonList(defenceOrganisationEmail));
+        verifyEmailNotificationIsRaisedWithAttachment(singletonList("applicant@email.com"));
+
+        // application material: titled by the recipient's role and the channel used, no longer "PostalNotification"
+        getCourtDocumentsByApplication(userId, courtApplicationId, new Matcher[]{
+                withJsonPath("$.documentIndices[*].document.name", hasItem(APPLICANT_NOTICE_BY_EMAIL)),
+                withJsonPath("$.documentIndices[*].document.name", hasItem(RESPONDENT_NOTICE_BY_EMAIL)),
+                withJsonPath("$.documentIndices[*].document.name", not(hasItem(POSTAL_NOTIFICATION)))
+        });
+
+        // linked case: a copy of each emailed notice, with the same title, in Electronic Notifications
+        getCourtDocumentsPerCase(userId, caseId, new Matcher[]{
+                withJsonPath(documentTypeIdsOfDocumentsNamed(APPLICANT_NOTICE_BY_EMAIL), hasItem(ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID)),
+                withJsonPath(documentTypeIdsOfDocumentsNamed(RESPONDENT_NOTICE_BY_EMAIL), hasItem(ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID))
+        });
+    }
+
+    @Test
+    void shouldTitleWelshApplicationNoticesByRoleOnlyAndNotCopyThemToTheLinkedCase() throws Exception {
+        prosecutionCaseId = caseId;
+        stubForAssociatedOrganisation("stub-data/defence.get-associated-organisation.json", respondentDefendantId);
+        addProsecutionCaseToCrownCourt(caseId, defendantId);
+        hearingId = pollCaseAndGetHearingForDefendant(caseId, defendantId);
+        doHearingConfirmedAndVerify();
+        final String parentApplicationId = randomUUID().toString();
+        doAddCourtApplicationAndVerify(PROGRESSION_COMMAND_CREATE_COURT_APPLICATION_JSON, parentApplicationId, null);
+        doAddCourtApplicationAndVerify(PROGRESSION_COMMAND_CREATE_COURT_APPLICATION_JSON, courtApplicationId, parentApplicationId);
+
+        doSendNotification(PROGRESSION_COMMAND_SEND_NOTIFICATION_FOR_APPLICATION_JSON, parentApplicationId, false, true);
+        verifyPublicEvent();
+
+        // Welsh notices are stored, not sent, and titled by role only, with no reference to email or post (BR7, OQ-2)
+        getCourtDocumentsByApplication(userId, courtApplicationId, new Matcher[]{
+                withJsonPath("$.documentIndices[*].document.name", hasItem(APPLICANT_WELSH_NOTICE)),
+                withJsonPath("$.documentIndices[*].document.name", not(hasItem(containsString(CHANNEL_SUFFIX)))),
+                withJsonPath("$.documentIndices[*].document.name", not(hasItem(POSTAL_NOTIFICATION)))
+        });
+
+        // only emailed notices are copied to the linked case; checked after the application copies exist (above)
+        getCourtDocumentsPerCase(userId, caseId, new Matcher[]{
+                withJsonPath("$.documentIndices[*].document.name", not(hasItem(containsString(APPLICATION_HEARING_NOTICE)))),
+                withJsonPath("$.documentIndices[*].document.name", not(hasItem(POSTAL_NOTIFICATION)))
+        });
+    }
+
+    private static String documentTypeIdsOfDocumentsNamed(final String documentName) {
+        return format("$.documentIndices[?(@.document.name == '%s')].document.documentTypeId", documentName);
     }
 
     @Test

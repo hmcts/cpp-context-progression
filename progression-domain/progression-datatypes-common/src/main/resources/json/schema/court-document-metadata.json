@@ -5,6 +5,9 @@
   "properties": {
     "postalAddressee": {
       "$ref": "#/definitions/postalAddressee"
+    },
+    "applicationNotice": {
+      "$ref": "#/definitions/applicationNotice"
     }
   },
   "additionalProperties": false,
@@ -31,6 +34,37 @@
           "$ref": "http://justice.gov.uk/domain/core/common/definitions.json#/definitions/uuid"
         }
       },
+      "additionalProperties": false
+    },
+    "applicationNotice": {
+      "id": "http://moj.gov.uk/cpp/progression/common/applicationNotice",
+      "description": "Marks a stored application hearing notice: the application it belongs to, the recipient's role and the channel used",
+      "type": "object",
+      "properties": {
+        "applicationId": {
+          "$ref": "http://justice.gov.uk/domain/core/common/definitions.json#/definitions/uuid"
+        },
+        "role": {
+          "id": "http://moj.gov.uk/cpp/progression/common/applicationNoticeRole",
+          "type": "string",
+          "enum": [
+            "APPLICANT",
+            "RESPONDENT",
+            "THIRD_PARTY",
+            "PROSECUTOR"
+          ]
+        },
+        "channel": {
+          "id": "http://moj.gov.uk/cpp/progression/common/applicationNoticeChannel",
+          "type": "string",
+          "enum": [
+            "EMAIL",
+            "POST",
+            "WELSH_TRANSLATION_REQUIRED"
+          ]
+        }
+      },
+      "required": ["applicationId", "role", "channel"],
       "additionalProperties": false
     }
   }

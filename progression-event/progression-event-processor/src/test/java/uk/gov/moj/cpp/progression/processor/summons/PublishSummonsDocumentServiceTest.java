@@ -102,7 +102,7 @@ public class PublishSummonsDocumentServiceTest {
 
         publishSummonsDocumentService.generateCaseSummonsCourtDocument(jsonEnvelope, defendantId, caseId, summonsDocumentContent, templateName, sendForRemotePrinting, emailChannel, materialId);
 
-        verify(documentGeneratorService).generateSummonsDocument(jsonEnvelope, summonsDocumentContentAsJsonObject, templateName, sender, caseId, null, sendForRemotePrinting, emailChannel, materialId, List.of());
+        verify(documentGeneratorService).generateDocumentWithCopies(jsonEnvelope, summonsDocumentContentAsJsonObject, templateName, sender, caseId, null, sendForRemotePrinting, emailChannel, materialId, List.of());
         verify(progressionService).createCourtDocument(jsonEnvelope, singletonList(courtDocument));
         verify(courtDocumentObjectService).buildCaseSummonsCourtDocument(caseId, defendantId, materialId, jsonEnvelope);
         verify(systemIdMapperService).mapMaterialIdToDocumentId(courtDocument.getCourtDocumentId(), materialId);
@@ -121,7 +121,7 @@ public class PublishSummonsDocumentServiceTest {
 
         publishSummonsDocumentService.generateApplicationSummonsCourtDocument(jsonEnvelope, applicationId, summonsDocumentContent, templateName, documentName, sendForRemotePrinting, emailChannel, materialId, List.of());
 
-        verify(documentGeneratorService).generateSummonsDocument(jsonEnvelope, summonsDocumentContentAsJsonObject, templateName, sender, null, applicationId, sendForRemotePrinting, emailChannel, materialId, List.of());
+        verify(documentGeneratorService).generateDocumentWithCopies(jsonEnvelope, summonsDocumentContentAsJsonObject, templateName, sender, null, applicationId, sendForRemotePrinting, emailChannel, materialId, List.of());
         verify(progressionService).createCourtDocument(jsonEnvelope, singletonList(courtDocument));
         verify(courtDocumentObjectService).buildApplicationCourtDocument(applicationId, materialId, documentName, jsonEnvelope);
         verify(systemIdMapperService).mapMaterialIdToDocumentId(courtDocument.getCourtDocumentId(), materialId);
@@ -143,7 +143,7 @@ public class PublishSummonsDocumentServiceTest {
                 false, emailChannel, materialId, List.of(firstCaseId, secondCaseId));
 
         final ArgumentCaptor<List<UUID>> copyMaterialIds = ArgumentCaptor.forClass(List.class);
-        verify(documentGeneratorService).generateSummonsDocument(eq(jsonEnvelope), eq(summonsDocumentContentAsJsonObject), eq(templateName), eq(sender), isNull(),
+        verify(documentGeneratorService).generateDocumentWithCopies(eq(jsonEnvelope), eq(summonsDocumentContentAsJsonObject), eq(templateName), eq(sender), isNull(),
                 eq(applicationId), eq(false), eq(emailChannel), eq(materialId), copyMaterialIds.capture());
         assertThat(copyMaterialIds.getValue(), hasSize(2));
         assertThat(Set.copyOf(copyMaterialIds.getValue()), hasSize(2));

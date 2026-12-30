@@ -4,6 +4,7 @@ import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtCentre;
 import uk.gov.justice.core.courts.JurisdictionType;
+import uk.gov.moj.cpp.progression.common.ApplicationNoticeRole;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -26,6 +27,7 @@ public class PostalNotificationDetails {
     private UUID notificationId;
     private Boolean isWelTranslationRequired;
     private LocalDate issueDate;
+    private ApplicationNoticeRole noticeRole;
 
 
     public UUID getNotificationId() {
@@ -154,5 +156,16 @@ public class PostalNotificationDetails {
 
     public void setIssueDate(final LocalDate issueDate) {
         this.issueDate = issueDate;
+    }
+
+    /**
+     * The recipient's role on the application, used to title the stored notice (CHD-3431).
+     */
+    public ApplicationNoticeRole getNoticeRole() {
+        return noticeRole;
+    }
+
+    public void setNoticeRole(final ApplicationNoticeRole noticeRole) {
+        this.noticeRole = noticeRole;
     }
 }

@@ -14,6 +14,7 @@ import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.ApplicationDocument;
+import uk.gov.justice.core.courts.CaseDocument;
 import uk.gov.justice.core.courts.CourtApplication;
 import uk.gov.justice.core.courts.CourtApplicationParty;
 import uk.gov.justice.core.courts.CourtCentre;
@@ -68,6 +69,9 @@ public class PostalService {
     public static final UUID APPLICATIONS_DOCUMENT_TYPE_ID = UUID.fromString("460fa7ce-c002-11e8-a355-529269fb1459");
 
     public static final String POSTAL_NOTIFICATION = "PostalNotification";
+    public static final UUID ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID = UUID.fromString("f471eb51-614c-4447-bd8d-28f9c2815c9e");
+    public static final String ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_DESCRIPTION = "Electronic Notifications";
+    private static final String APPLICATION_PDF = "application/pdf";
 
     private static final String LOCAL_JUSTICE_AREA = "localJusticeArea";
 
@@ -245,6 +249,15 @@ public class PostalService {
     }
 
     public void sendPostalNotification(final JsonEnvelope envelope, final UUID applicationId, final PostalNotification postalNotification, final UUID linkedCaseId, final CourtDocumentMetadata courtDocumentMetadata) {
+        sendPostalNotification(envelope, applicationId, postalNotification, linkedCaseId, courtDocumentMetadata, POSTAL_NOTIFICATION);
+    }
+
+    /**
+     * As {@link #sendPostalNotification(JsonEnvelope, UUID, PostalNotification, UUID, CourtDocumentMetadata)},
+     * storing the document under the given title. The PDF is still generated from the
+     * {@link #POSTAL_NOTIFICATION} template.
+     */
+    public void sendPostalNotification(final JsonEnvelope envelope, final UUID applicationId, final PostalNotification postalNotification, final UUID linkedCaseId, final CourtDocumentMetadata courtDocumentMetadata, final String title) {
 
         final JsonObject postalNotificationPayload = objectToJsonObjectConverter.convert(postalNotification);
 
@@ -252,7 +265,7 @@ public class PostalService {
 
         final UUID materialId = documentGeneratorService.generateDocument(envelope, postalNotificationPayload, POSTAL_NOTIFICATION, sender, null, applicationId, isPostable(postalNotification));
 
-        final CourtDocument courtDocument = courtDocument(applicationId, materialId, envelope, linkedCaseId);
+        final CourtDocument courtDocument = courtDocument(applicationId, materialId, envelope, linkedCaseId, title);
 
         final JsonObject courtDocumentPayload = createObjectBuilder()
                 .add("courtDocument", objectToJsonObjectConverter.convert(courtDocument))
@@ -269,9 +282,50 @@ public class PostalService {
     }
 
     public void sendPostalNotificationAaag(final JsonEnvelope envelope, final UUID applicationId, final UUID linkedCaseId, final UUID materialId, final CourtDocumentMetadata courtDocumentMetadata) {
+        sendPostalNotificationAaag(envelope, applicationId, linkedCaseId, materialId, courtDocumentMetadata, POSTAL_NOTIFICATION);
+    }
 
-        final CourtDocument courtDocument = courtDocument(applicationId, materialId, envelope, linkedCaseId);
+    public void sendPostalNotificationAaag(final JsonEnvelope envelope, final UUID applicationId, final UUID linkedCaseId, final UUID materialId, final CourtDocumentMetadata courtDocumentMetadata, final String title) {
 
+        final CourtDocument courtDocument = courtDocument(applicationId, materialId, envelope, linkedCaseId, title);
+        createCourtDocument(envelope, courtDocument, courtDocumentMetadata);
+    }
+
+    /**
+     * Stores a copy of an application hearing notice in the linked case's Electronic Notifications
+     * section (CAAG). The material must not be shared with any other court document: the
+     * court_document_material table is keyed on the material id.
+     */
+    public void storeCaseNotificationCopy(final JsonEnvelope envelope, final UUID prosecutionCaseId, final UUID materialId, final CourtDocumentMetadata courtDocumentMetadata, final String title) {
+        createCourtDocument(envelope, caseNotificationCourtDocument(prosecutionCaseId, materialId, title), courtDocumentMetadata);
+    }
+
+    public CourtDocument caseNotificationCourtDocument(final UUID prosecutionCaseId, final UUID materialId, final String title) {
+        final DocumentCategory documentCategory = DocumentCategory.documentCategory()
+                .withCaseDocument(CaseDocument.caseDocument()
+                        .withProsecutionCaseId(prosecutionCaseId)
+                        .build())
+                .build();
+
+        return CourtDocument.courtDocument()
+                .withCourtDocumentId(UUID.randomUUID())
+                .withDocumentTypeId(ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_ID)
+                .withDocumentTypeDescription(ELECTRONIC_NOTIFICATIONS_DOCUMENT_TYPE_DESCRIPTION)
+                .withMaterials(Collections.singletonList(Material.material()
+                        .withId(materialId)
+                        .withGenerationStatus(null)
+                        .withUploadDateTime(ZonedDateTime.now())
+                        .withName(title)
+                        .build()))
+                .withDocumentCategory(documentCategory)
+                .withName(title)
+                .withMimeType(APPLICATION_PDF)
+                .withSendToCps(false)
+                .withContainsFinancialMeans(false)
+                .build();
+    }
+
+    private void createCourtDocument(final JsonEnvelope envelope, final CourtDocument courtDocument, final CourtDocumentMetadata courtDocumentMetadata) {
         final JsonObject courtDocumentPayload = createObjectBuilder()
                 .add("courtDocument", objectToJsonObjectConverter.convert(courtDocument))
                 .add("courtDocumentMetadata",
@@ -503,6 +557,10 @@ public class PostalService {
     }
 
     public CourtDocument courtDocument(final UUID applicationId, final UUID materialId, final JsonEnvelope envelope, final UUID linkedCaseId) {
+        return courtDocument(applicationId, materialId, envelope, linkedCaseId, POSTAL_NOTIFICATION);
+    }
+
+    public CourtDocument courtDocument(final UUID applicationId, final UUID materialId, final JsonEnvelope envelope, final UUID linkedCaseId, final String title) {
         final ApplicationDocument applicationDocument = ApplicationDocument.applicationDocument()
                 .withApplicationId(applicationId)
                 .withProsecutionCaseId(linkedCaseId)
@@ -522,13 +580,13 @@ public class PostalService {
                                 .withId(materialId)
                                 .withGenerationStatus(null)
                                 .withUploadDateTime(ZonedDateTime.now())
-                                .withName(POSTAL_NOTIFICATION)
+                                .withName(title)
                                 .build()
                         )
                 )
                 .withDocumentCategory(documentCategory)
-                .withName(POSTAL_NOTIFICATION)
-                .withMimeType("application/pdf")
+                .withName(title)
+                .withMimeType(APPLICATION_PDF)
                 .build();
     }
 
