@@ -5,10 +5,6 @@ import uk.gov.justice.services.core.enveloper.Enveloper;
 import uk.gov.justice.services.core.sender.Sender;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 
-import java.util.Collections;
-import java.util.Map;
-import java.util.stream.Collectors;
-
 import javax.inject.Inject;
 
 import org.slf4j.Logger;
@@ -33,27 +29,10 @@ public class EmailNowNotificationChannel {
 
     public void notify(final Sender sender, final JsonEnvelope event, final Notification emailNotification) {
 
-        if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("sending - {} ", toString(emailNotification));
-        }
+        LOGGER.info("sending email notification - notificationId: {}, templateId: {}", emailNotification.getNotificationId(), emailNotification.getTemplateId());
 
         sender.sendAsAdmin(this.enveloper.withMetadataFrom(event, NOTIFICATION_NOTIFY_EMAIL_METADATA_TYPE)
                 .apply(this.objectToJsonObjectConverter.convert(emailNotification)));
 
-    }
-
-    private String toString(Notification notification) {
-        Map<String,String> personalisation =  notification.getPersonalisation() == null
-                ? Collections.emptyMap()
-                :  notification.getPersonalisation();
-        return String.format("to: %s from: %s templateId: %s notificationId: %s personalization: %s",
-                notification.getSendToAddress(),
-                notification.getReplyToAddress(),
-                notification.getTemplateId(),
-                notification.getNotificationId(),
-                personalisation.entrySet().stream()
-                        .map(entry -> "" + entry.getKey() + "=" + entry.getValue())
-                        .collect(Collectors.joining(","))
-        );
     }
 }

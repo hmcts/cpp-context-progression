@@ -6,8 +6,13 @@ import static java.util.UUID.fromString;
 import static java.util.UUID.randomUUID;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,6 +43,7 @@ import uk.gov.justice.services.common.converter.JsonObjectToObjectConverter;
 import uk.gov.justice.services.common.converter.jackson.ObjectMapperProducer;
 import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 import uk.gov.moj.cpp.progression.value.object.CPSNotificationVO;
 import uk.gov.moj.cpp.progression.value.object.CaseVO;
 import uk.gov.moj.cpp.progression.value.object.EmailTemplateType;
@@ -58,6 +64,7 @@ import javax.json.JsonObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -203,10 +210,19 @@ public class CpsEmailNotificationServiceTest {
         when(referenceDataService.getOrganisationUnitById(uuid, jsonEnvelope, requester)).thenReturn(Optional.of(sampleJsonObject));
         when(applicationParameters.getCpsCourtDocumentTemplateId()).thenReturn(courtDocumentTemplateId);
 
-        invokeMethod(cpsEmailNotificationService, "populateCPSNotificationAndSendEmail",
-                jsonEnvelope, courtDocument, prosecutionCaseJsonOptional.get(), materialUrl, hearingVOMock, prosecutionCaseId, materialId, EmailTemplateType.COURT_DOCUMENT);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            invokeMethod(cpsEmailNotificationService, "populateCPSNotificationAndSendEmail",
+                    jsonEnvelope, courtDocument, prosecutionCaseJsonOptional.get(), materialUrl, hearingVOMock, prosecutionCaseId, materialId, EmailTemplateType.COURT_DOCUMENT);
+            logged = logCapture.output();
+        }
 
         verify(referenceDataService, times(1)).getOrganisationUnitById(uuid, jsonEnvelope, requester);
+        final ArgumentCaptor<List<EmailChannel>> emailCaptor = ArgumentCaptor.forClass(List.class);
+        verify(notificationService).sendEmail(eq(jsonEnvelope), any(UUID.class), eq(prosecutionCaseId), isNull(), eq(materialId), emailCaptor.capture());
+        assertThat(emailCaptor.getValue().get(0).getSendToAddress(), is(testCPSEmail));
+        assertThat(logged, containsString(uuid.toString()));
+        assertThat(logged, not(containsString(testCPSEmail)));
     }
 
     @Test

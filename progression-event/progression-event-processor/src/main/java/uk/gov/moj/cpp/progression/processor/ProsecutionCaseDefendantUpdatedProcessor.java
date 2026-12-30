@@ -368,7 +368,7 @@ public class ProsecutionCaseDefendantUpdatedProcessor {
                     : CPS_CC_EMAIL_ADDRESS;
             final String prosecutorCpsEmail = cpsProsecutor.getString(emailKey, null);
             if (prosecutorCpsEmail != null && !prosecutorCpsEmail.isBlank()) {
-                LOGGER.info("Found CPS email from prosecutor: {}", prosecutorCpsEmail);
+                LOGGER.info("Found CPS email from prosecutor for court centre: {}", hearingVO.getCourtCenterId());
                 return Optional.of(prosecutorCpsEmail);
             }
             return Optional.empty();
@@ -377,7 +377,7 @@ public class ProsecutionCaseDefendantUpdatedProcessor {
             if (organisationUnit.isPresent()) {
                 final String cpsEmail = organisationUnit.get().getString(CPS_EMAIL_ADDRESS, null);
                 if (cpsEmail != null && !cpsEmail.isBlank()) {
-                    LOGGER.info("Found CPS email from organisation unit: {}", cpsEmail);
+                    LOGGER.info("Found CPS email from organisation unit: {}", hearingVO.getCourtCenterId());
                     return Optional.of(cpsEmail);
                 }
             }

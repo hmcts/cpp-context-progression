@@ -385,7 +385,7 @@ public class CPSEmailNotificationProcessor {
                     : CPS_CC_EMAIL_ADDRESS;
             final String prosecutorCpsEmail = cpsProsecutor.get().getString(emailKey, null);
             if (prosecutorCpsEmail != null && !prosecutorCpsEmail.isBlank()) {
-                log.info("Found CPS email from prosecutor: {}", prosecutorCpsEmail);
+                log.info("Found CPS email from prosecutor for court centre: {}", hearingVO.getCourtCenterId());
                 return Optional.of(prosecutorCpsEmail);
             }
             return Optional.empty();
@@ -399,7 +399,7 @@ public class CPSEmailNotificationProcessor {
         if (organisationUnitJsonOptional.isPresent()) {
             cpsEmail = Optional.ofNullable(organisationUnitJsonOptional.get().getString(CPS_EMAIL_ADDRESS, null));
             if (cpsEmail.isPresent()) {
-                log.info("Found CPS email from court centre: {}", cpsEmail);
+                log.info("Found CPS email from court centre: {}", hearingVO.getCourtCenterId());
             }
             return cpsEmail;
         }

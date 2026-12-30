@@ -257,8 +257,8 @@ public class CpsEmailNotificationService {
 
         if (organisationUnitJsonOptional.isPresent()) {
             cpsEmail = Optional.ofNullable(organisationUnitJsonOptional.get().getString("cpsEmailAddress"));
-            if (LOGGER.isInfoEnabled()) {
-                LOGGER.info("Found CPS email : {}", cpsEmail);
+            if (cpsEmail.isPresent()) {
+                LOGGER.info("Found CPS email for court centre: {}", courtCenterId);
             }
             return cpsEmail;
         }

@@ -5,6 +5,8 @@ import static java.util.UUID.randomUUID;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,6 +18,7 @@ import uk.gov.justice.services.messaging.Envelope;
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.messaging.Metadata;
 import uk.gov.moj.cpp.progression.material.client.MaterialUrlGenerator;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -84,5 +87,60 @@ public class NotificationNotifyServiceTest {
                 .assertThat("notificationId", is(notificationId.toString()))
                 .assertThat("letterUrl", is(letterUrl))
                 .assertThat("postage", is("first"));
+    }
+
+    @Test
+    public void shouldSendEmailNotificationWithoutLoggingEmailOrPersonalisation() {
+        final UUID notificationId = randomUUID();
+        final UUID templateId = randomUUID();
+        final JsonEnvelope event = envelopeFrom(metadataWithRandomUUID("progression.event.email-requested"), createObjectBuilder().build());
+        final JsonObject emailNotification = createObjectBuilder()
+                .add("notificationId", notificationId.toString())
+                .add("templateId", templateId.toString())
+                .add("sendToAddress", "recipient@test.com")
+                .add("personalisation", createObjectBuilder().add("defendantName", "Fred Smith"))
+                .build();
+
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            notificationNotifyService.sendEmailNotification(event, emailNotification);
+            logged = logCapture.output();
+        }
+
+        final Envelope<?> command = verifyEmailCommandSent();
+        assertThat(command.payload(), is(emailNotification));
+        assertThat(logged, containsString(notificationId.toString()));
+        assertThat(logged, containsString(templateId.toString()));
+        assertThat(logged, not(containsString("recipient@test.com")));
+        assertThat(logged, not(containsString("Fred Smith")));
+    }
+
+    @Test
+    public void shouldSendEmailNotificationForUrnWithoutLoggingEmailOrUrn() {
+        final UUID notificationId = randomUUID();
+        final String templateId = randomUUID().toString();
+        final Metadata metadata = metadataWithRandomUUID("progression.event.notification-sent-for-defendant-document").build();
+
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            notificationNotifyService.sendEmailNotification(metadata, "TVL12345", "recipient@test.com", notificationId, templateId, Optional.empty());
+            logged = logCapture.output();
+        }
+
+        with(verifyEmailCommandSent().payload().toString())
+                .assertThat("notificationId", is(notificationId.toString()))
+                .assertThat("sendToAddress", is("recipient@test.com"))
+                .assertThat("personalisation.URN", is("TVL12345"));
+        assertThat(logged, containsString(notificationId.toString()));
+        assertThat(logged, containsString(templateId));
+        assertThat(logged, not(containsString("recipient@test.com")));
+        assertThat(logged, not(containsString("TVL12345")));
+    }
+
+    private Envelope<?> verifyEmailCommandSent() {
+        final ArgumentCaptor<Envelope> captor = ArgumentCaptor.forClass(Envelope.class);
+        verify(sender).sendAsAdmin(captor.capture());
+        assertThat(captor.getValue().metadata().name(), is("notificationnotify.send-email-notification"));
+        return captor.getValue();
     }
 }

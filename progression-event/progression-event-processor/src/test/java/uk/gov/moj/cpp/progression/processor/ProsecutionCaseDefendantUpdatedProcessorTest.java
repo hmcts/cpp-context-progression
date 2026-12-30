@@ -8,6 +8,8 @@ import static uk.gov.justice.services.messaging.JsonObjects.createArrayBuilder;
 import static uk.gov.justice.services.messaging.JsonObjects.createObjectBuilder;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -44,6 +46,7 @@ import uk.gov.moj.cpp.progression.events.DefendantCustodialInformationUpdateRequ
 import uk.gov.moj.cpp.progression.service.NotificationService;
 import uk.gov.moj.cpp.progression.service.ProgressionService;
 import uk.gov.moj.cpp.progression.service.RefDataService;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 import uk.gov.moj.cpp.progression.value.object.CPSNotificationVO;
 
 import java.util.Arrays;
@@ -455,10 +458,61 @@ public class ProsecutionCaseDefendantUpdatedProcessorTest {
                         .build(),
                 objectToJsonObjectConverter.convert(inputEvent));
 
-        this.eventProcessor.handleProsecutionCaseDefendantUpdatedEvent(jsonEnvelope);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            this.eventProcessor.handleProsecutionCaseDefendantUpdatedEvent(jsonEnvelope);
+            logged = logCapture.output();
+        }
 
         verify(this.sender, times(2)).send(this.envelopeArgumentCaptor.capture());
-        verify(notificationService, times(1)).sendCPSNotification(any(), any());
+        verify(notificationService, times(1)).sendCPSNotification(any(), notificationServiceCPSNotificationVOArgumentCaptor.capture());
+        final CPSNotificationVO cpsNotification = notificationServiceCPSNotificationVOArgumentCaptor.getValue();
+        assertThat(cpsNotification.getCpsEmailAddress(), is("lancashirecumbria.mc@cps.gov.uk"));
+        assertThat(logged, containsString(cpsNotification.getHearingVO().getCourtCenterId().toString()));
+        assertThat(logged, not(containsString("lancashirecumbria.mc@cps.gov.uk")));
+    }
+
+    @Test
+    public void shouldSendUpdateDefendantAssociationNotification_usingOrganisationUnitEmailWithoutLoggingIt_whenCaseIsNotCivil() {
+        final UUID PROSECUTOR_ID = randomUUID();
+        final String PROSECUTOR_CODE = "D24AW";
+        final String CASE_URN = "90GD8989122";
+        final UUID hearingId = randomUUID();
+        final ProsecutionCaseDefendantUpdated inputEvent = buildProsecutionCaseDefendantUpdatedObject(CASE_URN, PROSECUTOR_CODE, PROSECUTOR_ID, asList(hearingId));
+
+        final JsonObject nonCivilCaseResponse = new StringToJsonObjectConverter().convert(
+                getProsecutionCaseResponse().toString().replace("\"isCivil\":true", "\"isCivil\":false"));
+
+        when(objectToJsonObjectConverter.convert(Mockito.any())).thenReturn(payload);
+        when(referenceDataService.getOrganisationUnitById(any(), any(), any())).thenReturn(Optional.of(
+                createObjectBuilder().add("cpsEmailAddress", "cps-court@cps.gov.uk").build()));
+
+        final GetHearingsAtAGlance buildGetHearingsAtAGlanceObject = buildGetHearingsAtAGlanceObject();
+        when(jsonObjectConverter.convert(payload, ProsecutionCaseDefendantUpdated.class)).thenReturn(inputEvent);
+        when(jsonObjectToObjectConverter.convert(any(), eq(GetHearingsAtAGlance.class))).thenReturn(buildGetHearingsAtAGlanceObject);
+        when(referenceDataService.getProsecutor(any(), any(), any())).thenReturn(Optional.of(getReferenceDataProsecutorResponse()));
+        when(progressionService.getProsecutionCaseDetailById(any(), any())).thenReturn(Optional.of(nonCivilCaseResponse));
+        when(progressionService.getActiveApplicationsOnCase(any(), any())).thenReturn(Optional.empty());
+
+        final JsonEnvelope jsonEnvelope = JsonEnvelope.envelopeFrom(JsonEnvelope.metadataBuilder()
+                        .withUserId(randomUUID().toString())
+                        .withId(randomUUID())
+                        .withName("progression.event.prosecution-case-defendant-updated")
+                        .build(),
+                objectToJsonObjectConverter.convert(inputEvent));
+
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            this.eventProcessor.handleProsecutionCaseDefendantUpdatedEvent(jsonEnvelope);
+            logged = logCapture.output();
+        }
+
+        verify(this.sender, times(2)).send(this.envelopeArgumentCaptor.capture());
+        verify(notificationService, times(1)).sendCPSNotification(any(), notificationServiceCPSNotificationVOArgumentCaptor.capture());
+        final CPSNotificationVO cpsNotification = notificationServiceCPSNotificationVOArgumentCaptor.getValue();
+        assertThat(cpsNotification.getCpsEmailAddress(), is("cps-court@cps.gov.uk"));
+        assertThat(logged, containsString(cpsNotification.getHearingVO().getCourtCenterId().toString()));
+        assertThat(logged, not(containsString("cps-court@cps.gov.uk")));
     }
 
     @Test

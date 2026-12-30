@@ -61,7 +61,7 @@ public class NCESNotificationRequestedEventProcessor {
         final NcesNotificationRequested ncesNotificationRequested = jsonObjectToObjectConverter.convert(requestJson, NcesNotificationRequested.class);
 
         if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("Nces notification requested payload - {}", requestJson);
+            LOGGER.info("Nces notification requested for materialId: {}", ncesNotificationRequested.getMaterialId());
         }
         final String materialUrl = materialUrlGenerator.pdfFileStreamUrlFor(ncesNotificationRequested.getMaterialId());
         final List<EmailChannel> emailChannelList = ncesNotificationRequested.getEmailNotifications().stream()
