@@ -98,6 +98,7 @@ public final class EditedCourtApplicationMerger {
                 .withSummonsRequired(edited.getSummonsRequired())
                 .withSynonym(edited.getSynonym())
                 .withMasterDefendant(mergeMasterDefendant(existing.getMasterDefendant(), edited.getMasterDefendant()))
+                .withUpdatedOn(edited.getUpdatedOn())
                 .build();
     }
 

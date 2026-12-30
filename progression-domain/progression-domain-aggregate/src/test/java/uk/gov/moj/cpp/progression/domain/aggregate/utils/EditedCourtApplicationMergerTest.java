@@ -238,6 +238,22 @@ class EditedCourtApplicationMergerTest {
     }
 
     @Test
+    void shouldTakeTheEditedUpdatedOnWhenThePartyAddressChanged() {
+        final LocalDate updatedOn = LocalDate.of(2026, 12, 29);
+        final CourtApplication edited = courtApplication()
+                .withValuesFrom(editedApplication("Edited wording", OFFENCE_ID))
+                .withSubject(courtApplicationParty()
+                        .withValuesFrom(subject("EDITED-ASN", null))
+                        .withUpdatedOn(updatedOn)
+                        .build())
+                .build();
+
+        final CourtApplication merged = retainResultedState(resultedApplication(), edited);
+
+        assertThat(merged.getSubject().getUpdatedOn(), is(updatedOn));
+    }
+
+    @Test
     void shouldTakeTheEditedSubjectAsSentWhenTheSubjectChanged() {
         final CourtApplicationParty newSubject = courtApplicationParty()
                 .withId(randomUUID())
