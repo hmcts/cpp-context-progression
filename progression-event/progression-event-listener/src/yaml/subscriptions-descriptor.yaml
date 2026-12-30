@@ -384,6 +384,12 @@ subscriptions_descriptor:
         - name: progression.event.court-application-subject-custodial-information-updated
           schema_uri: http://justice.gov.uk/progression/event/court-application-subject-custodial-information-updated.json
 
+        - name: progression.event.defendant-custodial-information-update-requested
+          schema_uri: http://moj.gov.uk/cpp/progression/events/progression.event.defendant-custodial-information-update-requested.json
+
+        - name: progression.event.defendant-custodial-establishment-removed
+          schema_uri: http://moj.gov.uk/cpp/progression/events/progression.event.defendant-custodial-establishment-removed.json
+
         - name: progression.event.court-application-document-updated
           schema_uri: http://moj.gov.uk/cpp/progression/events/progression.event.court-application-document-updated.json
 

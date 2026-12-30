@@ -1,0 +1,16 @@
+{
+  "hearingId": "1b7c4a52-9d0e-4c1f-8a36-5f2e7d9b0c11",
+  "defendantPrisons": [
+    {
+      "masterDefendantId": "7e2f843e-d639-40b3-8611-8015f3a18958",
+      "prison": {
+        "id": "c3a1f0d4-52b7-4e0a-9f55-0d6b1e7a2c33",
+        "name": "HMP Example"
+      },
+      "lastUpdated": "2026-12-29T10:15:30.000Z"
+    },
+    {
+      "masterDefendantId": "a4d90b6e-3c58-4f7d-b1e2-6c8f0a5d7e44"
+    }
+  ]
+}

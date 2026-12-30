@@ -9,6 +9,9 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageConsumerClientProvider.newPublicJmsMessageConsumerClientProvider;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageProducerClientProvider.newPublicJmsMessageProducerClientProvider;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasMasterDefendant;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasPrison;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.pollHearingDefendantPrisons;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.initiateCourtProceedingsForDefendantMatching;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.initiateCourtProceedingsForExactMatchDefendants;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.initiateCourtProceedingsForPartialMatchDefendants;
@@ -18,6 +21,7 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.unmatc
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.updateMasterDefendant;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.buildMetadata;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.retrieveMessageBody;
+import static uk.gov.moj.cpp.progression.stub.HearingStub.stubGetHearingWithMasterDefendants;
 import static uk.gov.moj.cpp.progression.stub.UnifiedSearchStub.stubUnifiedSearchQueryExactMatchForCJSSpec;
 import static uk.gov.moj.cpp.progression.stub.UnifiedSearchStub.stubUnifiedSearchQueryExactMatchForSPISpec;
 import static uk.gov.moj.cpp.progression.stub.UnifiedSearchStub.stubUnifiedSearchQueryPartialMatchForCJSSpec;
@@ -32,6 +36,7 @@ import uk.gov.justice.services.integrationtest.utils.jms.JmsMessageProducerClien
 import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper;
 import uk.gov.moj.cpp.progression.stub.ListingStub;
+import uk.gov.moj.cpp.progression.util.ProsecutionCaseUpdateDefendantHelper;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -176,7 +181,7 @@ public class DefendantMatchIT extends AbstractIT {
     }
 
     @Test
-    void shouldUpdateMasterDefendant() throws IOException {
+    void shouldUpdateMasterDefendant() throws Exception {
         final String newMasterDefendantId = randomUUID().toString();
         // initiation of first case
         initiateCourtProceedingsForDefendantMatching(prosecutionCaseId_1, defendantId_1, masterDefendantId_1, materialIdActive, materialIdDeleted, referralReasonId, listedStartDateTime, earliestStartDateTime, defendantDOB);
@@ -219,6 +224,18 @@ public class DefendantMatchIT extends AbstractIT {
         prosecutionCaseMatchers = getProsecutionCaseMatchers(prosecutionCaseId_2, defendantId_2,
                 singletonList(withJsonPath("$.prosecutionCase.defendants[0].masterDefendantId", is(newMasterDefendantId))));
         pollProsecutionCasesProgressionFor(prosecutionCaseId_2, prosecutionCaseMatchers);
+
+        // set a prison for defendant2 in Edit Case
+        new ProsecutionCaseUpdateDefendantHelper(prosecutionCaseId_2, defendantId_2)
+                .updateDefendantWithCustodyEstablishmentInfo(prosecutionCaseId_2, defendantId_2, newMasterDefendantId);
+        stubGetHearingWithMasterDefendants(hearingId2, newMasterDefendantId);
+        pollHearingDefendantPrisons(hearingId2, hasMasterDefendant(0, newMasterDefendantId), hasPrison(0, "HMP Croydon Category A"));
+
+        // the prison follows defendant2 to the next masterDefendantId
+        final String nextMasterDefendantId = randomUUID().toString();
+        updateMasterDefendant(prosecutionCaseId_2, defendantId_2, nextMasterDefendantId);
+        stubGetHearingWithMasterDefendants(hearingId2, nextMasterDefendantId);
+        pollHearingDefendantPrisons(hearingId2, hasMasterDefendant(0, nextMasterDefendantId), hasPrison(0, "HMP Croydon Category A"));
     }
 
     @Test
