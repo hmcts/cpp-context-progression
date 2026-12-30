@@ -1,9 +1,9 @@
 {
   "hearingId": "1b7c4a52-9d0e-4c1f-8a36-5f2e7d9b0c11",
-  "defendantPrisons": [
+  "defendantCustodialEstablishments": [
     {
       "masterDefendantId": "7e2f843e-d639-40b3-8611-8015f3a18958",
-      "prison": {
+      "custodialEstablishment": {
         "id": "c3a1f0d4-52b7-4e0a-9f55-0d6b1e7a2c33",
         "name": "HMP Example"
       },

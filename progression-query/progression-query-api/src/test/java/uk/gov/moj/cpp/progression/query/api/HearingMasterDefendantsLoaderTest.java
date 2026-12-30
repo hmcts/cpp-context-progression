@@ -45,7 +45,7 @@ class HearingMasterDefendantsLoaderTest {
     private ArgumentCaptor<JsonEnvelope> requestCaptor;
 
     private final JsonEnvelope query = envelopeFrom(
-            metadataBuilder().withId(randomUUID()).withName("progression.query.hearing-defendant-prisons").withUserId(USER_ID),
+            metadataBuilder().withId(randomUUID()).withName("progression.query.hearing-defendant-custodial-establishments").withUserId(USER_ID),
             createObjectBuilder().add("hearingId", HEARING_ID));
 
     @Test

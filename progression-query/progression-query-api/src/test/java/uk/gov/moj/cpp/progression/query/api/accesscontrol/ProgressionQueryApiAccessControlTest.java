@@ -77,13 +77,13 @@ public class ProgressionQueryApiAccessControlTest extends BaseDroolsAccessContro
     }
 
     @Test
-    public void shouldAllowUserInAuthorisedGroupToGetHearingDefendantPrisons() {
-        assertSuccessfulOutcomeOnActionForTheSuppliedGroups("progression.query.hearing-defendant-prisons", "System Users", "Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators");
+    public void shouldAllowUserInAuthorisedGroupToGetHearingDefendantCustodialEstablishments() {
+        assertSuccessfulOutcomeOnActionForTheSuppliedGroups("progression.query.hearing-defendant-custodial-establishments", "System Users", "Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators");
     }
 
     @Test
-    public void shouldNotAllowUserInUnauthorisedGroupToGetHearingDefendantPrisons() {
-        assertFailureOutcomeOnActionForTheSuppliedGroups("progression.query.hearing-defendant-prisons", "System Users", "Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators");
+    public void shouldNotAllowUserInUnauthorisedGroupToGetHearingDefendantCustodialEstablishments() {
+        assertFailureOutcomeOnActionForTheSuppliedGroups("progression.query.hearing-defendant-custodial-establishments", "System Users", "Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators");
     }
 
     @Test

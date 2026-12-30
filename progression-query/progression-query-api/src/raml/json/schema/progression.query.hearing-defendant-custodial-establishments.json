@@ -1,12 +1,12 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
-  "id": "http://justice.gov.uk/progression/query/progression.query.hearing-defendant-prisons.json",
+  "id": "http://justice.gov.uk/progression/query/progression.query.hearing-defendant-custodial-establishments.json",
   "type": "object",
   "properties": {
     "hearingId": {
       "$ref": "http://justice.gov.uk/domain/core/common/definitions.json#/definitions/uuid"
     },
-    "defendantPrisons": {
+    "defendantCustodialEstablishments": {
       "description": "One entry per master defendant on the hearing",
       "type": "array",
       "items": {
@@ -15,8 +15,8 @@
           "masterDefendantId": {
             "$ref": "http://justice.gov.uk/domain/core/common/definitions.json#/definitions/uuid"
           },
-          "prison": {
-            "description": "The current prison. Left out when none was recorded or it was cleared",
+          "custodialEstablishment": {
+            "description": "The current custodial establishment, when it is a prison. Left out when none was recorded or it was cleared",
             "type": "object",
             "properties": {
               "id": {
@@ -33,7 +33,7 @@
             "additionalProperties": false
           },
           "lastUpdated": {
-            "description": "When the prison was last set or cleared",
+            "description": "When the custodial establishment was last set or cleared",
             "type": "string",
             "format": "date-time"
           }
@@ -47,7 +47,7 @@
   },
   "required": [
     "hearingId",
-    "defendantPrisons"
+    "defendantCustodialEstablishments"
   ],
   "additionalProperties": false
 }

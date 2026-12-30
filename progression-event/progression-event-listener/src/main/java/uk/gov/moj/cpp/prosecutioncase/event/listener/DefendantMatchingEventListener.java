@@ -22,7 +22,7 @@ import uk.gov.moj.cpp.progression.events.DefendantsMasterDefendantIdUpdated;
 import uk.gov.moj.cpp.progression.events.MasterDefendantIdUpdated;
 import uk.gov.moj.cpp.progression.events.MasterDefendantIdUpdatedV2;
 import uk.gov.moj.cpp.progression.events.MatchedDefendants;
-import uk.gov.moj.cpp.prosecutioncase.event.service.MasterDefendantPrisonService;
+import uk.gov.moj.cpp.prosecutioncase.event.service.DefendantCustodialEstablishmentService;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.DefendantPartialMatchEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.MatchDefendantCaseHearingEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.ProsecutionCaseEntity;
@@ -70,7 +70,7 @@ public class DefendantMatchingEventListener {
     private MatchDefendantCaseHearingRepository matchDefendantCaseHearingRepository;
 
     @Inject
-    private MasterDefendantPrisonService masterDefendantPrisonService;
+    private DefendantCustodialEstablishmentService defendantCustodialEstablishmentService;
 
     @Handles("progression.event.defendant-partial-match-created")
     public void createDefendantPartialMatch(final JsonEnvelope event) {
@@ -228,7 +228,7 @@ public class DefendantMatchingEventListener {
             final Defendant updatedDefendant = updateDefendant(defendant.get(), masterDefendantId);
             prosecutionCase.getDefendants().remove(defendant.get());
             prosecutionCase.getDefendants().add(updatedDefendant);
-            masterDefendantPrisonService.carryOver(defendant.get().getMasterDefendantId(), masterDefendantId);
+            defendantCustodialEstablishmentService.carryOver(defendant.get().getMasterDefendantId(), masterDefendantId);
         }
         prosecutionCaseEntity = getProsecutionCaseEntity(prosecutionCase);
         prosecutionCaseRepository.save(prosecutionCaseEntity);

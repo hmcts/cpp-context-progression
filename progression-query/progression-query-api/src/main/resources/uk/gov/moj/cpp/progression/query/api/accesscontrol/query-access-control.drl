@@ -901,10 +901,10 @@ rule "Query - Access control for  progression.query.search-inactive-migrated-cas
     $outcome.setSuccess(true);
 end
 
-rule "Query - Access control for progression.query.hearing-defendant-prisons"
+rule "Query - Access control for progression.query.hearing-defendant-custodial-establishments"
   when
     $outcome: Outcome();
-    $action: Action(name == "progression.query.hearing-defendant-prisons");
+    $action: Action(name == "progression.query.hearing-defendant-custodial-establishments");
     eval(userAndGroupProvider.isMemberOfAnyOfTheSuppliedGroups($action, "System Users", "Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators"))
   then
     $outcome.setSuccess(true);

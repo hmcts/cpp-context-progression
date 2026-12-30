@@ -11,7 +11,7 @@ import static uk.gov.moj.cpp.progression.events.DefendantCustodialInformationUpd
 
 import uk.gov.moj.cpp.progression.events.CustodialEstablishment;
 import uk.gov.justice.services.messaging.Metadata;
-import uk.gov.moj.cpp.prosecutioncase.event.service.MasterDefendantPrisonService;
+import uk.gov.moj.cpp.prosecutioncase.event.service.DefendantCustodialEstablishmentService;
 
 import java.time.ZonedDateTime;
 import java.util.UUID;
@@ -23,36 +23,36 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class MasterDefendantPrisonEventListenerTest {
+class DefendantCustodialEstablishmentEventListenerTest {
 
     private static final UUID MASTER_DEFENDANT_ID = randomUUID();
     private static final ZonedDateTime CREATED_AT = ZonedDateTime.of(2026, 12, 29, 10, 15, 30, 0, UTC);
 
     @Mock
-    private MasterDefendantPrisonService masterDefendantPrisonService;
+    private DefendantCustodialEstablishmentService defendantCustodialEstablishmentService;
 
     @InjectMocks
-    private MasterDefendantPrisonEventListener masterDefendantPrisonEventListener;
+    private DefendantCustodialEstablishmentEventListener defendantCustodialEstablishmentEventListener;
 
     @Test
-    void shouldSetThePrison() {
-        final CustodialEstablishment prison = custodialEstablishment().withId(randomUUID()).withName("HMP Example").withCustody("Prison").build();
+    void shouldSetTheCustodialEstablishment() {
+        final CustodialEstablishment custodialEstablishment = custodialEstablishment().withId(randomUUID()).withName("HMP Example").withCustody("Prison").build();
 
-        masterDefendantPrisonEventListener.custodialInformationUpdateRequested(envelopeFrom(
+        defendantCustodialEstablishmentEventListener.custodialInformationUpdateRequested(envelopeFrom(
                 metadata("progression.event.defendant-custodial-information-update-requested"),
                 defendantCustodialInformationUpdateRequested()
                         .withProsecutionCaseId(randomUUID())
                         .withDefendantId(randomUUID())
                         .withMasterDefendantId(MASTER_DEFENDANT_ID)
-                        .withCustodialEstablishment(prison)
+                        .withCustodialEstablishment(custodialEstablishment)
                         .build()));
 
-        verify(masterDefendantPrisonService).setPrison(MASTER_DEFENDANT_ID, prison, CREATED_AT);
+        verify(defendantCustodialEstablishmentService).setCustodialEstablishment(MASTER_DEFENDANT_ID, custodialEstablishment, CREATED_AT);
     }
 
     @Test
     void shouldPassOnAMissingEstablishment() {
-        masterDefendantPrisonEventListener.custodialInformationUpdateRequested(envelopeFrom(
+        defendantCustodialEstablishmentEventListener.custodialInformationUpdateRequested(envelopeFrom(
                 metadata("progression.event.defendant-custodial-information-update-requested"),
                 defendantCustodialInformationUpdateRequested()
                         .withProsecutionCaseId(randomUUID())
@@ -60,12 +60,12 @@ class MasterDefendantPrisonEventListenerTest {
                         .withMasterDefendantId(MASTER_DEFENDANT_ID)
                         .build()));
 
-        verify(masterDefendantPrisonService).setPrison(MASTER_DEFENDANT_ID, null, CREATED_AT);
+        verify(defendantCustodialEstablishmentService).setCustodialEstablishment(MASTER_DEFENDANT_ID, null, CREATED_AT);
     }
 
     @Test
-    void shouldClearThePrison() {
-        masterDefendantPrisonEventListener.custodialEstablishmentRemoved(envelopeFrom(
+    void shouldClearTheCustodialEstablishment() {
+        defendantCustodialEstablishmentEventListener.custodialEstablishmentRemoved(envelopeFrom(
                 metadata("progression.event.defendant-custodial-establishment-removed"),
                 defendantCustodialEstablishmentRemoved()
                         .withProsecutionCaseId(randomUUID())
@@ -73,7 +73,7 @@ class MasterDefendantPrisonEventListenerTest {
                         .withMasterDefendantId(MASTER_DEFENDANT_ID)
                         .build()));
 
-        verify(masterDefendantPrisonService).clearPrison(MASTER_DEFENDANT_ID, CREATED_AT);
+        verify(defendantCustodialEstablishmentService).clearCustodialEstablishment(MASTER_DEFENDANT_ID, CREATED_AT);
     }
 
     private static Metadata metadata(final String name) {

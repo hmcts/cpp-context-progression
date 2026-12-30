@@ -28,12 +28,12 @@ import org.junit.jupiter.api.Test;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageConsumerClientProvider.newPublicJmsMessageConsumerClientProvider;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageProducerClientProvider.newPublicJmsMessageProducerClientProvider;
 import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasLastUpdated;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasMasterDefendant;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasNoLastUpdated;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasNoPrison;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasPrison;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.pollHearingDefendantPrisons;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasLastUpdated;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasMasterDefendant;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasNoLastUpdated;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasNoCustodialEstablishment;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasCustodialEstablishment;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.pollHearingDefendantCustodialEstablishments;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.addProsecutionCaseToCrownCourt;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.initiateCourtProceedingsForDefendantMatching;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.matchDefendant;
@@ -362,15 +362,15 @@ public class ProsecutionCaseUpdateDefendantIT extends AbstractIT {
         pollProsecutionCasesProgressionFor(matchedCaseId_2, custodyEstablishmentDefendantUpdatedMatchers);
         pollProsecutionCasesProgressionFor(matchedCaseId_3, custodyEstablishmentDefendantUpdatedMatchers);
 
-        // the person's prison is returned for a hearing, next to a person without one
+        // the person's custodial establishment is returned for a hearing, next to a person without one
         final String queriedHearingId = randomUUID().toString();
-        final String masterDefendantWithoutPrison = randomUUID().toString();
-        stubGetHearingWithMasterDefendants(queriedHearingId, masterDefendantId, masterDefendantWithoutPrison);
-        pollHearingDefendantPrisons(queriedHearingId,
+        final String masterDefendantWithoutEstablishment = randomUUID().toString();
+        stubGetHearingWithMasterDefendants(queriedHearingId, masterDefendantId, masterDefendantWithoutEstablishment);
+        pollHearingDefendantCustodialEstablishments(queriedHearingId,
                 withJsonPath("$.hearingId", is(queriedHearingId)),
-                withJsonPath("$.defendantPrisons", hasSize(2)),
-                hasMasterDefendant(0, masterDefendantId), hasPrison(0, "HMP Croydon Category A"), hasLastUpdated(0),
-                hasMasterDefendant(1, masterDefendantWithoutPrison), hasNoPrison(1), hasNoLastUpdated(1));
+                withJsonPath("$.defendantCustodialEstablishments", hasSize(2)),
+                hasMasterDefendant(0, masterDefendantId), hasCustodialEstablishment(0, "HMP Croydon Category A"), hasLastUpdated(0),
+                hasMasterDefendant(1, masterDefendantWithoutEstablishment), hasNoCustodialEstablishment(1), hasNoLastUpdated(1));
 
         helper.updateDefendantWithEmptyCustodyEstablishmentInfo(matchedCaseId_1, matchedDefendant_1, masterDefendantId);
 
@@ -392,9 +392,9 @@ public class ProsecutionCaseUpdateDefendantIT extends AbstractIT {
         pollProsecutionCasesProgressionFor(matchedCaseId_2, custodyEstablishmentDefendantUpdatedMatchersEmptyCustodyEstablishment);
         pollProsecutionCasesProgressionFor(matchedCaseId_3, custodyEstablishmentDefendantUpdatedMatchersEmptyCustodyEstablishment);
 
-        // the prison was cleared, not just missing
-        pollHearingDefendantPrisons(queriedHearingId,
-                hasMasterDefendant(0, masterDefendantId), hasNoPrison(0), hasLastUpdated(0));
+        // the custodial establishment was cleared, not just missing
+        pollHearingDefendantCustodialEstablishments(queriedHearingId,
+                hasMasterDefendant(0, masterDefendantId), hasNoCustodialEstablishment(0), hasLastUpdated(0));
     }
 
 

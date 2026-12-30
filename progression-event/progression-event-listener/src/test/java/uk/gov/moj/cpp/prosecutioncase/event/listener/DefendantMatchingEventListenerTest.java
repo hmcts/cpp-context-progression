@@ -27,7 +27,7 @@ import uk.gov.moj.cpp.progression.events.DefendantsMasterDefendantIdUpdated;
 import uk.gov.moj.cpp.progression.events.MasterDefendantIdUpdated;
 import uk.gov.moj.cpp.progression.events.MasterDefendantIdUpdatedV2;
 import uk.gov.moj.cpp.progression.events.MatchedDefendants;
-import uk.gov.moj.cpp.prosecutioncase.event.service.MasterDefendantPrisonService;
+import uk.gov.moj.cpp.prosecutioncase.event.service.DefendantCustodialEstablishmentService;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.DefendantPartialMatchEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.MatchDefendantCaseHearingEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.ProsecutionCaseEntity;
@@ -68,7 +68,7 @@ class DefendantMatchingEventListenerTest {
     private MatchDefendantCaseHearingRepository matchDefendantCaseHearingRepository;
 
     @Mock
-    private MasterDefendantPrisonService masterDefendantPrisonService;
+    private DefendantCustodialEstablishmentService defendantCustodialEstablishmentService;
 
     @InjectMocks
     private DefendantMatchingEventListener listener;
@@ -383,7 +383,7 @@ class DefendantMatchingEventListenerTest {
     }
 
     @Test
-    void shouldCarryThePrisonOverToTheNewMasterDefendantWhenMatched() {
+    void shouldCarryTheCustodialEstablishmentOverToTheNewMasterDefendantWhenMatched() {
         final UUID defendantId = UUID.randomUUID();
         final UUID oldMasterDefendantId = UUID.randomUUID();
         final UUID newMasterDefendantId = UUID.randomUUID();
@@ -401,11 +401,11 @@ class DefendantMatchingEventListenerTest {
                                 .build())
                         .build())));
 
-        verify(masterDefendantPrisonService).carryOver(oldMasterDefendantId, newMasterDefendantId);
+        verify(defendantCustodialEstablishmentService).carryOver(oldMasterDefendantId, newMasterDefendantId);
     }
 
     @Test
-    void shouldCarryThePrisonOverToTheDefendantWhenUnmatched() {
+    void shouldCarryTheCustodialEstablishmentOverToTheDefendantWhenUnmatched() {
         final UUID defendantId = UUID.randomUUID();
         final UUID oldMasterDefendantId = UUID.randomUUID();
         final UUID prosecutionCaseId = UUID.randomUUID();
@@ -418,7 +418,7 @@ class DefendantMatchingEventListenerTest {
                         .withProsecutionCaseId(prosecutionCaseId)
                         .build())));
 
-        verify(masterDefendantPrisonService).carryOver(oldMasterDefendantId, defendantId);
+        verify(defendantCustodialEstablishmentService).carryOver(oldMasterDefendantId, defendantId);
     }
 
     private ProsecutionCaseEntity prosecutionCaseEntity(final UUID prosecutionCaseId, final UUID defendantId, final UUID masterDefendantId) {

@@ -13,12 +13,12 @@ import javax.persistence.Id;
 import javax.persistence.Table;
 
 /**
- * The current prison of a person, across all of their matched cases. A row without a prison means
- * the prison was cleared.
+ * The current custodial establishment of a person, across all of their matched cases. A row without
+ * one means that it was cleared.
  */
 @Entity
-@Table(name = "master_defendant_prison")
-public class MasterDefendantPrisonEntity implements Serializable {
+@Table(name = "defendant_custodial_establishment")
+public class DefendantCustodialEstablishmentEntity implements Serializable {
 
     private static final long serialVersionUID = 4308160347816206482L;
 
@@ -26,23 +26,23 @@ public class MasterDefendantPrisonEntity implements Serializable {
     @Column(name = "master_defendant_id", unique = true, nullable = false)
     private UUID masterDefendantId;
 
-    @Column(name = "prison_id")
-    private UUID prisonId;
+    @Column(name = "custodial_establishment_id")
+    private UUID custodialEstablishmentId;
 
-    @Column(name = "prison_name")
-    private String prisonName;
+    @Column(name = "custodial_establishment_name")
+    private String custodialEstablishmentName;
 
     @Column(name = "last_updated", nullable = false)
     private ZonedDateTime lastUpdated;
 
-    public MasterDefendantPrisonEntity() {
+    public DefendantCustodialEstablishmentEntity() {
         // for JPA
     }
 
-    public MasterDefendantPrisonEntity(final UUID masterDefendantId, final UUID prisonId, final String prisonName, final ZonedDateTime lastUpdated) {
+    public DefendantCustodialEstablishmentEntity(final UUID masterDefendantId, final UUID custodialEstablishmentId, final String custodialEstablishmentName, final ZonedDateTime lastUpdated) {
         this.masterDefendantId = masterDefendantId;
-        this.prisonId = prisonId;
-        this.prisonName = prisonName;
+        this.custodialEstablishmentId = custodialEstablishmentId;
+        this.custodialEstablishmentName = custodialEstablishmentName;
         this.lastUpdated = lastUpdated;
     }
 
@@ -54,20 +54,20 @@ public class MasterDefendantPrisonEntity implements Serializable {
         this.masterDefendantId = masterDefendantId;
     }
 
-    public UUID getPrisonId() {
-        return prisonId;
+    public UUID getCustodialEstablishmentId() {
+        return custodialEstablishmentId;
     }
 
-    public void setPrisonId(final UUID prisonId) {
-        this.prisonId = prisonId;
+    public void setCustodialEstablishmentId(final UUID custodialEstablishmentId) {
+        this.custodialEstablishmentId = custodialEstablishmentId;
     }
 
-    public String getPrisonName() {
-        return prisonName;
+    public String getCustodialEstablishmentName() {
+        return custodialEstablishmentName;
     }
 
-    public void setPrisonName(final String prisonName) {
-        this.prisonName = prisonName;
+    public void setCustodialEstablishmentName(final String custodialEstablishmentName) {
+        this.custodialEstablishmentName = custodialEstablishmentName;
     }
 
     public ZonedDateTime getLastUpdated() {
@@ -86,7 +86,7 @@ public class MasterDefendantPrisonEntity implements Serializable {
         if (o == null || getClass() != o.getClass()) {
             return false;
         }
-        return Objects.equals(masterDefendantId, ((MasterDefendantPrisonEntity) o).masterDefendantId);
+        return Objects.equals(masterDefendantId, ((DefendantCustodialEstablishmentEntity) o).masterDefendantId);
     }
 
     @Override

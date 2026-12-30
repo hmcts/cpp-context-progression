@@ -31,10 +31,10 @@ import static uk.gov.moj.cpp.progression.applications.applicationHelper.Applicat
 import static uk.gov.moj.cpp.progression.applications.applicationHelper.ApplicationHelper.intiateCourtProceedingForApplicationWithRespondents;
 import static uk.gov.moj.cpp.progression.applications.applicationHelper.ApplicationHelper.pollForApplicationAtAGlance;
 import static uk.gov.moj.cpp.progression.helper.AbstractTestHelper.getReadUrl;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasLastUpdated;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasMasterDefendant;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasPrison;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.pollHearingDefendantPrisons;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasLastUpdated;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasMasterDefendant;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasCustodialEstablishment;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.pollHearingDefendantCustodialEstablishments;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollCaseAndGetHearingForDefendant;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollForApplication;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionFor;
@@ -151,7 +151,7 @@ public class CourtApplicationSubjectCustodialEstablishmentUpdatedIT extends Abst
 
         pollForApplication(courtApplicationId, custodyEstablishmentDefendantUpdatedMatchersForApplicationMatcherEmptyCustodyEstablishment);
 
-        // a prison set by a result on the application; "prisonsname" is in the stubbed reference data
+        // a custodial establishment set by a result on the application; "prisonsname" is in the stubbed reference data
         final JsonObject hearingResulted = jsonFromString(getPayload("applications/progression.event.hearing-resulted.json")
                 .replace("HMP Channings Wood", "prisonsname")
                 .replace("MASTERDEFENDANTID", masterDefendantId)
@@ -162,8 +162,8 @@ public class CourtApplicationSubjectCustodialEstablishmentUpdatedIT extends Abst
         messageProducerClientPublic.sendMessage(PUBLIC_HEARING_RESULTED, envelopeFrom(buildMetadata(PUBLIC_HEARING_RESULTED, randomUUID()), hearingResulted));
 
         stubGetHearingWithMasterDefendants(hearingId, masterDefendantId);
-        pollHearingDefendantPrisons(hearingId,
-                hasMasterDefendant(0, masterDefendantId), hasPrison(0, "prisonsname"), hasLastUpdated(0));
+        pollHearingDefendantCustodialEstablishments(hearingId,
+                hasMasterDefendant(0, masterDefendantId), hasCustodialEstablishment(0, "prisonsname"), hasLastUpdated(0));
     }
 
     @Test

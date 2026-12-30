@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 
 import uk.gov.justice.services.core.requester.Requester;
 import uk.gov.justice.services.messaging.JsonEnvelope;
-import uk.gov.moj.cpp.progression.query.HearingDefendantPrisonQueryView;
+import uk.gov.moj.cpp.progression.query.DefendantCustodialEstablishmentQueryView;
 
 import java.util.Set;
 import java.util.UUID;
@@ -19,7 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class HearingDefendantPrisonQueryApiTest {
+class DefendantCustodialEstablishmentQueryApiTest {
 
     @Mock
     private Requester requester;
@@ -28,7 +28,7 @@ class HearingDefendantPrisonQueryApiTest {
     private HearingMasterDefendantsLoader hearingMasterDefendantsLoader;
 
     @Mock
-    private HearingDefendantPrisonQueryView hearingDefendantPrisonQueryView;
+    private DefendantCustodialEstablishmentQueryView defendantCustodialEstablishmentQueryView;
 
     @Mock
     private JsonEnvelope query;
@@ -37,14 +37,14 @@ class HearingDefendantPrisonQueryApiTest {
     private JsonEnvelope expected;
 
     @InjectMocks
-    private HearingDefendantPrisonQueryApi hearingDefendantPrisonQueryApi;
+    private DefendantCustodialEstablishmentQueryApi defendantCustodialEstablishmentQueryApi;
 
     @Test
-    void shouldReturnThePrisonsOfTheDefendantsOnTheHearing() {
+    void shouldReturnTheCustodialEstablishmentsOfTheDefendantsOnTheHearing() {
         final Set<UUID> masterDefendantIds = Set.of(randomUUID());
         when(hearingMasterDefendantsLoader.getMasterDefendantIds(requester, query)).thenReturn(masterDefendantIds);
-        when(hearingDefendantPrisonQueryView.getHearingDefendantPrisons(query, masterDefendantIds)).thenReturn(expected);
+        when(defendantCustodialEstablishmentQueryView.getHearingDefendantCustodialEstablishments(query, masterDefendantIds)).thenReturn(expected);
 
-        assertThat(hearingDefendantPrisonQueryApi.getHearingDefendantPrisons(query), is(expected));
+        assertThat(defendantCustodialEstablishmentQueryApi.getHearingDefendantCustodialEstablishments(query), is(expected));
     }
 }

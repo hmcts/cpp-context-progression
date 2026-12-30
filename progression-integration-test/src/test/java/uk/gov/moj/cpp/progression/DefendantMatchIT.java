@@ -9,9 +9,9 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageConsumerClientProvider.newPublicJmsMessageConsumerClientProvider;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageProducerClientProvider.newPublicJmsMessageProducerClientProvider;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasMasterDefendant;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.hasPrison;
-import static uk.gov.moj.cpp.progression.helper.HearingDefendantPrisonHelper.pollHearingDefendantPrisons;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasMasterDefendant;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasCustodialEstablishment;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.pollHearingDefendantCustodialEstablishments;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.initiateCourtProceedingsForDefendantMatching;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.initiateCourtProceedingsForExactMatchDefendants;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.initiateCourtProceedingsForPartialMatchDefendants;
@@ -225,17 +225,17 @@ public class DefendantMatchIT extends AbstractIT {
                 singletonList(withJsonPath("$.prosecutionCase.defendants[0].masterDefendantId", is(newMasterDefendantId))));
         pollProsecutionCasesProgressionFor(prosecutionCaseId_2, prosecutionCaseMatchers);
 
-        // set a prison for defendant2 in Edit Case
+        // set a custodial establishment for defendant2 in Edit Case
         new ProsecutionCaseUpdateDefendantHelper(prosecutionCaseId_2, defendantId_2)
                 .updateDefendantWithCustodyEstablishmentInfo(prosecutionCaseId_2, defendantId_2, newMasterDefendantId);
         stubGetHearingWithMasterDefendants(hearingId2, newMasterDefendantId);
-        pollHearingDefendantPrisons(hearingId2, hasMasterDefendant(0, newMasterDefendantId), hasPrison(0, "HMP Croydon Category A"));
+        pollHearingDefendantCustodialEstablishments(hearingId2, hasMasterDefendant(0, newMasterDefendantId), hasCustodialEstablishment(0, "HMP Croydon Category A"));
 
-        // the prison follows defendant2 to the next masterDefendantId
+        // the custodial establishment follows defendant2 to the next masterDefendantId
         final String nextMasterDefendantId = randomUUID().toString();
         updateMasterDefendant(prosecutionCaseId_2, defendantId_2, nextMasterDefendantId);
         stubGetHearingWithMasterDefendants(hearingId2, nextMasterDefendantId);
-        pollHearingDefendantPrisons(hearingId2, hasMasterDefendant(0, nextMasterDefendantId), hasPrison(0, "HMP Croydon Category A"));
+        pollHearingDefendantCustodialEstablishments(hearingId2, hasMasterDefendant(0, nextMasterDefendantId), hasCustodialEstablishment(0, "HMP Croydon Category A"));
     }
 
     @Test

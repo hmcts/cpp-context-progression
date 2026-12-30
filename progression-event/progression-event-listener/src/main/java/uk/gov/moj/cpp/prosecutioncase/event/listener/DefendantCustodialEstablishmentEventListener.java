@@ -9,27 +9,27 @@ import uk.gov.justice.services.core.annotation.ServiceComponent;
 import uk.gov.justice.services.messaging.Envelope;
 import uk.gov.moj.cpp.progression.events.DefendantCustodialEstablishmentRemoved;
 import uk.gov.moj.cpp.progression.events.DefendantCustodialInformationUpdateRequested;
-import uk.gov.moj.cpp.prosecutioncase.event.service.MasterDefendantPrisonService;
+import uk.gov.moj.cpp.prosecutioncase.event.service.DefendantCustodialEstablishmentService;
 
 import java.time.ZonedDateTime;
 
 import javax.inject.Inject;
 
 @ServiceComponent(EVENT_LISTENER)
-public class MasterDefendantPrisonEventListener {
+public class DefendantCustodialEstablishmentEventListener {
 
     @Inject
-    private MasterDefendantPrisonService masterDefendantPrisonService;
+    private DefendantCustodialEstablishmentService defendantCustodialEstablishmentService;
 
     @Handles("progression.event.defendant-custodial-information-update-requested")
     public void custodialInformationUpdateRequested(final Envelope<DefendantCustodialInformationUpdateRequested> event) {
         final DefendantCustodialInformationUpdateRequested payload = event.payload();
-        masterDefendantPrisonService.setPrison(payload.getMasterDefendantId(), payload.getCustodialEstablishment(), createdAt(event));
+        defendantCustodialEstablishmentService.setCustodialEstablishment(payload.getMasterDefendantId(), payload.getCustodialEstablishment(), createdAt(event));
     }
 
     @Handles("progression.event.defendant-custodial-establishment-removed")
     public void custodialEstablishmentRemoved(final Envelope<DefendantCustodialEstablishmentRemoved> event) {
-        masterDefendantPrisonService.clearPrison(event.payload().getMasterDefendantId(), createdAt(event));
+        defendantCustodialEstablishmentService.clearCustodialEstablishment(event.payload().getMasterDefendantId(), createdAt(event));
     }
 
     private static ZonedDateTime createdAt(final Envelope<?> event) {
