@@ -15,6 +15,7 @@ import static org.hamcrest.CoreMatchers.allOf;
 import static org.hamcrest.CoreMatchers.anyOf;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -63,6 +64,7 @@ import static uk.gov.justice.services.test.utils.core.random.RandomGenerator.STR
 import static uk.gov.moj.cpp.progression.processor.CourtApplicationProcessor.PUBLIC_PROGRESSION_EVENTS_BREACH_APPLICATIONS_TO_BE_ADDED_TO_HEARING;
 import static uk.gov.justice.services.messaging.JsonObjects.createReader;
 
+import uk.gov.justice.core.courts.ContactNumber;
 import uk.gov.justice.core.courts.Address;
 import uk.gov.justice.core.courts.ApplicationReferredToExistingHearing;
 import uk.gov.justice.core.courts.ApplicationStatus;
@@ -129,6 +131,7 @@ import uk.gov.moj.cpp.progression.service.NotificationService;
 import uk.gov.moj.cpp.progression.service.ProgressionService;
 import uk.gov.moj.cpp.progression.service.SjpService;
 import uk.gov.moj.cpp.progression.utils.FileUtil;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -1115,7 +1118,11 @@ public class CourtApplicationProcessorTest {
 
 
         //When
-        courtApplicationProcessor.processBoxWorkApplication(event);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            courtApplicationProcessor.processBoxWorkApplication(event);
+            logged = logCapture.output();
+        }
 
         //Then
         final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
@@ -1123,6 +1130,10 @@ public class CourtApplicationProcessorTest {
         final List<Envelope> currentEvents = captor.getAllValues();
         assertThat(currentEvents.get(0).metadata().name(), is("hearing.initiate"));
         assertThat(currentEvents.get(1).metadata().name(), is("public.progression.boxwork-application-referred"));
+        final String applicantLastName = "fdfdsfd";
+        assertThat(currentEvents.get(1).payload().toString(), containsString(applicantLastName));
+        assertThat(logged, containsString(applicationId.toString()));
+        assertThat(logged, not(containsString(applicantLastName)));
 
         String expectedPayload = Resources.toString(getResource("expected.progression.event.application-referred-to-boxwork-without-case.json"), defaultCharset());
         expectedPayload = expectedPayload.replaceAll("RANDOM_APP_ID", applicationId.toString())
@@ -1776,6 +1787,7 @@ public class CourtApplicationProcessorTest {
                                         .withMasterDefendantId(randomUUID())
                                         .withPersonDefendant(PersonDefendant.personDefendant()
                                                 .withPersonDetails(Person.person()
+                                                        .withContact(ContactNumber.contactNumber().withPrimaryEmail("applicant@test.com").build())
                                                         .withAddress(Address.address()
                                                                 .withAddress1("Address1")
                                                                 .build())
@@ -1800,7 +1812,11 @@ public class CourtApplicationProcessorTest {
         //When
         when(jsonObjectToObjectConverter.convert(event.payloadAsJsonObject(), CourtApplicationProceedingsInitiated.class)).thenReturn(courtApplicationProceedingsInitiated);
 
-        courtApplicationProcessor.processCourtApplicationInitiated(event);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            courtApplicationProcessor.processCourtApplicationInitiated(event);
+            logged = logCapture.output();
+        }
 
         //Then
         final ArgumentCaptor<Envelope> captor = forClass(Envelope.class);
@@ -1812,6 +1828,9 @@ public class CourtApplicationProcessorTest {
         assertThat(command.getJsonObject("defendant").getString("id"), is(notNullValue()));
         assertThat(command.getJsonObject("defendant").getString("masterDefendantId"), is(notNullValue()));
         assertThat(currentEvents.get(2).metadata().name(), is("public.progression.court-application-proceedings-initiated"));
+        assertThat(currentEvents.get(2).payload().toString(), containsString("applicant@test.com"));
+        assertThat(logged, containsString(courtApplicationProceedingsInitiated.getCourtApplication().getId().toString()));
+        assertThat(logged, not(containsString("applicant@test.com")));
     }
 
     @Test

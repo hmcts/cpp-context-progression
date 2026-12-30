@@ -247,7 +247,7 @@ public class RefDataService {
                 .withName(REFERENCEDATA_GET_ORGANISATION)
                 .withMetadataFrom(event), JsonObject.class);
         if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("'referencedata.query.organisation-unit.v2' {} received with payload {}", courtCentreId, envelope.payload());
+            LOGGER.info("'referencedata.query.organisation-unit.v2' {} received", courtCentreId);
         }
         return Optional.ofNullable(envelope.payload());
     }

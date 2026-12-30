@@ -45,7 +45,7 @@ public class SlotsBookedForApplicationEventProcessor {
         final SlotsBookedForApplication slotsBookedForApplication = jsonObjectToObjectConverter.convert(payload, SlotsBookedForApplication.class);
 
         if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("Slots booked for application received with payload - {}", payload);
+            LOGGER.info("Slots booked for application received for hearingId: {}", slotsBookedForApplication.getHearingRequest().getId());
         }
 
         final CourtApplication courtApplication = slotsBookedForApplication

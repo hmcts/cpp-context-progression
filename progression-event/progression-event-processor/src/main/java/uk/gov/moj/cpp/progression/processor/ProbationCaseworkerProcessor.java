@@ -38,28 +38,32 @@ public class ProbationCaseworkerProcessor {
     @Handles("progression.events.hearing-populated-to-probation-caseworker")
     public void processHearingPopulatedToProbationCaseworker(final JsonEnvelope jsonEnvelope) {
         final JsonObject payload = jsonEnvelope.payloadAsJsonObject();
-        LOGGER.info("progression.events.hearing-populated-to-probation-caseworker event received with metadata {} and payload {}",
-                jsonEnvelope.metadata(), payload);
+        LOGGER.info("progression.events.hearing-populated-to-probation-caseworker event received with metadata {} and hearingId {}",
+                jsonEnvelope.metadata(), getHearingId(payload));
 
         final JsonObject externalPayload = HearingHelper.transformedHearing(payload);
 
         final Response response = restEasyClientService.post(probationHearingDetailsUrl, externalPayload.toString(), subscriptionKey);
-        LOGGER.info("Azure Function {} invoked with Request: {} Received response: {}",
-                probationHearingDetailsUrl, externalPayload, response.getStatus());
+        LOGGER.info("Azure Function {} invoked with hearingId: {} Received response: {}",
+                probationHearingDetailsUrl, getHearingId(payload), response.getStatus());
 
     }
 
     @Handles("progression.events.deleted-hearing-populated-to-probation-caseworker")
     public void processDeletedHearingPopulatedToProbationCaseworker(final JsonEnvelope jsonEnvelope) {
         final JsonObject payload = jsonEnvelope.payloadAsJsonObject();
-        LOGGER.info("progression.events.deleted-hearing-populated-to-probation-caseworker event received with metadata {} and payload {}",
-                jsonEnvelope.metadata(), payload);
+        LOGGER.info("progression.events.deleted-hearing-populated-to-probation-caseworker event received with metadata {} and hearingId {}",
+                jsonEnvelope.metadata(), getHearingId(payload));
 
         final JsonObject externalPayload = HearingHelper.transformedHearing(payload);
 
         final Response response = restEasyClientService.post(probationHearingDeleteUrl, externalPayload.toString(), subscriptionKey);
-        LOGGER.info("Azure Function {} invoked with Request: {} Received response: {}",
-                probationHearingDeleteUrl, externalPayload, response.getStatus());
+        LOGGER.info("Azure Function {} invoked with hearingId: {} Received response: {}",
+                probationHearingDeleteUrl, getHearingId(payload), response.getStatus());
 
+    }
+
+    private static String getHearingId(final JsonObject payload) {
+        return payload.getJsonObject("hearing").getString("id", null);
     }
 }

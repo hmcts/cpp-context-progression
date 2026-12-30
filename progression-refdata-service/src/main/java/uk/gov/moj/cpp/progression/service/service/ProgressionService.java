@@ -66,7 +66,7 @@ public class ProgressionService {
         if (isNull(responseEnvelope.payload()) || isNull(responseEnvelope.payload().getJsonObject("courtApplication"))) {
             return Optional.empty();
         }
-        LOGGER.info("Got application - {}", responseEnvelope.payload());
+        LOGGER.info("Got application - {}", applicationId);
         return Optional.of(responseEnvelope.payload());
     }
 

@@ -38,6 +38,7 @@ import uk.gov.justice.services.messaging.MetadataBuilder;
 import uk.gov.justice.services.messaging.spi.DefaultEnvelope;
 import uk.gov.justice.services.messaging.spi.DefaultJsonMetadata;
 import uk.gov.justice.services.test.utils.core.enveloper.EnveloperFactory;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -261,9 +262,11 @@ public class RefDataServiceTest {
     public void shouldRequestForOrganisationByCourtCentreId() {
 
         final UUID courtCentreId = randomUUID();
-        final JsonObject payload = createReader(
+        final JsonObject payload = createObjectBuilder(createReader(
                         new ByteArrayInputStream(getOrganisationPayload(courtCentreId).getBytes()))
-                .readObject();
+                .readObject())
+                .add("cpsEmailAddress", "cps@test.com")
+                .build();
         when(requester.requestAsAdmin(any(), any()))
                 .thenReturn(Envelope.envelopeFrom(DefaultJsonMetadata.metadataBuilder().withId(randomUUID()).withName(ORGANISATION_UNIT), payload));
 
@@ -272,7 +275,12 @@ public class RefDataServiceTest {
         final JsonEnvelope envelope = JsonEnvelope.envelopeFrom(DefaultJsonMetadata.metadataBuilder().withId(randomUUID()).withName(ORGANISATION_UNIT), JsonValue.NULL);
 
 
-        final Optional<JsonObject> result = refDataService.getOrganisationUnitById(courtCentreId, envelope, requester);
+        final Optional<JsonObject> result;
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            result = refDataService.getOrganisationUnitById(courtCentreId, envelope, requester);
+            logged = logCapture.output();
+        }
 
         //then
         verify(requester).requestAsAdmin(envelopeArgumentCaptor.capture(), any());
@@ -286,6 +294,9 @@ public class RefDataServiceTest {
                 .assertThat("$.id", CoreMatchers.is(courtCentreId.toString()));
 
         assertThat(result.get().getString("id"), is(courtCentreId.toString()));
+        assertThat(result.get().getString("cpsEmailAddress"), is("cps@test.com"));
+        assertThat(logged, Matchers.containsString(courtCentreId.toString()));
+        assertThat(logged, Matchers.not(Matchers.containsString("cps@test.com")));
         assertThat(result.get().getString("oucodeL1Name"), is("Magistrates' Courts"));
         assertThat(result.get().getString("oucodeL3WelshName"), is("welshName_Test"));
         assertThat(result.get().getString("address1"), is("176a Lavender Hill"));

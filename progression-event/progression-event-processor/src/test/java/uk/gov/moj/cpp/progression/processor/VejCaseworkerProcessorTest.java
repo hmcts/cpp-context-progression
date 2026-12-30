@@ -1,5 +1,7 @@
 package uk.gov.moj.cpp.progression.processor;
 
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.containsString;
 import static com.google.common.io.Resources.getResource;
 import static java.nio.charset.Charset.defaultCharset;
 import static org.hamcrest.CoreMatchers.is;
@@ -22,6 +24,7 @@ import uk.gov.justice.services.messaging.JsonEnvelope;
 import uk.gov.justice.services.test.utils.core.messaging.MetadataBuilderFactory;
 import uk.gov.moj.cpp.progression.service.RefDataService;
 import uk.gov.moj.cpp.progression.service.RestEasyClientService;
+import uk.gov.moj.cpp.progression.utils.LogCapture;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -76,6 +79,7 @@ public class VejCaseworkerProcessorTest {
         setField(vejCaseworkerProcessor, "vejHearingDetailsUrl", VEJ_HEARING_DETAILS_URL);
         setField(vejCaseworkerProcessor, "vejHearingDeleteUrl", VEJ_HEARING_DELETED_URL);
         setField(vejCaseworkerProcessor, "vejEnabled", "true");
+        setField(vejCaseworkerProcessor, "subscriptionKey", "test-subscription-key");
     }
 
 
@@ -90,7 +94,11 @@ public class VejCaseworkerProcessorTest {
         when(referenceDataService.getPoliceFlag(anyString(), anyString(), eq(requester))).thenReturn(true);
         when(restEasyClientService.post(eq(VEJ_HEARING_DETAILS_URL), any(), any())).thenReturn(response);
 
-        vejCaseworkerProcessor.processVejHearingPopulatedToProbationCaseworker(jsonEnvelope);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            vejCaseworkerProcessor.processVejHearingPopulatedToProbationCaseworker(jsonEnvelope);
+            logged = logCapture.output();
+        }
 
         verify(restEasyClientService).post(eq(VEJ_HEARING_DETAILS_URL), envelopeArgumentCaptor.capture(), any());
         final String argumentCaptor = envelopeArgumentCaptor.getValue();
@@ -102,6 +110,9 @@ public class VejCaseworkerProcessorTest {
         final JsonArray hearingProsecutionCases = ((JsonObject) hearing.get("hearing")).getJsonArray(PROSECUTION_CASES);
         assertThat(((JsonObject) hearing.get("hearing")).get("id"), is(hearingObj.get("id")));
         assertThat(((JsonObject) hearingProsecutionCases.get(0)).get("id"), is(((JsonObject) policeProsecutionCases.get(0)).get("id")));
+        assertThat(argumentCaptor, containsString("CCSU@derbyshire.pnn.police.uk"));
+        assertThat(logged, containsString(hearing.getJsonObject("hearing").getString("id")));
+        assertThat(logged, not(containsString("CCSU@derbyshire.pnn.police.uk")));
     }
 
     @Test
@@ -145,9 +156,13 @@ public class VejCaseworkerProcessorTest {
         when(referenceDataService.getPoliceFlag(anyString(), anyString(), eq(requester))).thenReturn(true);
         when(restEasyClientService.post(eq(VEJ_HEARING_DELETED_URL), any(), any())).thenReturn(response);
 
-        vejCaseworkerProcessor.processVejDeletedHearingPopulatedToProbationCaseworker(jsonEnvelope);
+        final String logged;
+        try (final LogCapture logCapture = LogCapture.start()) {
+            vejCaseworkerProcessor.processVejDeletedHearingPopulatedToProbationCaseworker(jsonEnvelope);
+            logged = logCapture.output();
+        }
 
-        verify(restEasyClientService).post(eq(VEJ_HEARING_DELETED_URL), envelopeArgumentCaptor.capture(), any());
+        verify(restEasyClientService).post(eq(VEJ_HEARING_DELETED_URL), envelopeArgumentCaptor.capture(), eq("test-subscription-key"));
         final String argumentCaptor = envelopeArgumentCaptor.getValue();
         final JsonReader jsonReader = createReader(new StringReader(argumentCaptor));
         final JsonObject externalPayload = jsonReader.readObject();
@@ -157,6 +172,10 @@ public class VejCaseworkerProcessorTest {
         final JsonArray hearingProsecutionCases = ((JsonObject) hearing.get("hearing")).getJsonArray(PROSECUTION_CASES);
         assertThat(((JsonObject) hearing.get("hearing")).get("id"), is(hearingObj.get("id")));
         assertThat(((JsonObject) hearingProsecutionCases.get(0)).get("id"), is(((JsonObject) policeProsecutionCases.get(0)).get("id")));
+        assertThat(argumentCaptor, containsString("CCSU@derbyshire.pnn.police.uk"));
+        assertThat(logged, containsString(hearing.getJsonObject("hearing").getString("id")));
+        assertThat(logged, not(containsString("CCSU@derbyshire.pnn.police.uk")));
+        assertThat(logged, not(containsString("test-subscription-key")));
     }
 
 }

@@ -253,7 +253,7 @@ public class HearingConfirmedEventProcessor {
 
             final List<CourtApplication> courtApplications = ofNullable(hearing.getCourtApplications()).orElse(new ArrayList<>());
 
-            courtApplications.forEach(courtApplication -> LOGGER.info("sending notification for Application : {}", objectToJsonObjectConverter.convert(courtApplication)));
+            courtApplications.forEach(courtApplication -> LOGGER.info("sending notification for Application : {}", courtApplication.getId()));
 
             sendApplicationNotification(jsonEnvelope, confirmedHearing.getType().getId().toString(), hearing, hearingStartDateTime, courtApplications);
 
