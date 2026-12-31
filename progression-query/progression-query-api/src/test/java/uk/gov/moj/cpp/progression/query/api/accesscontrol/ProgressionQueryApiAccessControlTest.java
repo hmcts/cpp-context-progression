@@ -77,6 +77,16 @@ public class ProgressionQueryApiAccessControlTest extends BaseDroolsAccessContro
     }
 
     @Test
+    public void shouldAllowUserInAuthorisedGroupToGetHearingDefendantCustodialEstablishments() {
+        assertSuccessfulOutcomeOnActionForTheSuppliedGroups("progression.query.hearing-defendant-custodial-establishments", "System Users", "Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators");
+    }
+
+    @Test
+    public void shouldNotAllowUserInUnauthorisedGroupToGetHearingDefendantCustodialEstablishments() {
+        assertFailureOutcomeOnActionForTheSuppliedGroups("progression.query.hearing-defendant-custodial-establishments", "System Users", "Listing Officers", "Court Clerks", "Legal Advisers", "Court Associate", "Court Administrators");
+    }
+
+    @Test
     public void shouldAllowUserInAuthorisedGroupToGetMaterialContent() {
         assertSuccessfulOutcomeOnActionForTheSuppliedGroups("progression.query.material-content", "System Users" ,"Court Clerks",  "Crown Court Admin", "Listing Officers", "Judiciary", "Case Officer", "Court Clerks", "Legal Advisers", "District Judge", "Court Associate", "Defence Users", "Probation Admin", "Youth Offending Service Admin", "Magistrates","Court Administrators", "Probation Admin", "Second Line Support", "Deputies", "DJMC", "NCES", "Police Admin", "Victims & Witness Care Admin", "Judge", "Recorders", "Defence Lawyers", "Advocates","Non Police Prosecutors");
 

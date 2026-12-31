@@ -27,6 +27,7 @@ import uk.gov.moj.cpp.progression.events.DefendantsMasterDefendantIdUpdated;
 import uk.gov.moj.cpp.progression.events.MasterDefendantIdUpdated;
 import uk.gov.moj.cpp.progression.events.MasterDefendantIdUpdatedV2;
 import uk.gov.moj.cpp.progression.events.MatchedDefendants;
+import uk.gov.moj.cpp.prosecutioncase.event.service.DefendantCustodialEstablishmentService;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.DefendantPartialMatchEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.MatchDefendantCaseHearingEntity;
 import uk.gov.moj.cpp.prosecutioncase.persistence.entity.ProsecutionCaseEntity;
@@ -65,6 +66,9 @@ class DefendantMatchingEventListenerTest {
 
     @Mock
     private MatchDefendantCaseHearingRepository matchDefendantCaseHearingRepository;
+
+    @Mock
+    private DefendantCustodialEstablishmentService defendantCustodialEstablishmentService;
 
     @InjectMocks
     private DefendantMatchingEventListener listener;
@@ -376,6 +380,58 @@ class DefendantMatchingEventListenerTest {
         assertThat(matchDefendantCaseHearingEntities.get(0).getProsecutionCaseId(), is(incomingProsecutionCaseId));
         assertThat(matchDefendantCaseHearingEntities.get(0).getDefendantId(), is(incomingDefendantId));
         assertThat(matchDefendantCaseHearingEntities.get(0).getMasterDefendantId(), is(matchedMasterDefendantId_1));
+    }
+
+    @Test
+    void shouldCarryTheCustodialEstablishmentOverToTheNewMasterDefendantWhenMatched() {
+        final UUID defendantId = UUID.randomUUID();
+        final UUID oldMasterDefendantId = UUID.randomUUID();
+        final UUID newMasterDefendantId = UUID.randomUUID();
+        final UUID prosecutionCaseId = UUID.randomUUID();
+        final ProsecutionCaseEntity prosecutionCaseEntity = prosecutionCaseEntity(prosecutionCaseId, defendantId, oldMasterDefendantId);
+        when(prosecutionCaseRepository.findOptionalByCaseId(prosecutionCaseId)).thenReturn(prosecutionCaseEntity);
+
+        listener.defendantsMasterDefendantIdUpdated(envelopeFrom(metadataWithRandomUUID("progression.event.defendants-master-defendant-id-updated"),
+                objectToJsonObjectConverter.convert(DefendantsMasterDefendantIdUpdated.defendantsMasterDefendantIdUpdated()
+                        .withProsecutionCaseId(prosecutionCaseId)
+                        .withProcessInactiveCase(true)
+                        .withDefendant(Defendant.defendant()
+                                .withId(defendantId)
+                                .withMasterDefendantId(newMasterDefendantId)
+                                .build())
+                        .build())));
+
+        verify(defendantCustodialEstablishmentService).carryOver(oldMasterDefendantId, newMasterDefendantId);
+    }
+
+    @Test
+    void shouldCarryTheCustodialEstablishmentOverToTheDefendantWhenUnmatched() {
+        final UUID defendantId = UUID.randomUUID();
+        final UUID oldMasterDefendantId = UUID.randomUUID();
+        final UUID prosecutionCaseId = UUID.randomUUID();
+        final ProsecutionCaseEntity prosecutionCaseEntity = prosecutionCaseEntity(prosecutionCaseId, defendantId, oldMasterDefendantId);
+        when(prosecutionCaseRepository.findByCaseId(prosecutionCaseId)).thenReturn(prosecutionCaseEntity);
+
+        listener.defendantUnmatch(envelopeFrom(metadataWithRandomUUID("progression.event.defendant-unmatched"),
+                objectToJsonObjectConverter.convert(DefendantUnmatched.defendantUnmatched()
+                        .withDefendantId(defendantId)
+                        .withProsecutionCaseId(prosecutionCaseId)
+                        .build())));
+
+        verify(defendantCustodialEstablishmentService).carryOver(oldMasterDefendantId, defendantId);
+    }
+
+    private ProsecutionCaseEntity prosecutionCaseEntity(final UUID prosecutionCaseId, final UUID defendantId, final UUID masterDefendantId) {
+        final ProsecutionCaseEntity prosecutionCaseEntity = new ProsecutionCaseEntity();
+        prosecutionCaseEntity.setCaseId(prosecutionCaseId);
+        prosecutionCaseEntity.setPayload(objectToJsonObjectConverter.convert(ProsecutionCase.prosecutionCase()
+                .withId(prosecutionCaseId)
+                .withDefendants(new ArrayList<>(List.of(Defendant.defendant()
+                        .withId(defendantId)
+                        .withMasterDefendantId(masterDefendantId)
+                        .build())))
+                .build()).toString());
+        return prosecutionCaseEntity;
     }
 
     @Test

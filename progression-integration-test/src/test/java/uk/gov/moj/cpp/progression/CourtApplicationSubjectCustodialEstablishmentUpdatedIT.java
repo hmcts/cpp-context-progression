@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static uk.gov.justice.services.common.http.HeaderConstants.USER_ID;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageConsumerClientProvider.newPublicJmsMessageConsumerClientProvider;
 import static uk.gov.justice.services.integrationtest.utils.jms.JmsMessageProducerClientProvider.newPublicJmsMessageProducerClientProvider;
+import static uk.gov.justice.services.messaging.JsonEnvelope.envelopeFrom;
 import static uk.gov.justice.services.test.utils.core.http.RequestParamsBuilder.requestParams;
 import static uk.gov.justice.services.test.utils.core.http.RestPoller.poll;
 import static uk.gov.justice.services.test.utils.core.matchers.ResponsePayloadMatcher.payload;
@@ -30,6 +31,10 @@ import static uk.gov.moj.cpp.progression.applications.applicationHelper.Applicat
 import static uk.gov.moj.cpp.progression.applications.applicationHelper.ApplicationHelper.intiateCourtProceedingForApplicationWithRespondents;
 import static uk.gov.moj.cpp.progression.applications.applicationHelper.ApplicationHelper.pollForApplicationAtAGlance;
 import static uk.gov.moj.cpp.progression.helper.AbstractTestHelper.getReadUrl;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasLastUpdated;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasMasterDefendant;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.hasCustodialEstablishment;
+import static uk.gov.moj.cpp.progression.helper.HearingDefendantCustodialEstablishmentHelper.pollHearingDefendantCustodialEstablishments;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollCaseAndGetHearingForDefendant;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollForApplication;
 import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollProsecutionCasesProgressionFor;
@@ -37,6 +42,8 @@ import static uk.gov.moj.cpp.progression.helper.PreAndPostConditionHelper.pollPr
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.buildMetadata;
 import static uk.gov.moj.cpp.progression.helper.QueueUtil.retrieveMessageBody;
 import static uk.gov.moj.cpp.progression.stub.DefenceStub.stubForAssociatedCaseDefendantsOrganisation;
+import static uk.gov.moj.cpp.progression.stub.HearingStub.stubGetHearingWithMasterDefendants;
+import static uk.gov.moj.cpp.progression.util.FileUtil.getPayload;
 import static uk.gov.moj.cpp.progression.util.ProsecutionCaseUpdateDefendantWithMatchedHelper.initiateCourtProceedingsForMatchedDefendants;
 import static uk.gov.moj.cpp.progression.util.ReferProsecutionCaseToCrownCourtHelper.getProsecutionCaseMatchers;
 import static uk.gov.justice.services.messaging.JsonObjects.createReader;
@@ -143,6 +150,20 @@ public class CourtApplicationSubjectCustodialEstablishmentUpdatedIT extends Abst
         };
 
         pollForApplication(courtApplicationId, custodyEstablishmentDefendantUpdatedMatchersForApplicationMatcherEmptyCustodyEstablishment);
+
+        // a custodial establishment set by a result on the application; "prisonsname" is in the stubbed reference data
+        final JsonObject hearingResulted = jsonFromString(getPayload("applications/progression.event.hearing-resulted.json")
+                .replace("HMP Channings Wood", "prisonsname")
+                .replace("MASTERDEFENDANTID", masterDefendantId)
+                .replace("DEFENDANT_ID", defendantId)
+                .replace("APPLICATION_ID", courtApplicationId)
+                .replace("CASE_ID", caseId)
+                .replace("HEARING_ID", hearingId));
+        messageProducerClientPublic.sendMessage(PUBLIC_HEARING_RESULTED, envelopeFrom(buildMetadata(PUBLIC_HEARING_RESULTED, randomUUID()), hearingResulted));
+
+        stubGetHearingWithMasterDefendants(hearingId, masterDefendantId);
+        pollHearingDefendantCustodialEstablishments(hearingId,
+                hasMasterDefendant(0, masterDefendantId), hasCustodialEstablishment(0, "prisonsname"), hasLastUpdated(0));
     }
 
     @Test

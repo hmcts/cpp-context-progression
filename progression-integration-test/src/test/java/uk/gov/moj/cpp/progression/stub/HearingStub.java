@@ -69,6 +69,28 @@ public class HearingStub {
                         .withBody(hearingResponse.toString())));
     }
 
+    /**
+     * Stubs hearing.get.hearing for the given hearing, with one prosecution case per master defendant.
+     */
+    public static void stubGetHearingWithMasterDefendants(final String hearingId, final String... masterDefendantIds) {
+        final JsonArrayBuilder prosecutionCases = createArrayBuilder();
+        Stream.of(masterDefendantIds).forEach(masterDefendantId -> prosecutionCases.add(createObjectBuilder()
+                .add("id", randomUUID().toString())
+                .add("defendants", createArrayBuilder().add(createObjectBuilder()
+                        .add("id", randomUUID().toString())
+                        .add("masterDefendantId", masterDefendantId)))));
+
+        stubFor(get(urlPathEqualTo(format(HEARING_QUERY, hearingId)))
+                .willReturn(aResponse().withStatus(SC_OK)
+                        .withHeader("CPPID", randomUUID().toString())
+                        .withHeader(CONTENT_TYPE, "application/json")
+                        .withBody(createObjectBuilder()
+                                .add("hearing", createObjectBuilder()
+                                        .add("id", hearingId)
+                                        .add("prosecutionCases", prosecutionCases))
+                                .build().toString())));
+    }
+
     public static void verifyPostInitiateCourtHearing(final String hearingId) {
         waitAtMost(Duration.ofSeconds(10)).pollInterval(500, MILLISECONDS).until(() -> {
                     final Stream<JSONObject> listCourtHearingRequestsAsStream = getListCourtHearingRequestsAsStream();

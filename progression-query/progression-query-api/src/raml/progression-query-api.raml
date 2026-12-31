@@ -1617,6 +1617,27 @@ protocols: [ HTTP, HTTPS ]
             example: !include json/progression.query.form-directions.json
             schema:  !include json/schema/progression.query.form-directions.json
 
+/hearings/{hearingId}:
+  uriParameters:
+    hearingId:
+      type: string
+  get:
+    description: |
+      Return the current custodial establishment of each defendant on the hearing
+      ...
+      (mapping):
+          responseType: application/vnd.progression.query.hearing-defendant-custodial-establishments+json
+          name: progression.query.hearing-defendant-custodial-establishments
+      ...
+
+    responses:
+      200:
+        description: OK
+        body:
+          application/vnd.progression.query.hearing-defendant-custodial-establishments+json:
+            example: !include json/progression.query.hearing-defendant-custodial-establishments.json
+            schema: !include json/schema/progression.query.hearing-defendant-custodial-establishments.json
+
 /hearings/{hearingId}/childResults:
   uriParameters:
     hearingId:

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.3.xsd">
+
+    <changeSet id="create-defendant-custodial-establishment" author="cpp.context.progression">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="defendant_custodial_establishment"/>
+            </not>
+        </preConditions>
+        <createTable tableName="defendant_custodial_establishment">
+            <column name="master_defendant_id" type="UUID">
+                <constraints primaryKey="true" nullable="false" primaryKeyName="defendant_custodial_establishment_pkey"/>
+            </column>
+            <column name="custodial_establishment_id" type="UUID"/>
+            <column name="custodial_establishment_name" type="TEXT"/>
+            <column name="last_updated" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+</databaseChangeLog>
